@@ -17,9 +17,14 @@ interface JevSuggestionButtonProps {
   agentModel: string | null
   agentEffort: AgentEffort | null
   onApply: (model: string, effort: AgentEffort) => void
+  /**
+   * Ask by itself once the input stops changing (the new-ticket form). Off for existing tickets: each ask is a billed
+   * call that sends the ticket's text to TypeSafe, so it waits for a click there.
+   */
+  auto: boolean
 }
 
-/** Jev is a paid call, so wait this long after the input stops changing before asking by itself. */
+/** Jev is a paid call, so with `auto` wait this long after the input stops changing before asking by itself. */
 const ASK_DELAY_MS = 3000
 
 /** What Jev already answered, by board and input, so re-rendering or reopening a ticket doesn't ask again. */
@@ -42,7 +47,7 @@ const odds = (probabilities: Record<string, number>, label: (name: string) => st
     .join(' · ')
 
 /**
- * Asks Jev which model and effort the ticket as written needs, on demand, and offers its pick with how likely each
+ * Asks Jev which model and effort the ticket as written needs (by itself with `auto`, else on click), and offers its pick with how likely each
  * choice is. Hidden unless the board routes with Jev and a TypeSafe key is set, since Jev is not asked otherwise.
  */
 export function JevSuggestionButton({
@@ -53,6 +58,7 @@ export function JevSuggestionButton({
   agentModel,
   agentEffort,
   onApply,
+  auto,
 }: JevSuggestionButtonProps) {
   const { detail } = useBoardContext()
   const hasKey = !!useSetup().data?.typesafe.source && detail.board.jevEnabled
@@ -66,7 +72,7 @@ export function JevSuggestionButton({
     suggestion: JevSuggestion | null
     failed: boolean
   }>({ key, asking: false, suggestion: null, failed: false })
-  const canAsk = hasKey && !!title.trim()
+  const canAsk = auto && hasKey && !!title.trim()
 
   useEffect(() => {
     if (!canAsk || answered.has(key)) return
@@ -114,7 +120,7 @@ export function JevSuggestionButton({
           onClick={ask}
         >
           <SparklesIcon />
-          {asking ? 'Asking Jev…' : 'Suggest with Jev'}
+          {asking ? 'Asking Jev…' : auto ? 'Suggest with Jev' : 'Ask Jev'}
         </Button>
         {suggestion && !uses && (
           <Tooltip>

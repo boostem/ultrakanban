@@ -67,6 +67,10 @@ export function TicketProperties({ ticket }: { ticket: Ticket }) {
   const { actions, detail, moveTicket, columnsById, tagsById, epicsById } = useBoardContext()
   const hasTypesafeKey = !!useSetup().data?.typesafe.source
   const column = columnsById.get(ticket.columnId)
+  // In review or done, the ticket's model no longer matters, so Jev isn't offered there.
+  const pastWork =
+    ticket.columnId === detail.board.reviewColumnId ||
+    ticket.columnId === (detail.board.doneColumnId ?? detail.columns.at(-1)?.id)
   const tags = ticket.tagIds.flatMap((tagId) => tagsById.get(tagId) ?? [])
   const epic = ticket.epicId ? epicsById.get(ticket.epicId) : undefined
   const outsider = outsideAgent(ticket, detail.board, column)
@@ -178,16 +182,20 @@ export function TicketProperties({ ticket }: { ticket: Ticket }) {
             agentEffort={ticket.agentEffort}
             onApply={(agentModel, agentEffort) => actions.updateTicket(ticket.id, { agentModel, agentEffort })}
           />
-          <JevSuggestionButton
-            title={ticket.title}
-            description={ticket.description}
-            tagIds={ticket.tagIds}
-            epicId={ticket.epicId}
-            agentModel={ticket.agentModel}
-            agentEffort={ticket.agentEffort}
-            onApply={(agentModel, agentEffort) => actions.updateTicket(ticket.id, { agentModel, agentEffort })}
-          />
-          {ticket.jevPick && <JevBadge pick={ticket.jevPick} className="ml-2 inline-block" />}
+          {/* Asking costs a TypeSafe call, so only on click, and not once the ticket is past being worked. */}
+          {!pastWork && (
+            <JevSuggestionButton
+              title={ticket.title}
+              description={ticket.description}
+              tagIds={ticket.tagIds}
+              epicId={ticket.epicId}
+              agentModel={ticket.agentModel}
+              agentEffort={ticket.agentEffort}
+              auto={false}
+              onApply={(agentModel, agentEffort) => actions.updateTicket(ticket.id, { agentModel, agentEffort })}
+            />
+          )}
+          {ticket.jevPick && <JevBadge pick={ticket.jevPick} className={cn(!pastWork && 'ml-2', 'inline-block')} />}
         </Property>
       )}
 

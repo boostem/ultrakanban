@@ -244,6 +244,7 @@ function CreateTicketForm({ initialEpicId, onDone, onCreated }: CreateTicketForm
             epicId={epicId}
             agentModel={agentModel}
             agentEffort={agentEffort}
+            auto
             onApply={(model, effort) => {
               setAgentModel(model)
               setAgentEffort(effort)

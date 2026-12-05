@@ -228,7 +228,10 @@ above it, with the space folders of deleted boards still take.
 
 Then, per board, open **Board menu → Board settings**, set the **GitHub repository** (`owner/name`, or **New** to
 create one on GitHub with the server's login and link it) and switch on
-**Run the agent on this board** (or `PATCH /api/boards/:id` with `githubRepo` and `agentEnabled`). The supervisor
+**Run the agent on this board** (or `PATCH /api/boards/:id` with `githubRepo` and `agentEnabled`). The Agent section
+keeps the settings most boards leave alone (Agent name, Max turns per run, Parallel conflict fixes, the conflict and CI
+fix model and effort, Load all skills, Run in Docker containers) under **Advanced**, which opens by itself when one of
+them isn't at its default. The supervisor
 ([`scripts/agent-supervisor.sh`](../scripts/agent-supervisor.sh)) checks the boards every 30 seconds and keeps one
 `ultrakanban-agent@<board>` unit running per enabled board. It stops the loop when the board is switched off or
 deleted, and systemd restarts a loop that dies, with backoff up to 15 minutes. Each board gets its own clone,

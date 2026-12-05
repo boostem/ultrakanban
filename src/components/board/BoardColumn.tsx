@@ -43,7 +43,7 @@ export function BoardColumn({ column, ticketIds, dropTarget, reorderable, onOpen
       style={{ transform: CSS.Translate.toString(transform), transition }}
       aria-label={column.name}
       className={cn(
-        'flex max-h-full w-[calc(100vw-3rem)] shrink-0 snap-center flex-col rounded-xl bg-muted/60 transition-shadow sm:w-72 dark:bg-muted/35',
+        'flex max-h-full w-[calc(100vw-3rem)] shrink-0 snap-center flex-col rounded-xl bg-muted/60 transition-shadow sm:w-auto sm:min-w-72 sm:max-w-md sm:flex-1 sm:shrink-0 dark:bg-muted/35',
         isDragging && 'opacity-50',
         dropTarget && 'ring-2 ring-primary/25',
       )}

@@ -1,5 +1,5 @@
 import { type BoardSummary, parseLocalPullRequestUrl } from '../../shared/domain.ts'
-import { BOARD_EXPORT_FORMAT, type BoardExport } from '../../shared/schemas.ts'
+import { BOARD_EXPORT_FORMAT, BOARD_EXPORT_SETTINGS, type BoardExport } from '../../shared/schemas.ts'
 import { listActivity, logActivity } from './activity.ts'
 import { createBoard, getBoardDetail, updateBoard } from './boards.ts'
 import { createColumn } from './columns.ts'
@@ -21,6 +21,7 @@ export function exportBoard(id: string): BoardExport {
       reviewColumn: board.reviewColumnId ? columnName.get(board.reviewColumnId)! : null,
       doneColumn: board.doneColumnId ? columnName.get(board.doneColumnId)! : null,
     },
+    settings: Object.fromEntries(BOARD_EXPORT_SETTINGS.map((key) => [key, board[key]])) as BoardExport['settings'],
     columns: columns.map(({ name, color, wipLimit }) => ({ name, color, wipLimit })),
     tags: tags.map(({ name, color }) => ({ name, color })),
     epics: epics.map(({ title, description, color }) => ({ title, description, color })),
@@ -53,7 +54,9 @@ export function exportBoard(id: string): BoardExport {
 
 export function importBoard(data: BoardExport, actor: string): BoardSummary {
   const { reviewColumn, doneColumn, ...details } = data.board
-  const board = createBoard(details)
+  // Settings are applied with the board, but an imported board never starts agents, merges or routes by itself.
+  const settings = data.settings && { ...data.settings, agentEnabled: false, autoMerge: false, jevEnabled: false }
+  const board = createBoard({ ...details, ...settings })
   for (const column of data.columns) createColumn(board.id, column)
   for (const tag of data.tags) createTag(board.id, tag)
   const epicIds = data.epics.map((epic) => createEpic(board.id, epic).id)

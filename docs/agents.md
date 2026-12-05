@@ -568,7 +568,9 @@ prompt tells the agent not to use `gh` and how to work local pull requests inste
    interval (and whenever one is read), as GitHub does for its own: the page then names the conflicting files, Merge
    is off, and the ticket's pull request shows them. The loop starts a run to fix them like it does for a GitHub pull
    request's: the agent rebases its branch onto the base, resolves the conflicts and force-pushes. Local pull requests
-   have no CI checks.
+   have no CI checks. They are not merged automatically, and Merge all leaves them out, so Board settings hides the
+   board's merge settings (auto-merge, ignoring billing failures, deleting merged branches) while Local repository is on;
+   their values are kept for when the board goes back to GitHub.
 4. **Closing.** A local pull request closed without merging moves its ticket from the review column to `Cancelled`, as
    a GitHub one does.
 

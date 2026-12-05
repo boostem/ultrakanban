@@ -522,9 +522,14 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
       agentBacklog: data.get('agentBacklog') === 'on',
       agentAllSkills: data.get('agentAllSkills') === 'on',
       agentDocker: data.get('agentDocker') === 'on',
-      autoMerge: data.get('autoMerge') === 'on',
-      ignoreBillingFailures: data.get('ignoreBillingFailures') === 'on',
-      deleteMergedBranches: data.get('deleteMergedBranches') === 'on',
+      // The merge settings only act on GitHub pull requests: a local board hides them and keeps their stored values.
+      ...(localRepo
+        ? {}
+        : {
+            autoMerge: data.get('autoMerge') === 'on',
+            ignoreBillingFailures: data.get('ignoreBillingFailures') === 'on',
+            deleteMergedBranches: data.get('deleteMergedBranches') === 'on',
+          }),
       archiveDoneDays: archiveDays >= 1 ? Math.round(archiveDays) : null,
       approvalSize: approvalSize === NONE ? null : (approvalSize as TicketSize),
       notifyUrl: text('notifyUrl'),
@@ -571,7 +576,11 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
             id="pullRequests"
             active={section}
             title="Pull requests"
-            description="Agents submit tickets to the review column with their GitHub pull request. Tickets only enter the done column once that pull request is merged, and move there automatically when it is."
+            description={
+              localRepo
+                ? 'Agents submit tickets to the review column with their pull request. Tickets only enter the done column once that pull request is merged, and move there automatically when it is.'
+                : 'Agents submit tickets to the review column with their GitHub pull request. Tickets only enter the done column once that pull request is merged, and move there automatically when it is.'
+            }
           >
             <div className="grid gap-2">
               <div className="flex items-center justify-between gap-2">
@@ -623,7 +632,7 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                 Local repository
               </label>
               <Hint>The agent works in its own clone of this repository and opens its pull requests there.</Hint>
-              <GitHubStatus />
+              {!localRepo && <GitHubStatus />}
             </div>
 
             <Group title="Columns">
@@ -663,33 +672,40 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
             </Group>
 
             <Group title="Merging">
-              <CheckboxField
-                name="autoMerge"
-                label="Merge ready pull requests automatically"
-                defaultChecked={detail.board.autoMerge}
-              >
-                Merges pull requests in the review column once they have no conflicts, every check has passed and every
-                checklist item of their ticket is checked, the way Merge all would. Checks when pull requests are synced
-                with GitHub.
-              </CheckboxField>
-              <CheckboxField
-                name="ignoreBillingFailures"
-                label="Ignore checks that failed because of billing"
-                defaultChecked={detail.board.ignoreBillingFailures}
-              >
-                Counts a pull request as ready to merge when its only failing checks didn't run because of the account's
-                billing, such as GitHub Actions jobs not started for a spending limit or failed payment. Any other
-                failing or running check still holds it back, and branch protection may still refuse the merge.
-              </CheckboxField>
-              <CheckboxField
-                name="deleteMergedBranches"
-                label="Delete branches after merge"
-                defaultChecked={detail.board.deleteMergedBranches}
-              >
-                Deletes a pull request's branch on GitHub once it is merged, however it was merged. Pull requests based
-                on the branch move to its base first. Keeps branches in forks, the default branch and branches with
-                commits pushed after the merge.
-              </CheckboxField>
+              {localRepo ? (
+                <Hint>Local pull requests are merged from their page on the board.</Hint>
+              ) : (
+                <>
+                  <CheckboxField
+                    name="autoMerge"
+                    label="Merge ready pull requests automatically"
+                    defaultChecked={detail.board.autoMerge}
+                  >
+                    Merges pull requests in the review column once they have no conflicts, every check has passed and
+                    every checklist item of their ticket is checked, the way Merge all would. Checks when pull requests
+                    are synced with GitHub.
+                  </CheckboxField>
+                  <CheckboxField
+                    name="ignoreBillingFailures"
+                    label="Ignore checks that failed because of billing"
+                    defaultChecked={detail.board.ignoreBillingFailures}
+                  >
+                    Counts a pull request as ready to merge when its only failing checks didn't run because of the
+                    account's billing, such as GitHub Actions jobs not started for a spending limit or failed payment.
+                    Any other failing or running check still holds it back, and branch protection may still refuse the
+                    merge.
+                  </CheckboxField>
+                  <CheckboxField
+                    name="deleteMergedBranches"
+                    label="Delete branches after merge"
+                    defaultChecked={detail.board.deleteMergedBranches}
+                  >
+                    Deletes a pull request's branch on GitHub once it is merged, however it was merged. Pull requests
+                    based on the branch move to its base first. Keeps branches in forks, the default branch and branches
+                    with commits pushed after the merge.
+                  </CheckboxField>
+                </>
+              )}
             </Group>
           </Section>
 
@@ -705,7 +721,9 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
               defaultChecked={detail.board.agentEnabled}
               onChange={setAgentEnabled}
             >
-              {!githubRepo.trim() && <>It needs a GitHub repository, set under Pull requests.</>}
+              {(localRepo ? !localRepoPath.trim() : !githubRepo.trim()) && (
+                <>It needs a repository, set under Pull requests.</>
+              )}
             </CheckboxField>
 
             <Group title="Model">

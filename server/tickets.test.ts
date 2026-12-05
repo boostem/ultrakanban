@@ -711,6 +711,20 @@ describe('waking the agent up', () => {
 })
 
 describe('boards', () => {
+  test('a board created without them has auto-merge, branch deletion and backlog tickets off', async () => {
+    const { body: created } = await call<{ id: string }>('POST', '/boards', { name: 'Defaults', columns: ['Todo'] })
+    const { body } = await call<BoardDetail>('GET', `/boards/${created.id}`)
+
+    assert.deepEqual(
+      {
+        autoMerge: body.board.autoMerge,
+        deleteMergedBranches: body.board.deleteMergedBranches,
+        agentBacklog: body.board.agentBacklog,
+      },
+      { autoMerge: false, deleteMergedBranches: false, agentBacklog: false },
+    )
+  })
+
   test('deleting a column can move its tickets elsewhere', async () => {
     await addTicket({ title: 'A', column: 'Doing' })
     const { body: board } = await call<BoardDetail>('GET', `/boards/${boardId}`)

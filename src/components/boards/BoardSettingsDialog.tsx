@@ -166,12 +166,15 @@ function CheckboxField({
   name,
   label,
   defaultChecked,
+  checked,
   onChange,
   children,
 }: {
   name: string
   label: ReactNode
-  defaultChecked: boolean
+  /** Either defaultChecked (the browser keeps the state) or checked with onChange (the form does). */
+  defaultChecked?: boolean
+  checked?: boolean
   onChange?: (checked: boolean) => void
   children?: ReactNode
 }) {
@@ -181,7 +184,8 @@ function CheckboxField({
         <input
           type="checkbox"
           name={name}
-          defaultChecked={defaultChecked}
+          defaultChecked={checked === undefined ? defaultChecked : undefined}
+          checked={checked}
           onChange={onChange && ((event) => onChange(event.target.checked))}
           className="size-4 accent-primary"
         />
@@ -426,6 +430,29 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
     return { agentConflictModel, agentConflictEffort, agentCiModel, agentCiEffort }
   })
   const [githubRepo, setGithubRepo] = useState(detail.board.githubRepo ?? '')
+  const [autoMerge, setAutoMerge] = useState(detail.board.autoMerge)
+  const [deleteMergedBranches, setDeleteMergedBranches] = useState(detail.board.deleteMergedBranches)
+  const [agentBacklog, setAgentBacklog] = useState(detail.board.agentBacklog)
+  // Suggested settings, shown checked before Save and only once per opening: a board's first repository checks
+  // auto-merge and branch deletion, turning on its agent for the first time checks taking backlog tickets. Opening
+  // the settings alone never changes a stored value.
+  const suggestMerging = useRef(!detail.board.githubRepo && !detail.board.localRepoPath)
+  const suggestBacklog = useRef(!detail.board.agentEnabled && !detail.board.agentBacklog)
+  const changeGithubRepo = (value: string) => {
+    setGithubRepo(value)
+    if (suggestMerging.current && value.trim()) {
+      suggestMerging.current = false
+      setAutoMerge(true)
+      setDeleteMergedBranches(true)
+    }
+  }
+  const changeAgentEnabled = (checked: boolean) => {
+    setAgentEnabled(checked)
+    if (suggestBacklog.current && checked) {
+      suggestBacklog.current = false
+      setAgentBacklog(true)
+    }
+  }
   const [localRepo, setLocalRepo] = useState(!!detail.board.localRepoPath)
   const [localRepoPath, setLocalRepoPath] = useState(detail.board.localRepoPath ?? `~/Projects/${detail.board.name}`)
   const [notifyUrl, setNotifyUrl] = useState(detail.board.notifyUrl ?? '')
@@ -616,7 +643,7 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                   id="board-settings-repo"
                   name="githubRepo"
                   value={githubRepo}
-                  onChange={(event) => setGithubRepo(event.target.value)}
+                  onChange={(event) => changeGithubRepo(event.target.value)}
                   placeholder="owner/name"
                   pattern="[\w.\-]+/[\w.\-]+"
                   title="owner/name"
@@ -679,7 +706,8 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                   <CheckboxField
                     name="autoMerge"
                     label="Merge ready pull requests automatically"
-                    defaultChecked={detail.board.autoMerge}
+                    checked={autoMerge}
+                    onChange={setAutoMerge}
                   >
                     Merges pull requests in the review column once they have no conflicts, every check has passed and
                     every checklist item of their ticket is checked, the way Merge all would. Checks when pull requests
@@ -698,7 +726,8 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                   <CheckboxField
                     name="deleteMergedBranches"
                     label="Delete branches after merge"
-                    defaultChecked={detail.board.deleteMergedBranches}
+                    checked={deleteMergedBranches}
+                    onChange={setDeleteMergedBranches}
                   >
                     Deletes a pull request's branch on GitHub once it is merged, however it was merged. Pull requests
                     based on the branch move to its base first. Keeps branches in forks, the default branch and branches
@@ -719,7 +748,7 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
               name="agentEnabled"
               label={<span className="font-medium">Run the agent on this board</span>}
               defaultChecked={detail.board.agentEnabled}
-              onChange={setAgentEnabled}
+              onChange={changeAgentEnabled}
             >
               {(localRepo ? !localRepoPath.trim() : !githubRepo.trim()) && (
                 <>It needs a repository, set under Pull requests.</>
@@ -798,7 +827,8 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
               <CheckboxField
                 name="agentBacklog"
                 label="Take tickets from Backlog when Todo is empty"
-                defaultChecked={detail.board.agentBacklog}
+                checked={agentBacklog}
+                onChange={setAgentBacklog}
               >
                 {hasBacklog
                   ? 'From either column it takes the highest priority first, then the earliest due date, then the ticket nearest the top.'
@@ -957,7 +987,7 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
         </Button>
         <Button type="submit">Save</Button>
       </DialogFooter>
-      <CreateGitHubRepoDialog open={creatingRepo} onOpenChange={setCreatingRepo} onCreated={setGithubRepo} />
+      <CreateGitHubRepoDialog open={creatingRepo} onOpenChange={setCreatingRepo} onCreated={changeGithubRepo} />
     </form>
   )
 }

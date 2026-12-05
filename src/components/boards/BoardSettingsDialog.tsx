@@ -199,7 +199,11 @@ function CheckboxField({
 export function BoardSettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[min(44rem,90dvh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+      {/* Only Cancel, the X and Escape close it: a stray click outside would discard everything typed. */}
+      <DialogContent
+        className="flex h-[min(44rem,90dvh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
+        onInteractOutside={(event) => event.preventDefault()}
+      >
         <DialogHeader className="border-b p-4">
           <DialogTitle>Board settings</DialogTitle>
           <DialogDescription className="sr-only">
@@ -457,6 +461,7 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
   const [localRepoPath, setLocalRepoPath] = useState(detail.board.localRepoPath ?? `~/Projects/${detail.board.name}`)
   const [notifyUrl, setNotifyUrl] = useState(detail.board.notifyUrl ?? '')
   const [creatingRepo, setCreatingRepo] = useState(false)
+  const [saving, setSaving] = useState(false)
   const signedIn = !!useGitHubStatus().data?.auth
   const hasBacklog = detail.columns.some((column) => column.name.toLowerCase() === 'backlog')
   const hasTypesafeKey = !!useSetup().data?.typesafe.source
@@ -514,8 +519,9 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
     notifications: <StatusBadge on={!!notifyUrl.trim()} />,
   }
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (saving) return
     const data = new FormData(event.currentTarget)
     const name = String(data.get('name') ?? '').trim()
     if (!name) return
@@ -529,7 +535,9 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
     const approvalSize = String(data.get('approvalSize') ?? NONE)
     // Left alone without a key, as the settings aren't shown then.
     const jevPatch: BoardPatch = hasTypesafeKey ? jev : {}
-    void actions.updateBoard({
+    // Closes only once saved: a refused patch (shown in a toast) keeps the dialog open with every edit in it.
+    setSaving(true)
+    const saved = await actions.updateBoard({
       ...jevPatch,
       name,
       description: String(data.get('description') ?? ''),
@@ -561,7 +569,8 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
       approvalSize: approvalSize === NONE ? null : (approvalSize as TicketSize),
       notifyUrl: text('notifyUrl'),
     })
-    onClose()
+    setSaving(false)
+    if (saved) onClose()
   }
 
   return (
@@ -751,7 +760,7 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
               onChange={changeAgentEnabled}
             >
               {(localRepo ? !localRepoPath.trim() : !githubRepo.trim()) && (
-                <>It needs a repository, set under Pull requests.</>
+                <>It needs a repository: set one under Pull requests.</>
               )}
             </CheckboxField>
 
@@ -985,7 +994,9 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
         <Button type="button" variant="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit">Save</Button>
+        <Button type="submit" disabled={saving}>
+          {saving ? 'Saving…' : 'Save'}
+        </Button>
       </DialogFooter>
       <CreateGitHubRepoDialog open={creatingRepo} onOpenChange={setCreatingRepo} onCreated={changeGithubRepo} />
     </form>

@@ -1,14 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
-import {
-  ActivityIcon,
-  BotIcon,
-  CoinsIcon,
-  LayoutDashboardIcon,
-  PiggyBankIcon,
-  RouteIcon,
-  SquareKanbanIcon,
-} from 'lucide-react'
+import { ActivityIcon, BotIcon, CoinsIcon, LayoutDashboardIcon, RouteIcon, SquareKanbanIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Link, useLocation } from 'wouter'
@@ -31,7 +23,6 @@ import { type ChartSeries, ColumnChart } from '@/components/overview/ColumnChart
 import { NeedsAttention } from '@/components/overview/NeedsAttention'
 import { RecentActivity } from '@/components/overview/RecentActivity'
 import { RoutingTable } from '@/components/overview/RoutingTable'
-import { SavingsTable } from '@/components/overview/SavingsTable'
 import { SettingsTable } from '@/components/overview/SettingsTable'
 import { TicketUsageTable, type UsageGrouping } from '@/components/overview/TicketUsageTable'
 import { Button } from '@/components/ui/button'
@@ -58,6 +49,7 @@ import {
 } from '@/lib/overview'
 import { sideTabIds } from '@/lib/side-tabs'
 import { storageKeys } from '@/lib/storage'
+import { routingVerdict } from '@/lib/routing'
 import { cn } from '@/lib/utils'
 
 const ACTIVITY_SERIES = [
@@ -89,7 +81,6 @@ const TABS = [
   { id: 'agents', label: 'Agents', icon: BotIcon },
   { id: 'boards', label: 'Boards', icon: SquareKanbanIcon },
   { id: 'usage', label: 'Usage', icon: CoinsIcon },
-  { id: 'savings', label: 'Savings', icon: PiggyBankIcon },
   { id: 'routing', label: 'Routing', icon: RouteIcon },
   { id: 'activity', label: 'Activity', icon: ActivityIcon },
 ] as const
@@ -108,9 +99,6 @@ const SUMMARY_ACTIVITY = 8
 
 /** The Activity tab's board filter value for every board. */
 const ALL_BOARDS = 'all'
-
-/** Tabs whose numbers don't depend on the 7/14/30-day range, so the range toggle isn't shown on them. */
-const ALL_TIME_TABS: ReadonlySet<OverviewTab> = new Set(['routing'])
 
 const ID_PREFIX = 'overview'
 const NEEDS_ATTENTION_ID = `${ID_PREFIX}-needs-attention`
@@ -528,69 +516,72 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
           </Section>
         </>
       ),
-      savings: saving && (
-        <>
-          <StatRow>
-            <Stat
-              label="On Opus"
-              value={formatCost(saving.total.opusUsd)}
-              detail={`The same tokens, ${runs(saving.total.runs)}`}
-            />
-            <Stat
-              label="Spent"
-              value={formatCost(saving.total.actualUsd)}
-              detail={
-                saving.total.apiKeyUsd > 0
-                  ? `${formatCost(saving.total.actualUsd - saving.total.apiKeyUsd)} estimated, ${formatCost(saving.total.apiKeyUsd)} billed`
-                  : 'Estimated'
-              }
-              more={saving.total.jevUsd > 0 && `${formatCost(saving.total.jevUsd)} on Jev`}
-            />
-            <Stat
-              label="Saved"
-              value={formatCost(saved(saving.total))}
-              detail={`${savedShare(saving.total)} of the Opus cost`}
-            />
-            <Stat
-              label="Saved by Jev"
-              value={formatCost(saved(saving.bySource.jev))}
-              detail={`${runs(saving.bySource.jev.runs)}, its requests taken off`}
-            />
-          </StatRow>
-          <ColumnChart
-            title="Spent and saved"
-            storageKey="spent-and-saved"
-            description="What runs cost per day, and what they saved against the same tokens on Opus"
-            series={SAVINGS_SERIES}
-            columns={saving.daily.map((day, i) => ({
-              ...columns[i],
-              values: [day.actualUsd, Math.max(0, saved(day))],
-            }))}
-            formatValue={formatCost}
-          />
-          <Section title="By routing">
-            <SavingsTable savings={saving} />
-            <p className="text-xs text-muted-foreground">
-              Every run’s tokens priced at Opus rates stand for working every ticket with Opus at high effort, at{' '}
-              {formatCost(saving.opusRate.usdPerMillion)} per million input tokens
-              {saving.opusRate.measured ? ', what the range’s Opus runs cost' : ', Opus’s list price'}. Effort changes
-              how many tokens a run uses, not what they cost, and lower efforts use fewer, so the real savings are
-              likely bigger.
-              {saving.unpriced > 0 &&
-                ` ${runs(saving.unpriced)} that reported no cost ${saving.unpriced === 1 ? 'is' : 'are'} left out.`}
-            </p>
-          </Section>
-        </>
-      ),
       routing: (
         <>
-          <Section title="Routing">
-            <p className="-mt-1 text-xs text-muted-foreground">
-              Cost per finished ticket had each source picked every ticket’s model and effort, on all boards since
-              routing was recorded
-            </p>
-            <RoutingTable routing={overview.routing} />
-          </Section>
+          {saving && (
+            <>
+              <StatRow>
+                <Stat
+                  label="On Opus"
+                  value={formatCost(saving.total.opusUsd)}
+                  detail={`The same tokens, ${runs(saving.total.runs)}`}
+                />
+                <Stat
+                  label="Spent"
+                  value={formatCost(saving.total.actualUsd)}
+                  detail={
+                    saving.total.apiKeyUsd > 0
+                      ? `${formatCost(saving.total.actualUsd - saving.total.apiKeyUsd)} estimated, ${formatCost(saving.total.apiKeyUsd)} billed`
+                      : 'Estimated'
+                  }
+                  more={saving.total.jevUsd > 0 && `${formatCost(saving.total.jevUsd)} on Jev`}
+                />
+                <Stat
+                  label="Saved"
+                  value={formatCost(saved(saving.total))}
+                  detail={`${savedShare(saving.total)} of the Opus cost`}
+                />
+                <Stat
+                  label="Saved by Jev"
+                  value={formatCost(saved(saving.bySource.jev))}
+                  detail={`${runs(saving.bySource.jev.runs)}, its requests taken off`}
+                />
+              </StatRow>
+              <ColumnChart
+                title="Spent and saved"
+                storageKey="spent-and-saved"
+                description="What runs cost per day, and what they saved against the same tokens on Opus"
+                series={SAVINGS_SERIES}
+                columns={saving.daily.map((day, i) => ({
+                  ...columns[i],
+                  values: [day.actualUsd, Math.max(0, saved(day))],
+                }))}
+                formatValue={formatCost}
+              />
+              <Section title="By routing">
+                <RoutingTable savings={saving} routing={overview.routing} />
+                <p className="text-xs text-muted-foreground">
+                  Every run’s tokens priced at Opus rates stand for working every ticket with Opus at high effort, at{' '}
+                  {formatCost(saving.opusRate.usdPerMillion)} per million input tokens
+                  {saving.opusRate.measured ? ', what the range’s Opus runs cost' : ', Opus’s list price'}. Effort
+                  changes how many tokens a run uses, not what they cost, and lower efforts use fewer, so the real
+                  savings are likely bigger.
+                  {saving.unpriced > 0 &&
+                    ` ${runs(saving.unpriced)} that reported no cost ${saving.unpriced === 1 ? 'is' : 'are'} left out.`}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Finished and per finished ticket count all boards since routing was recorded, whatever the range: the
+                  cost per finished ticket had each source picked every ticket’s model and effort.{' '}
+                  {routingVerdict(overview.routing)} Tickets worked at another setting than a source picked count at the
+                  board’s average for its pick.
+                  {overview.routing.jev.calls > 0 &&
+                    ` Jev was asked ${overview.routing.jev.calls} ${overview.routing.jev.calls === 1 ? 'time' : 'times'}, for ${formatCost(
+                      overview.routing.jev.costUsd,
+                    )} in all.`}
+                </p>
+              </Section>
+            </>
+          )}
           <Section title="Model and effort">
             <p className="-mt-1 text-xs text-muted-foreground">
               How tickets went at the model and effort that did most of their work, on all boards over all time
@@ -699,7 +690,7 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
               <h1 className="text-lg font-semibold tracking-tight">Overview</h1>
               <p className="text-sm text-muted-foreground">What’s happening across all boards.</p>
             </div>
-            {!ALL_TIME_TABS.has(tab) && range}
+            {range}
           </div>
           <div className="flex flex-col gap-5 sm:flex-row sm:gap-6">
             <SideTabs

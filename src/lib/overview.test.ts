@@ -139,10 +139,11 @@ test('savings reprice each run at Opus rates and split them by who routed them',
     ],
     [day(1), day(2)],
   )
-  assert.deepEqual(result.bySource.ultrakanban, { runs: 1, actualUsd: 3, opusUsd: 5, jevUsd: 0, apiKeyUsd: 0 })
+  assert.deepEqual(result.bySource.default, { runs: 1, actualUsd: 3, opusUsd: 5, jevUsd: 0, apiKeyUsd: 0 })
+  assert.deepEqual(result.bySource.history, { runs: 0, actualUsd: 0, opusUsd: 0, jevUsd: 0, apiKeyUsd: 0 })
   // Jev's own request costs it what it charged, and isn't repriced.
   assert.deepEqual(result.bySource.jev, { runs: 1, actualUsd: 1.25, opusUsd: 30, jevUsd: 0.25, apiKeyUsd: 0 })
-  // A model set on the ticket by hand, and runs nobody knows the routing of, aren't ultrakanban's.
+  // A model set on the ticket by hand, and runs nobody knows the routing of, have their own rows.
   assert.deepEqual(result.bySource.ticket, { runs: 1, actualUsd: 3, opusUsd: 5, jevUsd: 0, apiKeyUsd: 3 })
   assert.deepEqual(result.bySource.unknown, { runs: 1, actualUsd: 3, opusUsd: 5, jevUsd: 0, apiKeyUsd: 0 })
   assert.equal(result.total.apiKeyUsd, 3)

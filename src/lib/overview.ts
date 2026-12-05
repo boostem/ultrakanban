@@ -396,17 +396,10 @@ export function mergeActivity(activity: OverviewActivity[], windowMs = MERGE_ACT
 }
 
 /**
- * Who picked the model and effort runs worked at: ultrakanban's own routing (the board's default or the similar-tickets
- * suggestion), a person on the ticket, Jev (docs/JEV.md), or nobody knows (older runs, runs without a ticket).
+ * Who picked the model and effort runs worked at: a routing source (the board's default, the similar-tickets
+ * suggestion, a person on the ticket or Jev, docs/JEV.md), or nobody knows (older runs, runs without a ticket).
  */
-export type SavingsSource = 'ultrakanban' | 'ticket' | 'jev' | 'unknown'
-
-const SAVINGS_SOURCES: Record<RoutingSource, SavingsSource> = {
-  default: 'ultrakanban',
-  history: 'ultrakanban',
-  ticket: 'ticket',
-  jev: 'jev',
-}
+export type SavingsSource = RoutingSource | 'unknown'
 
 export interface SavingsTotals {
   /** Runs that reported a cost; the rest can't be compared and are left out. */
@@ -467,7 +460,13 @@ export function savings(usage: OverviewUsage[], days: Pick<Day, 'start'>[]): Sav
   const usdPerMillion = measured ? (opusCost / opusTokens) * 1_000_000 : OPUS_INPUT_USD_PER_MILLION
   const result: Savings = {
     total: noSavings(),
-    bySource: { ultrakanban: noSavings(), ticket: noSavings(), jev: noSavings(), unknown: noSavings() },
+    bySource: {
+      default: noSavings(),
+      history: noSavings(),
+      ticket: noSavings(),
+      jev: noSavings(),
+      unknown: noSavings(),
+    },
     unpriced: 0,
     daily: days.map(noSavings),
     opusRate: { usdPerMillion, measured },
@@ -478,11 +477,7 @@ export function savings(usage: OverviewUsage[], days: Pick<Day, 'start'>[]): Sav
       continue
     }
     const jevRequest = run.agent === JEV_AGENT
-    const source: SavingsSource = jevRequest
-      ? 'jev'
-      : run.routingSource
-        ? SAVINGS_SOURCES[run.routingSource]
-        : 'unknown'
+    const source: SavingsSource = jevRequest ? 'jev' : (run.routingSource ?? 'unknown')
     const opusUsd = jevRequest ? 0 : (weightedTokens(run) * usdPerMillion) / 1_000_000
     for (const totals of [result.total, result.bySource[source], result.daily[index]]) {
       if (!jevRequest) totals.runs++

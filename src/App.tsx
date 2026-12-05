@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Route, Switch } from 'wouter'
+import { Redirect, Route, Switch } from 'wouter'
 import { ThemeProvider } from '@/components/app/ThemeProvider'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -20,6 +20,10 @@ function Routes() {
     <div className="flex h-dvh flex-col overflow-x-hidden">
       <Switch>
         <Route path="/" component={HomePage} />
+        {/* Savings was merged into Routing. */}
+        <Route path="/overview/savings">
+          <Redirect to="/overview/routing" replace />
+        </Route>
         <Route path="/overview/:tab?">{({ tab }) => <OverviewPage tab={tab} />}</Route>
         <Route path="/setup" component={SetupPage} />
         <Route path="/b/:boardId/pr/:number/:tab?">

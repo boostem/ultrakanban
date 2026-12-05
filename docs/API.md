@@ -796,9 +796,10 @@ failed or timed-out Jev request (2 s) is never kept: routing goes on to the next
 asks again. Runs on feedback get the same setting from `POST /tickets/:ticketId/route`.
 
 `POST /boards/:boardId/jev-suggestion` with `{ title?, description?, tagIds?: id[], epicId?: id | null }` asks Jev on
-demand which model (among the board's `jevModels`) and effort a ticket as written needs, for the "Suggest with Jev"
-button in the ticket form and properties (the new-ticket form asks by itself 3 s after the title is typed; an existing
-ticket's properties ask only on click, and not at all in the review or done column). It answers `{ model, effort, confidence, probabilities: { model: {name: p},
+demand which model (among the board's `jevModels`) and effort a ticket as written needs, for the ticket form's
+and properties' "Suggested" chip, which offers it or the similar-tickets suggestion by the board's `jevCombine` (the
+new-ticket form asks by itself 3 s after the title is typed; an existing ticket's properties ask only on click, with
+"Ask Jev", and not at all in the review or done column). It answers `{ model, effort, confidence, probabilities: { model: {name: p},
 effort: {name: p}, fullySpecified: p } }` and records nothing. `409 jev_unavailable` without a TypeSafe key, `502
 jev_failed` when Jev can't be asked or its answer doesn't fit.
 

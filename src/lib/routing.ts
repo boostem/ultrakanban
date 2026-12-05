@@ -1,4 +1,11 @@
-import { ROUTING_MIN_FINISHED, type RoutedSource, type RoutingComparison } from '@shared/domain'
+import {
+  type BoardSummary,
+  JEV_DEFAULTS,
+  ROUTING_MIN_FINISHED,
+  type RoutedSource,
+  type RoutingComparison,
+} from '@shared/domain'
+import { combineSettings, type Setting } from '@shared/routing'
 import { formatCost, formatTokens } from './format.ts'
 
 export const ROUTING_LABELS: Record<RoutedSource, string> = {
@@ -40,4 +47,31 @@ export function routingCosts(comparison: RoutingComparison) {
       : [`${ROUTING_LABELS[source.source]} ${formatRoutingCost(comparison, source.costPerFinished)}`],
   )
   return costs.length ? costs.join(' · ') : null
+}
+
+/** Where the suggested setting comes from: the similar-tickets suggestion or Jev. */
+export type SuggestionSource = 'history' | 'jev'
+
+/**
+ * Which suggestion to offer when the similar-tickets one (`history`) and Jev's may both be there, by the board's
+ * `jevCombine` as claims are routed: `jev-only` offers Jev's, `jev-first` Jev's when its confidence reaches the
+ * board's threshold (else the similar-tickets one), and `higher` / `lower` the more or the less capable model and effort
+ * of the two. With only one of them, that one; null with neither.
+ */
+export function chooseSuggestion(
+  board: Pick<BoardSummary, 'jevCombine' | 'jevThreshold'>,
+  history: Setting | null,
+  jev: (Setting & { confidence: number }) | null,
+): (Setting & { source: SuggestionSource }) | null {
+  const fromJev = (pick: Setting) => ({ model: pick.model, effort: pick.effort, source: 'jev' as const })
+  const fromHistory = (pick: Setting) => ({ model: pick.model, effort: pick.effort, source: 'history' as const })
+  if (!jev) return history && fromHistory(history)
+  if (!history) return fromJev(jev)
+  const combine = board.jevCombine ?? JEV_DEFAULTS.combine
+  if (combine === 'jev-only') return fromJev(jev)
+  if (combine === 'jev-first') {
+    return jev.confidence >= (board.jevThreshold ?? JEV_DEFAULTS.threshold) ? fromJev(jev) : fromHistory(history)
+  }
+  const { model, effort, fromHistory: historyWins } = combineSettings(jev, history, combine === 'higher')
+  return { model, effort, source: historyWins ? 'history' : 'jev' }
 }

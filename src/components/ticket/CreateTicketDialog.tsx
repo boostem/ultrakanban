@@ -19,8 +19,6 @@ import { Kbd } from '@/components/ui/kbd'
 import { formatDueDate } from '@/lib/format'
 import { PRIORITY_LABELS } from '@/lib/priority'
 import { useBoardContext } from '../board/board-context'
-import { AgentSuggestionButton } from './AgentSuggestionButton'
-import { JevSuggestionButton } from './JevSuggestionButton'
 import { DescriptionEditor } from './DescriptionEditor'
 import {
   AssigneePicker,
@@ -33,6 +31,7 @@ import {
   TagPicker,
   TemplatePicker,
 } from './pickers'
+import { SuggestionChip } from './SuggestionChip'
 
 interface CreateTicketDialogProps {
   open: boolean
@@ -225,31 +224,20 @@ function CreateTicketForm({ initialEpicId, onDone, onCreated }: CreateTicketForm
             </ModelPicker>
           )}
           {detail.board.agentEnabled && (
-            <AgentSuggestionButton
+            <SuggestionChip
               title={title}
               description={description}
               tagIds={tagIds}
+              epicId={epicId}
               agentModel={agentModel}
               agentEffort={agentEffort}
+              autoAskJev
               onApply={(model, effort) => {
                 setAgentModel(model)
                 setAgentEffort(effort)
               }}
             />
           )}
-          <JevSuggestionButton
-            title={title}
-            description={description}
-            tagIds={tagIds}
-            epicId={epicId}
-            agentModel={agentModel}
-            agentEffort={agentEffort}
-            auto
-            onApply={(model, effort) => {
-              setAgentModel(model)
-              setAgentEffort(effort)
-            }}
-          />
         </div>
       </div>
       <DialogFooter className="m-0 items-center rounded-b-xl px-5 py-3">

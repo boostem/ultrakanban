@@ -19,7 +19,8 @@
   progress; click one to see only its tickets (filter by epic), or select several tickets and set their epic in one go. An epic is done once all its tickets are, and agents filing several
   tickets for one feature put them in an epic
 - **Per-ticket model and effort**: each ticket can set its own model (`fable`, `opus`, `sonnet`, `haiku` or a full name) and
-  effort for the agent, with ticket templates and a suggestion of the cheapest setting that finished similar tickets
+  effort for the agent, with ticket templates and one "Suggested" chip: the cheapest setting that finished similar
+  tickets, or Jev's pick on a board that routes with Jev (chosen by the board's rule, both in its tooltip)
 - **Plans and approval**: agents post a short plan with a size estimate (S, M or L) when they start a ticket;
   optionally, per board, tickets estimated at a given size or larger wait for you to approve the plan on the ticket
   before the agent spends more tokens on them

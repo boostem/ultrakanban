@@ -22,10 +22,7 @@ import { outsideAgent, outsideAgentNote } from '@/lib/board-view'
 import { agentOptionsLabel, COST_NOTE, dueState, formatCost, formatDueDate, formatTokens } from '@/lib/format'
 import { PRIORITY_LABELS } from '@/lib/priority'
 import { cn } from '@/lib/utils'
-import { useSetup } from '@/hooks/queries'
 import { useBoardContext } from '../board/board-context'
-import { AgentSuggestionButton } from './AgentSuggestionButton'
-import { JevSuggestionButton } from './JevSuggestionButton'
 import {
   AssigneePicker,
   AgentOptionsPicker,
@@ -37,6 +34,7 @@ import {
   PriorityPicker,
   TagPicker,
 } from './pickers'
+import { SuggestionChip } from './SuggestionChip'
 import { PullRequestField } from './PullRequestField'
 
 function Property({ label, children }: { label: string; children: ReactNode }) {
@@ -52,7 +50,6 @@ const triggerClass = 'h-auto min-h-7 w-full justify-start px-2 py-1 text-left fo
 
 export function TicketProperties({ ticket }: { ticket: Ticket }) {
   const { actions, detail, moveTicket, columnsById, tagsById, epicsById } = useBoardContext()
-  const hasTypesafeKey = !!useSetup().data?.typesafe.source
   const column = columnsById.get(ticket.columnId)
   // In review or done, the ticket's model no longer matters, so Jev isn't offered there.
   const pastWork =
@@ -161,30 +158,23 @@ export function TicketProperties({ ticket }: { ticket: Ticket }) {
         </Property>
       )}
 
-      {detail.board.agentEnabled && detail.board.jevEnabled && hasTypesafeKey && (
-        <Property label="Jev">
-          <AgentSuggestionButton
+      {detail.board.agentEnabled && (
+        <Property label="Suggested">
+          {/* Asking Jev costs a TypeSafe call, so only on click, and not once the ticket is past being worked. */}
+          <SuggestionChip
             title={ticket.title}
             description={ticket.description}
             tagIds={ticket.tagIds}
+            epicId={ticket.epicId}
             agentModel={ticket.agentModel}
             agentEffort={ticket.agentEffort}
+            autoAskJev={false}
+            bare
+            canAskJev={!pastWork}
+            emptyText={ticket.jevPick ? undefined : 'None'}
             onApply={(agentModel, agentEffort) => actions.updateTicket(ticket.id, { agentModel, agentEffort })}
           />
-          {/* Asking costs a TypeSafe call, so only on click, and not once the ticket is past being worked. */}
-          {!pastWork && (
-            <JevSuggestionButton
-              title={ticket.title}
-              description={ticket.description}
-              tagIds={ticket.tagIds}
-              epicId={ticket.epicId}
-              agentModel={ticket.agentModel}
-              agentEffort={ticket.agentEffort}
-              auto={false}
-              onApply={(agentModel, agentEffort) => actions.updateTicket(ticket.id, { agentModel, agentEffort })}
-            />
-          )}
-          {ticket.jevPick && <JevBadge pick={ticket.jevPick} className={cn(!pastWork && 'ml-2', 'inline-block')} />}
+          {ticket.jevPick && <JevBadge pick={ticket.jevPick} className="ml-2 inline-block" />}
         </Property>
       )}
 

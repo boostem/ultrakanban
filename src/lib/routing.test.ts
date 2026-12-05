@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import type { RoutingComparison, RoutingSourceStats } from '@shared/domain'
-import { routingCosts, routingVerdict } from './routing.ts'
+import { chooseSuggestion, routingCosts, routingVerdict } from './routing.ts'
 
 const stats = (source: RoutingSourceStats['source'], tickets: number, costPerFinished: number | null) => ({
   source,
@@ -48,5 +48,38 @@ describe('routing comparison', () => {
       'Board default 12.5K tokens',
     )
     assert.equal(routingCosts(comparison([stats('default', 0, null)])), null)
+  })
+})
+
+describe('chooseSuggestion', () => {
+  const history = { model: 'sonnet', effort: 'high' as const }
+  const jev = { model: 'opus', effort: 'low' as const, confidence: 0.8 }
+  const board = (
+    jevCombine: 'jev-only' | 'jev-first' | 'higher' | 'lower' | null,
+    jevThreshold: number | null = null,
+  ) => ({
+    jevCombine,
+    jevThreshold,
+  })
+
+  test('offers whichever one there is', () => {
+    assert.deepEqual(chooseSuggestion(board(null), history, null), { ...history, source: 'history' })
+    assert.deepEqual(chooseSuggestion(board(null), null, jev), { model: 'opus', effort: 'low', source: 'jev' })
+    assert.equal(chooseSuggestion(board(null), null, null), null)
+  })
+
+  test('prefers Jev when confident enough, by default', () => {
+    assert.equal(chooseSuggestion(board(null), history, jev)?.source, 'jev')
+    assert.equal(chooseSuggestion(board(null, 0.9), history, jev)?.source, 'history')
+    assert.equal(chooseSuggestion(board('jev-only', 0.9), history, jev)?.source, 'jev')
+  })
+
+  test('takes the higher or lower model and effort, each on its own', () => {
+    assert.deepEqual(chooseSuggestion(board('higher'), history, jev), { model: 'opus', effort: 'high', source: 'jev' })
+    assert.deepEqual(chooseSuggestion(board('lower'), history, jev), {
+      model: 'sonnet',
+      effort: 'low',
+      source: 'history',
+    })
   })
 })

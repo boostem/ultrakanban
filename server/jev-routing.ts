@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { parseChecklist } from '../shared/checklist.ts'
+import { combineSettings, modelRank, type Setting } from '../shared/routing.ts'
 import {
   AGENT_EFFORTS,
   AGENT_MODELS,
@@ -167,17 +168,6 @@ function spreadEffort(top: number, probabilities: Record<string, number>, fullyS
   return fullySpecified > 0.5 ? Math.min(top, next) : Math.max(top, next)
 }
 
-/** Models from cheapest to dearest, for boards whose routing may only lower the setting. */
-const MODEL_COST = ['haiku', 'sonnet', 'opus', 'fable']
-
-/** Where a model stands in `MODEL_COST`, from its alias or a full name such as claude-opus-5-5; null when unknown. */
-const modelRank = (model: string) => {
-  const rank = MODEL_COST.findIndex((alias) => model.toLowerCase().includes(alias))
-  return rank < 0 ? null : rank
-}
-
-type Setting = { model: string; effort: AgentEffort }
-
 /**
  * `pick` held to no dearer than `limit`, its model and effort each. A model that can't be ranked against the limit's
  * (a name that isn't one of Claude's) gives way to the limit's.
@@ -233,15 +223,7 @@ const risky = (pick: Setting, fallback: Setting) =>
  * the same effort), so cost comparisons count it by that source. A model that can't be ranked gives way to Jev's.
  */
 export function combineRoutes(jev: RoutedSetting, history: RoutedSetting, higher: boolean): RoutedSetting {
-  const jevRank = modelRank(jev.model)
-  const historyRank = modelRank(history.model)
-  const better = (a: number, b: number) => (higher ? a > b : a < b)
-  const historyModel =
-    jev.model !== history.model && jevRank !== null && historyRank !== null && better(historyRank, jevRank)
-  const historyEffort = better(AGENT_EFFORTS.indexOf(history.effort), AGENT_EFFORTS.indexOf(jev.effort))
-  const model = historyModel ? history.model : jev.model
-  const effort = historyEffort ? history.effort : jev.effort
-  const fromHistory = model === jev.model ? model === history.model && historyEffort : true
+  const { model, effort, fromHistory } = combineSettings(jev, history, higher)
   return fromHistory ? { ...history, model, effort } : { ...jev, model, effort }
 }
 

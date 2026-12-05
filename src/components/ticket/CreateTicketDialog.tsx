@@ -1,6 +1,7 @@
 import { CalendarIcon, CpuIcon, FileTextIcon, GaugeIcon, LayersIcon, TagIcon, UserRoundIcon } from 'lucide-react'
-import { type FormEvent, useRef, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { AGENT_DEFAULTS, type AgentEffort, isClaudeModel, type Priority, TICKET_TEMPLATES } from '@shared/domain'
+import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { EpicChip } from '@/components/common/EpicChip'
 import { PriorityIcon } from '@/components/common/PriorityIcon'
 import { ColorDot, TagChip } from '@/components/common/TagChip'
@@ -43,11 +44,31 @@ interface CreateTicketDialogProps {
 
 export function CreateTicketDialog({ open, onOpenChange, onCreated, epicId = null }: CreateTicketDialogProps) {
   const createdId = useRef<string | null>(null)
+  // Whether the form has a title or description typed, which closing it would throw away.
+  const dirty = useRef(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const setDirty = useCallback((value: boolean) => {
+    dirty.current = value
+  }, [])
+
+  // What had focus when the discard prompt opened, to go back to if the ticket is kept.
+  const focusBeforePrompt = useRef<HTMLElement | null>(null)
+
+  const requestClose = () => {
+    if (dirty.current) {
+      focusBeforePrompt.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      setConfirmDiscard(true)
+    } else onOpenChange(false)
+  }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}>
       <DialogContent
         className="gap-0 p-0 sm:max-w-2xl"
+        onInteractOutside={(event) => {
+          // A stray click outside would lose the typed text, so it does nothing then.
+          if (dirty.current) event.preventDefault()
+        }}
         onCloseAutoFocus={(event) => {
           // Open the new ticket only once this dialog is gone; returning focus first would dismiss it.
           if (!createdId.current) return
@@ -59,13 +80,33 @@ export function CreateTicketDialog({ open, onOpenChange, onCreated, epicId = nul
         {open && (
           <CreateTicketForm
             initialEpicId={epicId}
-            onDone={() => onOpenChange(false)}
+            onDirtyChange={setDirty}
+            onDone={requestClose}
             onCreated={(ticketId) => {
               createdId.current = ticketId
+              dirty.current = false
               onOpenChange(false)
             }}
           />
         )}
+        <ConfirmDialog
+          open={confirmDiscard}
+          onOpenChange={setConfirmDiscard}
+          title="Discard this ticket?"
+          description="Your title and description will be lost."
+          confirmLabel="Discard"
+          onCloseAutoFocus={(event) => {
+            const target = focusBeforePrompt.current
+            focusBeforePrompt.current = null
+            if (!target?.isConnected) return
+            event.preventDefault()
+            target.focus()
+          }}
+          onConfirm={() => {
+            dirty.current = false
+            onOpenChange(false)
+          }}
+        />
       </DialogContent>
     </Dialog>
   )
@@ -73,11 +114,12 @@ export function CreateTicketDialog({ open, onOpenChange, onCreated, epicId = nul
 
 interface CreateTicketFormProps {
   initialEpicId: string | null
+  onDirtyChange: (dirty: boolean) => void
   onDone: () => void
   onCreated: (ticketId: string) => void
 }
 
-function CreateTicketForm({ initialEpicId, onDone, onCreated }: CreateTicketFormProps) {
+function CreateTicketForm({ initialEpicId, onDirtyChange, onDone, onCreated }: CreateTicketFormProps) {
   const { detail, actions, columnsById, tagsById, epicsById } = useBoardContext()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -92,9 +134,18 @@ function CreateTicketForm({ initialEpicId, onDone, onCreated }: CreateTicketForm
   const [saving, setSaving] = useState(false)
   const column = columnsById.get(columnId)
   const epic = epicId ? epicsById.get(epicId) : undefined
+  const dirty = Boolean(title.trim() || description.trim())
+
+  useEffect(() => {
+    onDirtyChange(dirty)
+    return () => onDirtyChange(false)
+  }, [dirty, onDirtyChange])
 
   const applyTemplate = async (template: (typeof TICKET_TEMPLATES)[number]) => {
-    setDescription(template.description)
+    // Keep what was typed and add the template below it.
+    setDescription((current) =>
+      current.trim() ? `${current.trimEnd()}\n\n${template.description}` : template.description,
+    )
     setAgentEffort(template.agentEffort)
     // The templates' models are Claude's, which a board's agent on another model (through an endpoint) can't run.
     setAgentModel(isClaudeModel(detail.board.agentModel ?? AGENT_DEFAULTS.model) ? template.agentModel : null)

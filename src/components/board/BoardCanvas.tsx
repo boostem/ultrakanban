@@ -1,6 +1,7 @@
 import { DndContext, DragOverlay, MeasuringStrategy } from '@dnd-kit/core'
 import { horizontalListSortingStrategy, SortableContext } from '@dnd-kit/sortable'
 import { useRef } from 'react'
+import type { Ticket } from '@shared/domain'
 import { createPortal } from 'react-dom'
 import { useCardKeyboardNav } from '@/hooks/use-card-keyboard-nav'
 import { AddColumn } from './AddColumn'
@@ -19,9 +20,21 @@ interface BoardCanvasProps {
   filtered: boolean
   showArchived: boolean
   onOpenTicket: (ticketId: string) => void
+  /** The epic quick-added tickets go in. */
+  newTicketEpicId?: string | null
+  /** Whether the current search or filters hide a ticket. */
+  isHidden?: (ticket: Ticket) => boolean
 }
 
-export function BoardCanvas({ grouping, reorderable, filtered, showArchived, onOpenTicket }: BoardCanvasProps) {
+export function BoardCanvas({
+  grouping,
+  reorderable,
+  filtered,
+  showArchived,
+  onOpenTicket,
+  newTicketEpicId,
+  isHidden,
+}: BoardCanvasProps) {
   const { detail, ticketsById, columnsById, moveTicket } = useBoardContext()
   const scrollerRef = useRef<HTMLDivElement>(null)
   const dnd = useBoardDnd(grouping, reorderable, scrollerRef)
@@ -48,6 +61,8 @@ export function BoardCanvas({ grouping, reorderable, filtered, showArchived, onO
               filtered={filtered}
               showArchived={showArchived}
               onOpenTicket={onOpenTicket}
+              newTicketEpicId={newTicketEpicId}
+              isHidden={isHidden}
             />
           ))}
         </SortableContext>

@@ -20,10 +20,21 @@ interface BoardColumnProps {
   dropTarget?: boolean
   /** Whether tickets can be reordered by dragging (only in manual sort). */
   reorderable: boolean
+  /** Whether a search or filter narrows the board, so the header counts the visible tickets. */
+  filtered?: boolean
+  showArchived?: boolean
   onOpenTicket: (ticketId: string) => void
 }
 
-export function BoardColumn({ column, ticketIds, dropTarget, reorderable, onOpenTicket }: BoardColumnProps) {
+export function BoardColumn({
+  column,
+  ticketIds,
+  dropTarget,
+  reorderable,
+  filtered,
+  showArchived,
+  onOpenTicket,
+}: BoardColumnProps) {
   const { detail, ticketsById } = useBoardContext()
   const [adding, setAdding] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
@@ -52,6 +63,8 @@ export function BoardColumn({ column, ticketIds, dropTarget, reorderable, onOpen
         column={column}
         ticketCount={ticketCount}
         archivedCount={archivedCount}
+        visibleCount={filtered ? ticketIds.length : undefined}
+        showArchived={showArchived}
         onAddTicket={() => {
           setAdding(true)
           requestAnimationFrame(scrollToEnd)

@@ -2,7 +2,8 @@ import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useState } from
 import { useSearchParams } from 'wouter'
 import { useHotkey } from '@/hooks/use-hotkey'
 import { useViewPrefs } from '@/hooks/use-view-prefs'
-import { activeFilterCount, filterTickets, groupTickets } from '@/lib/board-view'
+import { Button } from '@/components/ui/button'
+import { activeFilterCount, filterTickets, groupTickets, NO_FILTER } from '@/lib/board-view'
 import { clickTicket, emptySelection, type Selection, selectedInOrder } from '@/lib/selection'
 import { cn } from '@/lib/utils'
 import { useBoardContext } from './board-context'
@@ -90,10 +91,27 @@ export function BoardView() {
         {detail.columns.length === 0 && (
           <p className="px-4 pt-4 text-sm text-muted-foreground">Add a column to start organizing tickets.</p>
         )}
+        {filtered && visible.length === 0 && (
+          <div className="flex items-center gap-2 px-4 pt-3 text-sm text-muted-foreground">
+            No tickets match your search and filters.
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setQuery('')
+                setPrefs({ ...prefs, filter: NO_FILTER })
+              }}
+            >
+              Clear search and filters
+            </Button>
+          </div>
+        )}
         <SelectionContext.Provider value={selectionValue}>
           <BoardCanvas
             grouping={grouping}
             reorderable={prefs.sort === 'manual' && !filtered}
+            filtered={filtered}
+            showArchived={!!prefs.showArchived}
             onOpenTicket={openTicket}
           />
         </SelectionContext.Provider>

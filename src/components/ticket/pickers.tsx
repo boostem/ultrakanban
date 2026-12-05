@@ -28,8 +28,10 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -191,57 +193,84 @@ export function ModelPicker({ value, onChange, children }: PickerProps<string | 
 
 const BOARD_DOCKER = '__board'
 
-/** Whether the board's agent works a ticket in a Docker container; `null` follows the board's setting. */
-export function DockerPicker({ value, onChange, children }: PickerProps<boolean | null>) {
+export interface AgentOptions {
+  agentDocker: boolean | null
+  agentUltracode: boolean
+  noAutoMerge: boolean
+}
+
+/**
+ * The ticket's per-ticket agent overrides in one menu: where the agent runs it (`null` follows the board), whether
+ * with ultracode, and whether auto-merge merges its pull request. `showAgent` and `showAutoMerge` hide the groups the
+ * board doesn't use (a group still shows while its option is overridden, so it can be cleared).
+ */
+export function AgentOptionsPicker({
+  value,
+  onChange,
+  showAgent,
+  showAutoMerge,
+  children,
+}: {
+  value: AgentOptions
+  onChange: (patch: Partial<AgentOptions>) => void
+  showAgent: boolean
+  showAutoMerge: boolean
+  children: ReactNode
+}) {
   const { detail } = useBoardContext()
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56">
-        <DropdownMenuRadioGroup
-          value={value === null ? BOARD_DOCKER : String(value)}
-          onValueChange={(next) => onChange(next === BOARD_DOCKER ? null : next === 'true')}
-        >
-          <DropdownMenuRadioItem value={BOARD_DOCKER}>
-            {boardDockerLabel(detail.board.agentDocker)}
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="true">{dockerLabel(true)}</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="false">{dockerLabel(false)}</DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-/** Whether the board's auto-merge merges the ticket's pull request, or leaves it for a person to merge. */
-export function AutoMergePicker({ value, onChange, children }: PickerProps<boolean>) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56">
-        <DropdownMenuRadioGroup value={String(value)} onValueChange={(next) => onChange(next === 'true')}>
-          <DropdownMenuRadioItem value="false">{autoMergeLabel(false)}</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="true">{autoMergeLabel(true)}</DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-/** Whether the board's agent works a ticket with ultracode on: its runs orchestrate multi-agent workflows. */
-export function UltracodePicker({ value, onChange, children }: PickerProps<boolean>) {
+  const showDocker = showAgent || value.agentDocker !== null
+  const showUltracode = showAgent || value.agentUltracode
+  const showMerge = showAutoMerge || value.noAutoMerge
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
-        <DropdownMenuRadioGroup value={String(value)} onValueChange={(next) => onChange(next === 'true')}>
-          <DropdownMenuRadioItem value="false">{ultracodeLabel(false)}</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="true">{ultracodeLabel(true)}</DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
-        <p className="px-2 py-1.5 text-xs text-muted-foreground">
-          Runs orchestrate multi-agent workflows to plan, build and check the work: more thorough, but many times the
-          tokens.
-        </p>
+        {showDocker && (
+          <>
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Agent runs in</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={value.agentDocker === null ? BOARD_DOCKER : String(value.agentDocker)}
+              onValueChange={(next) => onChange({ agentDocker: next === BOARD_DOCKER ? null : next === 'true' })}
+            >
+              <DropdownMenuRadioItem value={BOARD_DOCKER}>
+                {boardDockerLabel(detail.board.agentDocker)}
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="false">{dockerLabel(false)}</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="true">{dockerLabel(true)}</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </>
+        )}
+        {showUltracode && (
+          <>
+            {showDocker && <DropdownMenuSeparator />}
+            <DropdownMenuLabel
+              className="text-xs text-muted-foreground"
+              title="Runs orchestrate multi-agent workflows to plan, build and check the work: more thorough, but many times the tokens."
+            >
+              Ultracode (many times the tokens)
+            </DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={String(value.agentUltracode)}
+              onValueChange={(next) => onChange({ agentUltracode: next === 'true' })}
+            >
+              <DropdownMenuRadioItem value="false">{ultracodeLabel(false)}</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="true">{ultracodeLabel(true)}</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </>
+        )}
+        {showMerge && (
+          <>
+            {(showDocker || showUltracode) && <DropdownMenuSeparator />}
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Auto-merge</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={String(value.noAutoMerge)}
+              onValueChange={(next) => onChange({ noAutoMerge: next === 'true' })}
+            >
+              <DropdownMenuRadioItem value="false">{autoMergeLabel(false)}</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="true">{autoMergeLabel(true)}</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

@@ -607,7 +607,8 @@ export function ClaudeUsage({ usage, now }: { usage: ClaudeUsageData; now: numbe
           Limits
         </legend>
         <UsageReserve usage={usage} now={now} />
-        <ApiKeySetting usage={usage} />
+        {/* Only with a key to fall back on, or still on so it can be switched off: the Setup page explains adding one. */}
+        {(usage.apiKey.available || usage.apiKey.enabled) && <ApiKeySetting usage={usage} />}
       </fieldset>
     </div>
   )

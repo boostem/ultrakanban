@@ -15,10 +15,13 @@ interface BoardCanvasProps {
   /** Visible ticket ids per column, in display order. */
   grouping: Record<string, string[]>
   reorderable: boolean
+  /** Whether a search or filter narrows the board. */
+  filtered: boolean
+  showArchived: boolean
   onOpenTicket: (ticketId: string) => void
 }
 
-export function BoardCanvas({ grouping, reorderable, onOpenTicket }: BoardCanvasProps) {
+export function BoardCanvas({ grouping, reorderable, filtered, showArchived, onOpenTicket }: BoardCanvasProps) {
   const { detail, ticketsById, columnsById, moveTicket } = useBoardContext()
   const scrollerRef = useRef<HTMLDivElement>(null)
   const dnd = useBoardDnd(grouping, reorderable, scrollerRef)
@@ -42,6 +45,8 @@ export function BoardCanvas({ grouping, reorderable, onOpenTicket }: BoardCanvas
               ticketIds={dnd.grouping[column.id] ?? []}
               dropTarget={!!activeTicket && dnd.grouping[column.id]?.includes(activeTicket.id)}
               reorderable={reorderable}
+              filtered={filtered}
+              showArchived={showArchived}
               onOpenTicket={onOpenTicket}
             />
           ))}

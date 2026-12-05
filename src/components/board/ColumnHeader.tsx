@@ -50,12 +50,24 @@ interface ColumnHeaderProps {
   ticketCount: number
   /** Those of them that are archived: the count shown and the WIP limit leave them out. */
   archivedCount: number
+  /** The column's tickets the search and filters leave visible, while any are active. */
+  visibleCount?: number
+  /** Whether archived tickets are shown, so they count among the column's tickets. */
+  showArchived?: boolean
   onAddTicket: () => void
   /** Drag handle props from the sortable column. */
   handleProps: HTMLAttributes<HTMLElement>
 }
 
-export function ColumnHeader({ column, ticketCount, archivedCount, onAddTicket, handleProps }: ColumnHeaderProps) {
+export function ColumnHeader({
+  column,
+  ticketCount,
+  archivedCount,
+  visibleCount,
+  showArchived,
+  onAddTicket,
+  handleProps,
+}: ColumnHeaderProps) {
   const { detail, actions } = useBoardContext()
   const [renaming, setRenaming] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -63,6 +75,8 @@ export function ColumnHeader({ column, ticketCount, archivedCount, onAddTicket, 
   const [releasing, setReleasing] = useState(false)
   const [archiving, setArchiving] = useState(false)
   const shownCount = ticketCount - archivedCount
+  // What the visible tickets are counted against: archived ones count only while they are shown.
+  const matchableCount = showArchived ? ticketCount : shownCount
   const index = detail.columns.findIndex((other) => other.id === column.id)
   const overLimit = column.wipLimit !== null && shownCount > column.wipLimit
   const canMergeAll =
@@ -124,9 +138,16 @@ export function ColumnHeader({ column, ticketCount, archivedCount, onAddTicket, 
             'text-xs text-muted-foreground tabular-nums',
             overLimit && 'font-medium text-red-600 dark:text-red-400',
           )}
-          title={column.wipLimit ? `WIP limit: ${column.wipLimit}` : undefined}
+          title={
+            [
+              visibleCount !== undefined && `${visibleCount} of ${matchableCount} tickets match the search and filters`,
+              column.wipLimit && `WIP limit: ${column.wipLimit}`,
+            ]
+              .filter(Boolean)
+              .join('\n') || undefined
+          }
         >
-          {shownCount}
+          {visibleCount !== undefined ? `${visibleCount} of ${matchableCount}` : shownCount}
           {column.wipLimit !== null && ` / ${column.wipLimit}`}
         </span>
       </div>

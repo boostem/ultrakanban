@@ -17,6 +17,7 @@ import {
 import { AGENT_EFFORTS, TICKET_SIZES } from '@shared/domain'
 import { activeFilterCount, modelsOf, NO_FILTER, type TicketFilter } from '@/lib/board-view'
 import { swatch } from '@/lib/colors'
+import { formatModel } from '@/lib/format'
 import { PRIORITIES_DESC, PRIORITY_LABELS } from '@/lib/priority'
 import { useBoardContext } from './board-context'
 
@@ -25,6 +26,16 @@ const toggle = <T,>(values: T[], value: T) =>
 
 /** Keeps the menu open so several values can be toggled in a row. */
 const keepOpen = (event: Event) => event.preventDefault()
+
+/** A submenu's row, with how many of its values are selected. */
+function FacetTrigger({ label, count }: { label: string; count: number }) {
+  return (
+    <DropdownMenuSubTrigger>
+      {label}
+      {count > 0 && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{count}</span>}
+    </DropdownMenuSubTrigger>
+  )
+}
 
 interface FilterMenuProps {
   filter: TicketFilter
@@ -60,7 +71,7 @@ export function FilterMenu({ filter, onChange, archivedCount, showArchived, onSh
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-48">
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>Priority</DropdownMenuSubTrigger>
+            <FacetTrigger label="Priority" count={filter.priorities.length} />
             <DropdownMenuSubContent className="w-44">
               {PRIORITIES_DESC.map((priority) => (
                 <DropdownMenuCheckboxItem
@@ -76,7 +87,7 @@ export function FilterMenu({ filter, onChange, archivedCount, showArchived, onSh
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>Tags</DropdownMenuSubTrigger>
+            <FacetTrigger label="Tags" count={filter.tagIds.length} />
             <DropdownMenuSubContent className="max-h-80 w-48 overflow-y-auto">
               {detail.tags.length === 0 && <div className="px-2 py-1.5 text-sm text-muted-foreground">No tags</div>}
               {detail.tags.map((tag) => (
@@ -93,7 +104,7 @@ export function FilterMenu({ filter, onChange, archivedCount, showArchived, onSh
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>Epic</DropdownMenuSubTrigger>
+            <FacetTrigger label="Epic" count={epicIds.length} />
             <DropdownMenuSubContent className="max-h-80 w-52 overflow-y-auto">
               <DropdownMenuCheckboxItem
                 checked={epicIds.includes(null)}
@@ -117,7 +128,7 @@ export function FilterMenu({ filter, onChange, archivedCount, showArchived, onSh
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>Assignee</DropdownMenuSubTrigger>
+            <FacetTrigger label="Assignee" count={filter.assignees.length} />
             <DropdownMenuSubContent className="max-h-80 w-48 overflow-y-auto">
               <DropdownMenuCheckboxItem
                 checked={filter.assignees.includes(null)}
@@ -141,7 +152,7 @@ export function FilterMenu({ filter, onChange, archivedCount, showArchived, onSh
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>Model</DropdownMenuSubTrigger>
+            <FacetTrigger label="Model" count={modelFilter.length} />
             <DropdownMenuSubContent className="max-h-80 w-48 overflow-y-auto">
               {[null, ...models].map((model) => (
                 <DropdownMenuCheckboxItem
@@ -150,13 +161,13 @@ export function FilterMenu({ filter, onChange, archivedCount, showArchived, onSh
                   onSelect={keepOpen}
                   onCheckedChange={() => onChange({ ...filter, models: toggle(modelFilter, model) })}
                 >
-                  <span className="truncate">{model ?? 'Board default'}</span>
+                  <span className="truncate">{model === null ? 'Board default' : formatModel(model)}</span>
                 </DropdownMenuCheckboxItem>
               ))}
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>Effort</DropdownMenuSubTrigger>
+            <FacetTrigger label="Effort" count={effortFilter.length} />
             <DropdownMenuSubContent className="w-44">
               {[null, ...AGENT_EFFORTS].map((effort) => (
                 <DropdownMenuCheckboxItem
@@ -171,7 +182,7 @@ export function FilterMenu({ filter, onChange, archivedCount, showArchived, onSh
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>Estimate</DropdownMenuSubTrigger>
+            <FacetTrigger label="Estimate" count={estimateFilter.length} />
             <DropdownMenuSubContent className="w-44">
               {[null, ...TICKET_SIZES].map((size) => (
                 <DropdownMenuCheckboxItem

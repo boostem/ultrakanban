@@ -503,7 +503,7 @@ run costs about its number of requests times its context. Besides loading no MCP
   one big read doesn't ride along with every later request (`CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS` and
   `BASH_MAX_OUTPUT_LENGTH`).
 
-**Ultracode:** a ticket with its **Ultracode** property on (`agentUltracode`) is worked with Claude Code's
+**Ultracode:** a ticket with **Ultracode** on in its **Agent options** (`agentUltracode`) is worked with Claude Code's
 `ultracode` setting on: the loop starts its runs' `claude -p` with `--settings '{"ultracode":true}'` (added to the
 `--settings` that `CLAUDE_ARGS` has, if any, since claude only takes the last one). The run then orchestrates
 multi-agent workflows to plan, build and check its work: more thorough, but it uses many times the tokens, so turn it on
@@ -513,8 +513,8 @@ and a model that support ultracode; the setting has no effect otherwise.
 **Running agents in Docker:** with **Run the agent in Docker containers** (`agentDocker`) on in Board settings, the
 loop starts each run's `claude -p` in a throwaway container instead of directly on the machine. The container gets the
 run's checkout (at the same path), the agent's `~/.claude`, `~/.claude.json`, gh and git settings and the host's
-network (to reach the board), and nothing else of the machine. A ticket can choose otherwise in its **Agent runs in**
-property, either way. It needs Docker or Podman on the host (Podman, rootless or not, when Docker isn't installed, or
+network (to reach the board), and nothing else of the machine. A ticket can choose otherwise under **Agent runs in**
+in its **Agent options**, either way. It needs Docker or Podman on the host (Podman, rootless or not, when Docker isn't installed, or
 with `DOCKER=podman`); the default image, `ultrakanban-agent` (Node.js, Claude Code, git, gh, jq), is built the first
 time a run needs it. A repository that needs more to build and test (another language, a database) needs an image of its
 own with Claude Code, git and gh in it: set `DOCKER_IMAGE` for the loop, and `DOCKER_ARGS` for limits such as `--memory

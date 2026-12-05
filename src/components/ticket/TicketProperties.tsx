@@ -3,13 +3,12 @@ import {
   ContainerIcon,
   CpuIcon,
   GaugeIcon,
-  GitMergeIcon,
   HandIcon,
   LayersIcon,
   TagIcon,
   UnplugIcon,
+  SlidersHorizontalIcon,
   UserRoundIcon,
-  WorkflowIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { AGENT_DEFAULTS, type Ticket } from '@shared/domain'
@@ -20,17 +19,7 @@ import { ColorDot, TagChip } from '@/components/common/TagChip'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { outsideAgent, outsideAgentNote } from '@/lib/board-view'
-import {
-  autoMergeLabel,
-  boardDockerLabel,
-  COST_NOTE,
-  dockerLabel,
-  dueState,
-  formatCost,
-  formatDueDate,
-  formatTokens,
-  ultracodeLabel,
-} from '@/lib/format'
+import { agentOptionsLabel, COST_NOTE, dueState, formatCost, formatDueDate, formatTokens } from '@/lib/format'
 import { PRIORITY_LABELS } from '@/lib/priority'
 import { cn } from '@/lib/utils'
 import { useSetup } from '@/hooks/queries'
@@ -39,16 +28,14 @@ import { AgentSuggestionButton } from './AgentSuggestionButton'
 import { JevSuggestionButton } from './JevSuggestionButton'
 import {
   AssigneePicker,
-  AutoMergePicker,
+  AgentOptionsPicker,
   ColumnPicker,
   DueDatePicker,
-  DockerPicker,
   EffortPicker,
   EpicPicker,
   ModelPicker,
   PriorityPicker,
   TagPicker,
-  UltracodePicker,
 } from './pickers'
 import { PullRequestField } from './PullRequestField'
 
@@ -61,7 +48,7 @@ function Property({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-const triggerClass = 'h-auto min-h-7 w-full justify-start px-2 py-1 font-normal'
+const triggerClass = 'h-auto min-h-7 w-full justify-start px-2 py-1 text-left font-normal whitespace-normal'
 
 export function TicketProperties({ ticket }: { ticket: Ticket }) {
   const { actions, detail, moveTicket, columnsById, tagsById, epicsById } = useBoardContext()
@@ -74,6 +61,8 @@ export function TicketProperties({ ticket }: { ticket: Ticket }) {
   const tags = ticket.tagIds.flatMap((tagId) => tagsById.get(tagId) ?? [])
   const epic = ticket.epicId ? epicsById.get(ticket.epicId) : undefined
   const outsider = outsideAgent(ticket, detail.board, column)
+  const showAgentOptions = detail.board.agentEnabled || detail.board.autoMerge
+  const agentOptionsSet = ticket.agentDocker !== null || ticket.agentUltracode || ticket.noAutoMerge
 
   return (
     <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-x-2 gap-y-0.5">
@@ -199,59 +188,28 @@ export function TicketProperties({ ticket }: { ticket: Ticket }) {
         </Property>
       )}
 
-      {(detail.board.agentEnabled || ticket.agentDocker !== null) && (
-        <Property label="Agent runs in">
-          <DockerPicker
-            value={ticket.agentDocker}
-            onChange={(agentDocker) => actions.updateTicket(ticket.id, { agentDocker })}
-          >
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn(triggerClass, ticket.agentDocker === null && 'text-muted-foreground')}
-            >
-              <ContainerIcon />
-              {ticket.agentDocker === null
-                ? boardDockerLabel(detail.board.agentDocker)
-                : dockerLabel(ticket.agentDocker)}
-            </Button>
-          </DockerPicker>
-        </Property>
-      )}
-
-      {(detail.board.agentEnabled || ticket.agentUltracode) && (
-        <Property label="Ultracode">
-          <UltracodePicker
-            value={ticket.agentUltracode}
-            onChange={(agentUltracode) => actions.updateTicket(ticket.id, { agentUltracode })}
-          >
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn(triggerClass, !ticket.agentUltracode && 'text-muted-foreground')}
-            >
-              <WorkflowIcon />
-              {ultracodeLabel(ticket.agentUltracode)}
-            </Button>
-          </UltracodePicker>
-        </Property>
-      )}
-
       <Property label="Pull request">
         <PullRequestField ticket={ticket} />
       </Property>
 
-      {(detail.board.autoMerge || ticket.noAutoMerge) && (
-        <Property label="Auto-merge">
-          <AutoMergePicker
-            value={ticket.noAutoMerge}
-            onChange={(noAutoMerge) => actions.updateTicket(ticket.id, { noAutoMerge })}
+      {(showAgentOptions || agentOptionsSet) && (
+        <Property label="Agent options">
+          <AgentOptionsPicker
+            value={ticket}
+            onChange={(patch) => actions.updateTicket(ticket.id, patch)}
+            showAgent={detail.board.agentEnabled}
+            showAutoMerge={detail.board.autoMerge}
           >
-            <Button variant="ghost" size="sm" className={triggerClass}>
-              {ticket.noAutoMerge ? <HandIcon /> : <GitMergeIcon />}
-              {autoMergeLabel(ticket.noAutoMerge)}
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn(triggerClass, !agentOptionsSet && 'text-muted-foreground')}
+              title="Where the agent runs this ticket, ultracode and auto-merge"
+            >
+              {ticket.noAutoMerge ? <HandIcon /> : ticket.agentDocker ? <ContainerIcon /> : <SlidersHorizontalIcon />}
+              {agentOptionsLabel(ticket)}
             </Button>
-          </AutoMergePicker>
+          </AgentOptionsPicker>
         </Property>
       )}
 

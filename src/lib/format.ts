@@ -167,3 +167,21 @@ export const ultracodeLabel = (ultracode: boolean) => (ultracode ? 'On' : 'Off')
 
 /** The board's own setting for where its agent runs tickets, for a ticket that follows it. */
 export const boardDockerLabel = (docker: boolean) => `Board default (${docker ? 'Docker' : 'on the machine'})`
+
+/**
+ * The ticket's agent options that differ from the board's defaults, for the ticket dialog's "Agent options" row:
+ * "Board defaults" when none is set, else what is overridden (for example "Docker, ultracode, no auto-merge").
+ */
+export function agentOptionsLabel(ticket: {
+  agentDocker: boolean | null
+  agentUltracode: boolean
+  noAutoMerge: boolean
+}) {
+  const parts: string[] = []
+  if (ticket.agentDocker !== null) parts.push(ticket.agentDocker ? 'Docker' : 'on the machine')
+  if (ticket.agentUltracode) parts.push('ultracode')
+  if (ticket.noAutoMerge) parts.push('no auto-merge')
+  if (!parts.length) return 'Board defaults'
+  const label = parts.join(', ')
+  return label[0].toUpperCase() + label.slice(1)
+}

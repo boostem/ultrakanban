@@ -571,6 +571,30 @@ name, e.g. `ntfy.example.com`) gets the message with its title and link; a Disco
 gets a JSON `POST` of `{ kind, boardId, boardName, ticketId, ticketNumber, ticketTitle, title, message, url }`. `url`
 links to the ticket when the server's `ULTRAKANBAN_URL` is set, otherwise to its pull request, if any.
 
+### Export and import
+
+`GET /boards/:boardId/export` returns the board as portable JSON (`boardExportSchema` in `shared/schemas.ts`), which
+`POST /boards/import` turns into a new board:
+
+```jsonc
+{
+  "format": "ultrakanban/board@1",
+  "board": { "name": "…", "description": "…", "reviewColumn": "Review", "doneColumn": "Done" },
+  "settings": { "githubRepo": "owner/name", "localRepoPath": null, "agentEnabled": true, "agentModel": "opus", … },
+  "columns": [{ "name": "Todo", "color": "gray", "wipLimit": null }],
+  "tags": [{ "name": "bug", "color": "red" }],
+  "epics": [{ "title": "…", "description": "…", "color": "violet" }],
+  "tickets": [{ "title": "…", "column": "Todo", "tags": ["bug"], "comments": [], "parent": null, "epic": 0, … }]
+}
+```
+
+`settings` has the board's settings (`BOARD_EXPORT_SETTINGS`): `githubRepo`, `localRepoPath`, the `agent*` settings,
+`autoMerge`, `ignoreBillingFailures`, `deleteMergedBranches`, `archiveDoneDays`, `approvalSize` and the `jev*` settings.
+`notifyUrl` is left out, as it can carry a token. Importing applies them all except `agentEnabled`, `autoMerge` and
+`jevEnabled`, which stay off so an imported board never starts agents, merges or routes by itself until someone
+switches them on. Exports made before `settings` existed still import, with the default settings. Attachments and
+local pull requests are not exported.
+
 ## Columns and tags
 
 | Method | Path                              | Body / query                                                                                         | Returns                                        |

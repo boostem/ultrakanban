@@ -672,6 +672,42 @@ export const hideAgentsSchema = z.object({ names: z.array(name).min(1).max(100) 
 
 export const BOARD_EXPORT_FORMAT = 'ultrakanban/board@1'
 
+/**
+ * Board settings a board export carries (`settings`). `notifyUrl` is left out: it can carry a token. Importing applies
+ * them all but `agentEnabled`, `autoMerge` and `jevEnabled`, which stay off so an imported board never starts agents
+ * or merges by itself.
+ */
+export const BOARD_EXPORT_SETTINGS = [
+  'githubRepo',
+  'localRepoPath',
+  'agentEnabled',
+  'agentName',
+  'agentModel',
+  'agentEffort',
+  'agentConcurrency',
+  'agentMaxTurns',
+  'agentConflictConcurrency',
+  'agentConflictModel',
+  'agentConflictEffort',
+  'agentCiModel',
+  'agentCiEffort',
+  'agentBacklog',
+  'agentAllSkills',
+  'agentDocker',
+  'autoMerge',
+  'ignoreBillingFailures',
+  'deleteMergedBranches',
+  'archiveDoneDays',
+  'approvalSize',
+  'jevEnabled',
+  'jevModels',
+  'jevThreshold',
+  'jevOnlyLower',
+  'jevCombine',
+  'jevMode',
+] as const satisfies readonly (keyof z.input<typeof createBoardSchema>)[]
+export type BoardExportSetting = (typeof BOARD_EXPORT_SETTINGS)[number]
+
 export const boardExportSchema = z.object({
   format: z.literal(BOARD_EXPORT_FORMAT),
   board: z.object({
@@ -680,6 +716,10 @@ export const boardExportSchema = z.object({
     reviewColumn: name.nullable().default(null),
     doneColumn: name.nullable().default(null),
   }),
+  /** Missing from exports made before settings were exported. */
+  settings: createBoardSchema
+    .pick(Object.fromEntries(BOARD_EXPORT_SETTINGS.map((key) => [key, true])) as Record<BoardExportSetting, true>)
+    .optional(),
   columns: z.array(z.object({ name, color: color.default('gray'), wipLimit: wipLimit.default(null) })),
   tags: z.array(z.object({ name, color: color.default('gray') })),
   epics: z

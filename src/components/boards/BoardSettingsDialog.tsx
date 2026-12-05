@@ -603,11 +603,7 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
             id="pullRequests"
             active={section}
             title="Pull requests"
-            description={
-              localRepo
-                ? 'Agents submit tickets to the review column with their pull request. Tickets only enter the done column once that pull request is merged, and move there automatically when it is.'
-                : 'Agents submit tickets to the review column with their GitHub pull request. Tickets only enter the done column once that pull request is merged, and move there automatically when it is.'
-            }
+            description="Tickets move to the done column on their own once their pull request is merged."
           >
             <div className="grid gap-2">
               <div className="flex items-center justify-between gap-2">
@@ -658,7 +654,7 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                 />
                 Local repository
               </label>
-              <Hint>The agent works in its own clone of this repository and opens its pull requests there.</Hint>
+              <Hint>The agent clones this repository and opens its pull requests there.</Hint>
               {!localRepo && <GitHubStatus />}
             </div>
 
@@ -692,8 +688,7 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                   days
                 </div>
                 <Hint>
-                  Hides tickets that have been in the done column that long, and leaves them out of the board agents
-                  read. Search still finds them, and Filter can show them. Leave empty to keep them all.
+                  Hides them from the board and from agents; Search and Filter still find them. Empty keeps them all.
                 </Hint>
               </div>
             </Group>
@@ -709,19 +704,14 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                     checked={autoMerge}
                     onChange={setAutoMerge}
                   >
-                    Merges pull requests in the review column once they have no conflicts, every check has passed and
-                    every checklist item of their ticket is checked, the way Merge all would. Checks when pull requests
-                    are synced with GitHub.
+                    Once checks pass, there are no conflicts and the ticket's checklist is done, as Merge all does.
                   </CheckboxField>
                   <CheckboxField
                     name="ignoreBillingFailures"
                     label="Ignore checks that failed because of billing"
                     defaultChecked={detail.board.ignoreBillingFailures}
                   >
-                    Counts a pull request as ready to merge when its only failing checks didn't run because of the
-                    account's billing, such as GitHub Actions jobs not started for a spending limit or failed payment.
-                    Any other failing or running check still holds it back, and branch protection may still refuse the
-                    merge.
+                    Counts checks that never ran because of a GitHub billing limit as passed.
                   </CheckboxField>
                   <CheckboxField
                     name="deleteMergedBranches"
@@ -729,9 +719,8 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                     checked={deleteMergedBranches}
                     onChange={setDeleteMergedBranches}
                   >
-                    Deletes a pull request's branch on GitHub once it is merged, however it was merged. Pull requests
-                    based on the branch move to its base first. Keeps branches in forks, the default branch and branches
-                    with commits pushed after the merge.
+                    Deletes the branch on GitHub once merged; never the default branch, a fork's or one with newer
+                    commits.
                   </CheckboxField>
                 </>
               )}
@@ -742,7 +731,7 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
             id="agent"
             active={section}
             title="Agent"
-            description="The agent service on the host can work this board: it claims tickets, opens pull requests in its own clone of the repository and answers review feedback. It runs Claude Code without permission prompts."
+            description="The agent service claims this board's tickets, opens pull requests and answers review feedback, running Claude Code without permission prompts."
           >
             <CheckboxField
               name="agentEnabled"
@@ -793,8 +782,8 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                 </div>
               </div>
               <Hint>
-                It claims tickets as <code>{agentWorkerName(agent)}</code>. A local model, such as qwen3-coder:30b,
-                needs an endpoint that serves it (docs/agents.md).
+                Claims tickets as <code>{agentWorkerName(agent)}</code>. For local or other providers' models, see
+                docs/agents.md.
               </Hint>
             </Group>
 
@@ -817,9 +806,7 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                     ))}
                   </SelectContent>
                 </Select>
-                <Hint>
-                  Tickets worked at once, each in its own git worktree, all on the same Claude usage or endpoint.
-                </Hint>
+                <Hint>Tickets worked at once, each in its own worktree.</Hint>
               </div>
             </Group>
 
@@ -830,9 +817,7 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                 checked={agentBacklog}
                 onChange={setAgentBacklog}
               >
-                {hasBacklog
-                  ? 'From either column it takes the highest priority first, then the earliest due date, then the ticket nearest the top.'
-                  : 'This board has no column named Backlog.'}
+                {hasBacklog ? 'Highest priority first, from either column.' : 'This board has no column named Backlog.'}
               </CheckboxField>
               <div className="grid gap-2">
                 <Label htmlFor="board-settings-approval">Wait for approval of the plan on</Label>
@@ -850,9 +835,7 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                   </SelectContent>
                 </Select>
                 <Hint>
-                  The agent posts a short plan with a size estimate (S, M or L) when it starts a ticket. Tickets
-                  estimated at these sizes wait until someone approves the plan on the ticket, before the agent spends
-                  more tokens on them.
+                  The agent first posts a plan sized S, M or L; tickets of these sizes wait for your approval.
                 </Hint>
               </div>
             </Group>
@@ -934,7 +917,7 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                   onChange={(model, effort) => setFixRuns({ ...fixRuns, agentCiModel: model, agentCiEffort: effort })}
                 />
                 <p className="text-xs text-muted-foreground sm:col-span-2">
-                  Used by runs that only fix merge conflicts or failing CI, instead of the ticket's model and effort.
+                  Used instead of the ticket's model and effort for runs that only fix conflicts or failing CI.
                 </p>
               </div>
               <div className="grid gap-3">
@@ -943,25 +926,20 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                   label="Load all skills in agent runs"
                   defaultChecked={detail.board.agentAllSkills}
                 >
-                  Off, runs get only the ultrakanban skill and the repository's own; each skill costs tokens.
+                  Off: runs get only the ultrakanban skill and the repository's own. Each skill listed costs tokens.
                 </CheckboxField>
                 <CheckboxField
                   name="agentDocker"
                   label="Run the agent in Docker containers"
                   defaultChecked={detail.board.agentDocker}
                 >
-                  Each run works in a throwaway container; needs Docker, and a ticket can choose otherwise.
+                  Each run works in a throwaway container instead of on the machine. Needs Docker.
                 </CheckboxField>
               </div>
             </details>
           </Section>
 
-          <Section
-            id="notifications"
-            active={section}
-            title="Notifications"
-            description="Sends a message when a ticket needs you: an agent asks a question, CI needs someone to look at it, a plan waits for approval, a question is answered or a pull request is ready to merge."
-          >
+          <Section id="notifications" active={section} title="Notifications">
             <div className="grid gap-2">
               <Label htmlFor="board-settings-notify">Notify at</Label>
               <Input
@@ -973,8 +951,8 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                 placeholder="https://ntfy.sh/your-topic"
               />
               <Hint>
-                Takes an ntfy topic, a Discord webhook or any other webhook URL, which gets the notification as JSON.
-                Leave empty to send nothing.
+                An ntfy topic, Discord webhook or any webhook URL (sent JSON), notified when a ticket needs you. Empty
+                sends nothing.
               </Hint>
             </div>
           </Section>

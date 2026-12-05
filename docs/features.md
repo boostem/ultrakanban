@@ -47,6 +47,9 @@
   leave its pull request for a person to merge
 - **Delete branches after merge**: optionally, per board, delete a pull request's branch on GitHub once it is merged,
   moving the pull requests stacked on it to its base first
+- **Suggested settings**: entering a board's first GitHub repository in Board settings checks Auto-merge and Delete
+  branches after merge, and turning on Run the agent for the first time checks Take tickets from Backlog; the boxes
+  show checked before Save and can be unticked. Boards created through the API start with all three off
 - **Notifications**: optionally, per board, send an ntfy, Discord or webhook message when a ticket needs you: an agent
   asks a question, CI needs someone, a plan waits for approval, a question is answered or a pull request is ready to merge
 - **Usage reserve**: keeps part of the week's Claude plan, of the current session or both for you: agents stop claiming

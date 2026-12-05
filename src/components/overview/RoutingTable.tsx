@@ -80,9 +80,17 @@ function Label({ row }: { row: RowData }) {
  * all tickets claimed since routing was recorded (Jev's picks, dry run or not, the similar-tickets suggestion and the
  * board default). A table on wide screens, a card per source on narrow ones.
  */
-export function RoutingTable({ savings, routing }: { savings: Savings; routing: RoutingComparison }) {
+export function RoutingTable({
+  savings,
+  routing,
+  showJev = true,
+}: {
+  savings: Savings
+  routing: RoutingComparison
+  showJev?: boolean
+}) {
   const rows: RowData[] = [
-    ...SOURCES.map(({ source, label, detail }) => ({
+    ...SOURCES.filter(({ source }) => showJev || source !== 'jev').map(({ source, label, detail }) => ({
       key: source,
       label,
       detail,

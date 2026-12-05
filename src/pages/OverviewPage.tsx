@@ -28,7 +28,7 @@ import { TicketUsageTable, type UsageGrouping } from '@/components/overview/Tick
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { queryKeys, useClaudeUsage, useOverview, useOverviewActivity } from '@/hooks/queries'
+import { queryKeys, useClaudeUsage, useOverview, useOverviewActivity, useSetup } from '@/hooks/queries'
 import { useNow } from '@/hooks/use-now'
 import { useStoredState } from '@/hooks/use-stored-state'
 import { api, errorMessage } from '@/lib/api'
@@ -157,9 +157,21 @@ function Unit({ children }: { children: ReactNode }) {
   return <span className="text-sm font-normal text-muted-foreground">{children}</span>
 }
 
-/** A tab's headline numbers: one row of four, two to a row on narrow screens. */
-function StatRow({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{children}</div>
+/**
+ * A tab's headline numbers: one row of four, two to a row on narrow screens. A row of three spans its last number
+ * across both columns on narrow screens, so neither leaves a gap.
+ */
+function StatRow({ children, three }: { children: ReactNode; three?: boolean }) {
+  return (
+    <div
+      className={cn(
+        'grid grid-cols-2 gap-3',
+        three ? 'lg:grid-cols-3 [&>*:last-child]:col-span-2 lg:[&>*:last-child]:col-span-1' : 'lg:grid-cols-4',
+      )}
+    >
+      {children}
+    </div>
+  )
 }
 
 const runs = (count: number) => `${count} ${count === 1 ? 'run' : 'runs'}`
@@ -268,6 +280,12 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
 
   const daily = useMemo(() => (overview ? dailyActivity(overview, now) : []), [overview, now])
   const saving = useMemo(() => (overview ? savings(overview.usage, daily) : null), [overview, daily])
+  // Jev's figures show only once it is set up, or when there are Jev runs or requests from before the key was removed.
+  const hasTypesafeKey = !!useSetup().data?.typesafe.source
+  const showJev =
+    hasTypesafeKey ||
+    (overview?.routing.jev.calls ?? 0) > 0 ||
+    (!!saving && (saving.bySource.jev.runs > 0 || saving.total.jevUsd > 0))
   const worked = useMemo(
     () =>
       overview && daily.length ? workedByAgent(overview.sessions, daily[0].start, now) : new Map<string, number>(),
@@ -520,7 +538,7 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
         <>
           {saving && (
             <>
-              <StatRow>
+              <StatRow three={!showJev}>
                 <Stat
                   label="On Opus"
                   value={formatCost(saving.total.opusUsd)}
@@ -541,11 +559,13 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
                   value={formatCost(saved(saving.total))}
                   detail={`${savedShare(saving.total)} of the Opus cost`}
                 />
-                <Stat
-                  label="Saved by Jev"
-                  value={formatCost(saved(saving.bySource.jev))}
-                  detail={`${runs(saving.bySource.jev.runs)}, its requests taken off`}
-                />
+                {showJev && (
+                  <Stat
+                    label="Saved by Jev"
+                    value={formatCost(saved(saving.bySource.jev))}
+                    detail={`${runs(saving.bySource.jev.runs)}, its requests taken off`}
+                  />
+                )}
               </StatRow>
               <ColumnChart
                 title="Spent and saved"
@@ -559,7 +579,7 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
                 formatValue={formatCost}
               />
               <Section title="By routing">
-                <RoutingTable savings={saving} routing={overview.routing} />
+                <RoutingTable savings={saving} routing={overview.routing} showJev={showJev} />
                 <p className="text-xs text-muted-foreground">
                   Every run’s tokens priced at Opus rates stand for working every ticket with Opus at high effort, at{' '}
                   {formatCost(saving.opusRate.usdPerMillion)} per million input tokens

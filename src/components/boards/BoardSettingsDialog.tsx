@@ -437,6 +437,22 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
     const { jevEnabled, jevModels, jevThreshold, jevOnlyLower, jevCombine, jevMode } = detail.board
     return { jevEnabled, jevModels, jevThreshold, jevOnlyLower, jevCombine, jevMode }
   })
+  // The Advanced fields start open when one of them isn't at its default, so a changed setting isn't hidden.
+  const [advancedOpen] = useState(() => {
+    const board = detail.board
+    const differs = (value: string | number | null, fallback: string | number) => value !== null && value !== fallback
+    return (
+      board.agentName !== null ||
+      board.agentMaxTurns !== null ||
+      differs(board.agentConflictConcurrency, AGENT_DEFAULTS.conflictConcurrency) ||
+      differs(board.agentConflictModel, AGENT_DEFAULTS.conflictModel) ||
+      differs(board.agentConflictEffort, AGENT_DEFAULTS.conflictEffort) ||
+      differs(board.agentCiModel, AGENT_DEFAULTS.ciModel) ||
+      differs(board.agentCiEffort, AGENT_DEFAULTS.ciEffort) ||
+      board.agentAllSkills ||
+      board.agentDocker
+    )
+  })
   const form = useRef<HTMLFormElement>(null)
   const content = useRef<HTMLDivElement>(null)
 
@@ -455,7 +471,11 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
       if (switched) return
       switched = true
       queueMicrotask(() => (switched = false))
-      const target = (event.target as HTMLElement).closest<HTMLElement>('[data-section]')?.dataset.section
+      const field = event.target as HTMLElement
+      // A closed details element hides the field too.
+      const details = field.closest('details')
+      if (details) details.open = true
+      const target = field.closest<HTMLElement>('[data-section]')?.dataset.section
       if (target) flushSync(() => setSection(target as SectionId))
     }
     element.addEventListener('invalid', onInvalid, true)
@@ -689,18 +709,7 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
             </CheckboxField>
 
             <Group title="Model">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="grid gap-2">
-                  <Label htmlFor="board-settings-agent-name">Agent name</Label>
-                  <Input
-                    id="board-settings-agent-name"
-                    name="agentName"
-                    defaultValue={detail.board.agentName ?? ''}
-                    placeholder={AGENT_DEFAULTS.name}
-                    pattern="[\w.\-]{1,64}"
-                    onChange={(event) => setAgent({ ...agent, agentName: event.target.value.trim() || null })}
-                  />
-                </div>
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div className="grid gap-2">
                   <Label htmlFor="board-settings-agent-model">Model</Label>
                   <Input
@@ -737,103 +746,34 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                 </div>
               </div>
               <Hint>
-                It claims tickets as <code>{agentWorkerName(agent)}</code>. A full model name, such as claude-opus-5-5,
-                keeps each model version apart on the board. A local model or another provider's, such as
-                qwen3-coder:30b, works once Claude Code where the agent runs is pointed at an endpoint that serves it
-                (docs/agents.md).
+                It claims tickets as <code>{agentWorkerName(agent)}</code>. A local model, such as qwen3-coder:30b,
+                needs an endpoint that serves it (docs/agents.md).
               </Hint>
             </Group>
 
             <Group title="Capacity">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="grid content-start gap-2">
-                  <Label htmlFor="board-settings-agent-concurrency">Parallel runs</Label>
-                  <Select
-                    value={String(agentConcurrency ?? DEFAULT_CONCURRENCY)}
-                    onValueChange={(value) => setAgentConcurrency(value === DEFAULT_CONCURRENCY ? null : Number(value))}
-                  >
-                    <SelectTrigger id="board-settings-agent-concurrency" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={DEFAULT_CONCURRENCY}>Default ({AGENT_DEFAULTS.concurrency})</SelectItem>
-                      {Array.from({ length: AGENT_MAX_CONCURRENCY }, (_, index) => String(index + 1)).map((count) => (
-                        <SelectItem key={count} value={count}>
-                          {count}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Hint>
-                    Tickets worked at once, each in its own git worktree, all on the same Claude usage or endpoint.
-                  </Hint>
-                </div>
-                <div className="grid content-start gap-2">
-                  <Label htmlFor="board-settings-agent-max-turns">Max turns per run</Label>
-                  <Input
-                    id="board-settings-agent-max-turns"
-                    name="agentMaxTurns"
-                    type="number"
-                    min={1}
-                    max={10000}
-                    step={1}
-                    defaultValue={detail.board.agentMaxTurns ?? ''}
-                    placeholder="no limit"
-                  />
-                </div>
-                <div className="grid content-start gap-2">
-                  <Label htmlFor="board-settings-agent-conflict-concurrency">Parallel conflict fixes</Label>
-                  <Select
-                    value={String(agentConflictConcurrency ?? DEFAULT_CONCURRENCY)}
-                    onValueChange={(value) =>
-                      setAgentConflictConcurrency(value === DEFAULT_CONCURRENCY ? null : Number(value))
-                    }
-                  >
-                    <SelectTrigger id="board-settings-agent-conflict-concurrency" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={DEFAULT_CONCURRENCY}>
-                        Default ({AGENT_DEFAULTS.conflictConcurrency})
+              <div className="grid content-start gap-2">
+                <Label htmlFor="board-settings-agent-concurrency">Parallel runs</Label>
+                <Select
+                  value={String(agentConcurrency ?? DEFAULT_CONCURRENCY)}
+                  onValueChange={(value) => setAgentConcurrency(value === DEFAULT_CONCURRENCY ? null : Number(value))}
+                >
+                  <SelectTrigger id="board-settings-agent-concurrency" className="w-full sm:w-72">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={DEFAULT_CONCURRENCY}>Default ({AGENT_DEFAULTS.concurrency})</SelectItem>
+                    {Array.from({ length: AGENT_MAX_CONCURRENCY }, (_, index) => String(index + 1)).map((count) => (
+                      <SelectItem key={count} value={count}>
+                        {count}
                       </SelectItem>
-                      {Array.from({ length: AGENT_MAX_CONCURRENCY + 1 }, (_, index) => String(index)).map((count) => (
-                        <SelectItem key={count} value={count}>
-                          {count === '0' ? 'None' : count}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Hint>
-                    More runs, each in a worktree of its own, that only fix the merge conflicts of its pull requests, so
-                    the conflicts that merging one causes in the others are fixed side by side while the parallel runs
-                    go on with their tickets.
-                  </Hint>
-                </div>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Hint>
+                  Tickets worked at once, each in its own git worktree, all on the same Claude usage or endpoint.
+                </Hint>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <FixRunFields
-                  id="conflict"
-                  label="Conflict fix"
-                  model={fixRuns.agentConflictModel}
-                  effort={fixRuns.agentConflictEffort}
-                  defaults={{ model: AGENT_DEFAULTS.conflictModel, effort: AGENT_DEFAULTS.conflictEffort }}
-                  onChange={(model, effort) =>
-                    setFixRuns({ ...fixRuns, agentConflictModel: model, agentConflictEffort: effort })
-                  }
-                />
-                <FixRunFields
-                  id="ci"
-                  label="CI fix"
-                  model={fixRuns.agentCiModel}
-                  effort={fixRuns.agentCiEffort}
-                  defaults={{ model: AGENT_DEFAULTS.ciModel, effort: AGENT_DEFAULTS.ciEffort }}
-                  onChange={(model, effort) => setFixRuns({ ...fixRuns, agentCiModel: model, agentCiEffort: effort })}
-                />
-              </div>
-              <Hint>
-                Runs started only to fix merge conflicts, or only to fix failing CI, use these instead of the ticket's
-                model and effort, as they rarely need it. A run that also answers someone's feedback keeps the ticket's.
-              </Hint>
             </Group>
 
             <Group title="Picking tickets">
@@ -868,27 +808,104 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                 </Hint>
               </div>
             </Group>
-
-            <Group title="Runs">
-              <CheckboxField
-                name="agentDocker"
-                label="Run the agent in Docker containers"
-                defaultChecked={detail.board.agentDocker}
-              >
-                Each run works in a throwaway container with only its checkout and the agent's Claude, GitHub and git
-                settings, instead of directly on the machine. A ticket can choose otherwise. Needs Docker on the
-                machine.
-              </CheckboxField>
-              <CheckboxField
-                name="agentAllSkills"
-                label="Load all skills in agent runs"
-                defaultChecked={detail.board.agentAllSkills}
-              >
-                Off, runs only get the ultrakanban skill, unless the repository has skills of its own. Every skill is
-                listed in each request a run makes, which costs tokens.
-              </CheckboxField>
-            </Group>
             <JevFieldset value={jev} onChange={setJev} disabled={!hasTypesafeKey} />
+
+            {/* Fields that stay at their defaults on most boards; open when one of them doesn't. */}
+            <details
+              open={advancedOpen}
+              data-testid="board-settings-agent-advanced"
+              className="rounded-md border p-3 [&>div]:mt-4"
+            >
+              <summary className="cursor-pointer text-sm font-medium">Advanced</summary>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid content-start gap-2">
+                  <Label htmlFor="board-settings-agent-name">Agent name</Label>
+                  <Input
+                    id="board-settings-agent-name"
+                    name="agentName"
+                    defaultValue={detail.board.agentName ?? ''}
+                    placeholder={AGENT_DEFAULTS.name}
+                    pattern="[\w.\-]{1,64}"
+                    onChange={(event) => setAgent({ ...agent, agentName: event.target.value.trim() || null })}
+                  />
+                  <Hint>The first part of the name it claims tickets as.</Hint>
+                </div>
+                <div className="grid content-start gap-2">
+                  <Label htmlFor="board-settings-agent-max-turns">Max turns per run</Label>
+                  <Input
+                    id="board-settings-agent-max-turns"
+                    name="agentMaxTurns"
+                    type="number"
+                    min={1}
+                    max={10000}
+                    step={1}
+                    defaultValue={detail.board.agentMaxTurns ?? ''}
+                    placeholder="no limit"
+                  />
+                </div>
+                <div className="grid content-start gap-2 sm:col-span-2">
+                  <Label htmlFor="board-settings-agent-conflict-concurrency">Parallel conflict fixes</Label>
+                  <Select
+                    value={String(agentConflictConcurrency ?? DEFAULT_CONCURRENCY)}
+                    onValueChange={(value) =>
+                      setAgentConflictConcurrency(value === DEFAULT_CONCURRENCY ? null : Number(value))
+                    }
+                  >
+                    <SelectTrigger id="board-settings-agent-conflict-concurrency" className="w-full sm:w-72">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={DEFAULT_CONCURRENCY}>
+                        Default ({AGENT_DEFAULTS.conflictConcurrency})
+                      </SelectItem>
+                      {Array.from({ length: AGENT_MAX_CONCURRENCY + 1 }, (_, index) => String(index)).map((count) => (
+                        <SelectItem key={count} value={count}>
+                          {count === '0' ? 'None' : count}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Hint>Extra runs that only fix merge conflicts, beside the parallel runs.</Hint>
+                </div>
+                <FixRunFields
+                  id="conflict"
+                  label="Conflict fix"
+                  model={fixRuns.agentConflictModel}
+                  effort={fixRuns.agentConflictEffort}
+                  defaults={{ model: AGENT_DEFAULTS.conflictModel, effort: AGENT_DEFAULTS.conflictEffort }}
+                  onChange={(model, effort) =>
+                    setFixRuns({ ...fixRuns, agentConflictModel: model, agentConflictEffort: effort })
+                  }
+                />
+                <FixRunFields
+                  id="ci"
+                  label="CI fix"
+                  model={fixRuns.agentCiModel}
+                  effort={fixRuns.agentCiEffort}
+                  defaults={{ model: AGENT_DEFAULTS.ciModel, effort: AGENT_DEFAULTS.ciEffort }}
+                  onChange={(model, effort) => setFixRuns({ ...fixRuns, agentCiModel: model, agentCiEffort: effort })}
+                />
+                <p className="text-xs text-muted-foreground sm:col-span-2">
+                  Used by runs that only fix merge conflicts or failing CI, instead of the ticket's model and effort.
+                </p>
+              </div>
+              <div className="grid gap-3">
+                <CheckboxField
+                  name="agentAllSkills"
+                  label="Load all skills in agent runs"
+                  defaultChecked={detail.board.agentAllSkills}
+                >
+                  Off, runs get only the ultrakanban skill and the repository's own; each skill costs tokens.
+                </CheckboxField>
+                <CheckboxField
+                  name="agentDocker"
+                  label="Run the agent in Docker containers"
+                  defaultChecked={detail.board.agentDocker}
+                >
+                  Each run works in a throwaway container; needs Docker, and a ticket can choose otherwise.
+                </CheckboxField>
+              </div>
+            </details>
           </Section>
 
           <Section

@@ -57,7 +57,6 @@ export type TicketPatch = Partial<
     | 'dueDate'
     | 'agentEffort'
     | 'agentModel'
-    | 'agentDocker'
     | 'noAutoMerge'
     | 'agentUltracode'
     | 'tagIds'

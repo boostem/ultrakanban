@@ -525,8 +525,9 @@ and a model that support ultracode; the setting has no effect otherwise.
 **Running agents in Docker:** with **Run the agent in Docker containers** (`agentDocker`) on in Board settings, the
 loop starts each run's `claude -p` in a throwaway container instead of directly on the machine. The container gets the
 run's checkout (at the same path), the agent's `~/.claude`, `~/.claude.json`, gh and git settings and the host's
-network (to reach the board), and nothing else of the machine. A ticket can choose otherwise under **Agent runs in**
-in its **Agent options**, either way. It needs Docker or Podman on the host (Podman, rootless or not, when Docker isn't installed, or
+network (to reach the board), and nothing else of the machine. A single ticket can choose otherwise, either way,
+with its `agentDocker` field, which is set through the API only (`PATCH /api/tickets/:id`; the ticket dialog doesn't
+offer it). It needs Docker or Podman on the host (Podman, rootless or not, when Docker isn't installed, or
 with `DOCKER=podman`); the default image, `ultrakanban-agent` (Node.js, Claude Code, git, gh, jq), is built the first
 time a run needs it. A repository that needs more to build and test (another language, a database) needs an image of its
 own with Claude Code, git and gh in it: set `DOCKER_IMAGE` for the loop, and `DOCKER_ARGS` for limits such as `--memory

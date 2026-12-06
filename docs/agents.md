@@ -188,13 +188,14 @@ to fix failing CI (and any conflicts with it), use the board's **Conflict fix mo
 `sonnet` at `medium` by default, whatever the ticket's: rebasing onto the base branch or fixing a check rarely needs the
 model the ticket was worked with. A run that also hands over someone's comment, review or move, or carries on a run
 that didn't finish, keeps the ticket's setting. When you change the model or effort, the loop
-lets the runs in progress finish, starts again with the new setting and reassigns each ticket it holds to the new name before its next run on it. Agents you run yourself should follow the same pattern (see the skill).
+lets the runs in progress finish, starts again with the new setting and reassigns each ticket it holds to the new name before its next run on it. Tickets held under any of the agent's names (another model or effort, or the bare agent name) are its own, and are reassigned the same way. Agents you run yourself should follow the same pattern (see the skill).
 
 **Parallel runs.** By default a board's agent runs one `claude -p` at a time. The board's **Parallel runs** setting
 (`agentConcurrency`, up to 8) lets it work that many tickets at once: the unit then runs that many loops, the first in
 the clone and each other one in its own git worktree of it (`boards/<board>/worktrees/<n>`), so their branches and
 files never get in each other's way. The loops share the board's state and lock each ticket while they look at it or
-work it, so two runs never work the same ticket, and when one runs out of Claude usage they all wait. They claim at most
+work it, so two runs never work the same ticket, and when one runs out of Claude usage they all wait. Their fetches of
+the clone are serialized. They claim at most
 that many new tickets at a time, too: a claimed ticket whose run fails stays in progress to be retried, and until its
 run succeeds (or someone moves it back to Todo) it takes up one of the slots, so runs that keep failing don't drag the
 whole Todo or Backlog column into progress. The boards themselves also run side by side, with no limit across boards: three enabled boards with two parallel runs each can mean six agents working at once, all on your `claude` login and its usage limits.
@@ -243,7 +244,7 @@ answers and posts a revised one, and waits again. Move the ticket back to Backlo
 
 Each round, the loop first checks the tickets the agent holds and starts a run for one with new
 feedback: a ticket comment, a pull request comment, review or inline review comment, a check on the latest commit
-that ran and failed, merge conflicts, or someone moving the ticket back into In progress (e.g. from Review, to
+that ran and failed, merge conflicts, an approved plan, or someone moving the ticket back into In progress (e.g. from Review, to
 ask for more work). The prompt lists exactly what is new, and every prompt includes the board's description (Board
 settings), so put conventions for all of the board's tickets there. Bots and the agent's own replies
 don't count: the agent posts from the same GitHub account as you, so the skill makes it end every pull request
@@ -268,6 +269,10 @@ someone takes the ticket away: moves it back to the queue like that, to Cancelle
 or deletes it. Moving a ticket back into In progress asks for more work (see above). Moving one into Review changes
 nothing, and the loop leaves tickets it doesn't hold alone, so dragging a Todo ticket to In progress yourself keeps it
 away from the agent.
+
+Each of those checks also sends the board a heartbeat for the ticket (`POST /tickets/:id/heartbeat`), and the loop
+tells the board when the run ends, so the ticket shows the run while it goes on. The board counts a ticket in progress
+with no heartbeat and no other activity for 10 minutes as idle, and offers to move it back to Todo.
 
 **Checklists.** When a ticket's description has a checklist (`- [ ] step`), each run's prompt lists the steps not
 checked yet, with their indexes, and asks the agent to check each one off on the board as soon as it's done rather than
@@ -299,7 +304,9 @@ records among its other events: open one to see the steps, numbered, with failed
 to the failed ones or to a text, or show them all at once instead of in a list that scrolls. Runs that time out or are
 killed are recorded too, though they leave no token usage, and so is a run cut short by the loop itself stopping (a
 restart), which the next run resumes. None of this costs tokens: the loop builds it from claude's output, and the model
-is never asked for it.
+is never asked for it. The run's token usage, from the result at the end of that output, is also reported with
+`POST /tickets/:id/usage`, so the overview can count each agent's tokens; a run that ended without a result (timed out
+or killed) has none to report.
 
 While a run is going, its card and the ticket show what it does: its latest tool call (`Bash: npm test`, or the
 Agent call that started a subagent while that works), which the loop reads from the same output every
@@ -408,7 +415,8 @@ reaches the week's reserve, or is used up, `claim-next` skips tickets on that mo
 board's) and goes on handing out the others, and on a board that routes with Jev, Jev isn't offered it. When a run
 runs out of its model's own usage before the report shows it, the loop pauses only runs on that model, until the time
 claude's message gives (or the report shows it back sooner): it skips new tickets on it (`skipModels`), its tickets'
-feedback waits, and the rest of the board goes on being worked. The overview says which models agents paused. To have
+feedback waits, and the rest of the board goes on being worked. A claimed ticket waiting for its model doesn't count
+against the loop's `CLAIM_LIMIT` meanwhile. The overview says which models agents paused. To have
 a waiting ticket worked sooner, set it to another model. The API key below doesn't stand in for a model's own limit.
 
 **API key for when usage runs out.** Instead of waiting for a used-up limit to reset, the agents can go on on an API

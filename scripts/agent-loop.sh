@@ -1,141 +1,12 @@
 #!/usr/bin/env bash
 # Works an ultrakanban board with Claude Code for as long as you leave it running, one `claude -p` at a time.
-# Several of these loops can work one board together, each in its own checkout (see "Several loops" below).
+# Several of these loops can work one board together, each in its own checkout (see docs/agents.md, "Parallel runs").
 #
-# The loop is the board's agent (its controller), named AGENT. The runs it starts are its workers, and they claim
-# tickets under a name made of the agent, the model and the effort level they run with: AGENT/MODEL/EFFORT, e.g.
-# claude/opus/high. The loop passes that model and effort to claude, so the name always says what did the work.
-# A ticket can ask for its own model and effort level (its agentModel and agentEffort); tickets that don't are worked
-# at the setting the board routes them to, when it routes with Jev (the claim's routed), else with MODEL at EFFORT.
-# Runs started only to fix merge conflicts, or only to fix failing CI, use the board's setting for those instead
-# (agentConflictModel/agentConflictEffort and agentCiModel/agentCiEffort, sonnet at medium when not set).
-# Tickets held under another of the agent's names (another model or effort, or the bare agent name) are its own too:
-# before a run on one, the loop reassigns it to the current worker.
-#
-# A single Claude Code session left looping for days keeps growing in memory (and swap) until the process ends.
-# This loop runs outside Claude Code and starts a fresh, short-lived `claude -p` for every piece of work, so all
-# of that memory goes back to the OS after each run. The loop itself keeps no history, so it doesn't grow.
-#
-# Each round it first checks the tickets the agent holds, and starts a run for the first one with new feedback:
-#   - a ticket comment from someone else
-#   - a pull request comment, review or inline review comment (not from bots, and not the agent's own replies,
-#     which end with the marker line <!-- ultrakanban:AGENT -->)
-#   - checks on the pull request's latest commit that ran and failed (see ci_status for what counts)
-#   - merge conflicts with the base branch
-#   - someone else moving the ticket into the in-progress column, e.g. back from review: they want more work on it
-#   - someone approving the ticket's plan (POST /tickets/:id/approve), when it waited for approval
-# A pull request closed without merging moves its ticket to the cancelled column. Only when none of its tickets
-# needs work does it claim the next ticket from the todo column, or, when the board's agentBacklog setting is on and
-# the todo column has none left and fewer than CLAIM_LIMIT of its tickets are in progress (tickets other agents or
-# people hold don't count), from the backlog column.
-#
-# The first run on a claimed ticket posts a plan with a size estimate (POST /tickets/:id/plan) before it starts the
-# work. When the board holds tickets of that size for approval (its approvalSize setting), the run exits there and the
-# ticket waits in the in-progress column, without a run, until someone approves the plan: that starts the next run.
-# Comments on it meanwhile start runs that answer them and may post a revised plan, but don't start the work.
-#
-# People can drag the agent's tickets around the board too. A ticket someone moves back to the todo column, or to a
-# column before it such as a backlog, goes back to the queue: the loop releases it (unassigns it) and forgets its
-# state, and it is claimed again from the todo column like any other ticket. While a run is going, the loop checks its
-# ticket every TICKET_CHECK_SECONDS, and stops the run when someone else takes the ticket away from the agent: moves it
-# back to the queue like that, or to the done or cancelled column, unassigns or reassigns it, or deletes it. Moving a
-# ticket into the review column, or tickets the agent doesn't hold, changes nothing for the loop. Each of those checks
-# also sends the board a heartbeat for the ticket (POST /tickets/:id/heartbeat): the board counts tickets without one
-# (and without other activity) for 10 minutes as idle, and offers to move them back to the todo column. The heartbeats
-# say what the run is doing (its latest tool call, read from its output every RUN_STEP_SECONDS, or before its first one
-# what it is for: working the ticket, or the feedback it answers), its tool calls so far and how many tokens it has
-# used so far, and the loop tells the board when the run ends, so the ticket shows the run while it goes on.
-#
-# People can also stop a run without taking the ticket away, to give the agent new instructions (the Stop button,
-# POST /tickets/:id/stop). The same check of the ticket sees that and stops the run, but keeps its session and its
-# unfinished work as for a run cut short by a restart (see below), and doesn't count a failure. The ticket then waits
-# for feedback the stopped run wasn't given, such as a comment (one posted just before the stop counts), and its next
-# run resumes the stopped session with that feedback.
-#
-# The board wakes the loop up from its idle wait when someone gives feedback on one of its tickets (a comment, an
-# approved plan, a move into the in-progress column), so the agent answers within seconds rather than IDLE_SECONDS.
-#
-# Before each run the loop takes a snapshot of what it hands over: the newest ticket activity id, the newest pull
-# request comment, review and inline comment ids, and the failing checks and conflict state of the pull request's
-# head commit. Only when the run exits successfully does it save that snapshot as the ticket's watermark, in a
-# small file per ticket under STATE_DIR. Feedback above the watermark, including anything that arrived during the
-# run, starts the next run. A failed run saves nothing and is retried after RETRY_SECONDS, doubling each time, up
-# to MAX_ATTEMPTS; new feedback resets the count. A missing or unreadable state file means handling everything
-# again, never skipping it.
-#
-# Runs get only the ultrakanban skill, in their system prompt, unless the board's agentAllSkills setting is on or the
-# repository has skills or commands of its own (under .claude/): the account's and plugins' skills are listed in every
-# request a run makes, and it has no use for them.
-#
-# A board with agentDocker on (or a ticket with its own agentDocker on) runs claude in a Docker container rather than
-# directly on the machine (see use_docker in agent-loop/run.sh): a run then only sees its checkout and the agent's
-# Claude, GitHub and git settings, not the rest of the machine. Everything else, the checkout included, is the same.
-#
-# A ticket with agentUltracode on is worked with claude's ultracode setting on (see use_ultracode in agent-loop/run.sh),
-# so its runs orchestrate multi-agent workflows; runs only to fix merge conflicts or failing CI never do.
-#
-# Runs clean up after themselves, so nothing they leave holds memory or swap for good: each run's TMPDIR is a scratch
-# directory of its ticket's on disk (STATE_DIR/tmp/<ticket>), removed once a run on the ticket finishes, and when a run
-# ends the loop stops whatever it left running: its systemd scope, and what has its marker (see run_scope and
-# stop_leftovers in agent-loop/run.sh).
-#
-# Each run's token usage (from the result at the end of claude's stream-json output) is reported to the board with
-# POST /tickets/:id/usage, so the overview can show how many tokens each agent uses; a run that ended without a result
-# (stopped by the timeout, or killed) has no usage to report. Every run, finished or not, is also recorded on its ticket
-# with POST /tickets/:id/runs: how it ended, how long it took, its turns and cost, its final message and the tool calls
-# it made (see record_run in agent-loop/run.sh), so the ticket shows what the agent did and why it is stuck.
-#
-# CI can fail for reasons that aren't the code, and a fix can fail again. So a failing check counts once per commit
-# and check name (re-running CI on the same commit doesn't start a run), checks that never ran or failed for billing,
-# runner or approval reasons never start a run (the loop notes them on the ticket once per commit), and after
-# MAX_CI_RUNS runs in a row started only by CI, it stops starting CI runs for the ticket until a human comments.
-# MAX_CONFLICT_RUNS does the same for runs started only by merge conflicts.
-#
-# A run that fails because the account is out of Claude usage doesn't count as a failure. The loop says so on the
-# ticket, quoting claude's message, and starts no runs at all until the time the message says the limit resets
-# (RETRY_SECONDS later if it doesn't say), then resumes the run. It ends the pause sooner when usage is back before then,
-# as when it is reset on claude.ai: every USAGE_CHECK_SECONDS it reads the usage the agent supervisor reports to the
-# board (every few minutes), and resumes once a report read after the pause began has no limit used up.
-#
-# A run that runs out of its model's own usage (e.g. the week's Fable usage, a limit apart from the session's and the
-# week's of all models: claude's message names the model, or the board's usage report shows only that limit used up)
-# pauses only runs on that model, until the time the message gives (or the report shows it back sooner). Tickets on
-# other models go on being worked: claim-next skips new tickets on the paused model (skipModels), feedback runs on it
-# wait, and a claimed ticket waiting for it doesn't count against CLAIM_LIMIT. The board does the same once its usage
-# report shows that model's limit used up, before any run has hit it.
-#
-# The usage reserve (on the overview, one setting for the whole Claude account) stops agents before that, keeping the
-# rest of the week, of the current session or both for people: once a weekly limit or the current session reaches its
-# reserve, claim-next hands out no new tickets (429 usage_reserve_reached), and the loop says so in its log once and
-# claims nothing until it lifts. Tickets the agent holds still get runs for their feedback, so work in progress and in
-# review isn't left halfway.
-#
-# A ticket's runs carry on one claude session (claude --resume), so each keeps everything the earlier ones knew and
-# did: the run after a plan approval and each run for review feedback continue the conversation of the run before,
-# and get only the new feedback rather than the whole prompt again. Runs only to fix merge conflicts or failing CI
-# start a session of their own instead, so that the fix model doesn't read the ticket's whole conversation again, and
-# the runs after them go back to the ticket's session. Runs that don't finish are resumed, not started over: a run cut
-# short by the usage limit or by the loop stopping (a restart of the service or the machine, a crash) is continued in
-# that same session. A run that failed starts a new one, and so does a run whose session can't be
-# resumed (see run_on_ticket in agent-loop/run.sh). With AGENT_LOOP_CLEAN=1, the work such a
-# run (or a failed one) left in the checkout isn't discarded either: the loop keeps its commits and uncommitted
-# changes under refs/ultrakanban/work/<ticket> and puts them back before the ticket's next run, in whichever checkout.
-#
-# Several loops: to work several tickets at once, run one loop per checkout of the repository, e.g. the clone and git
-# worktrees of it (agent-board.sh does this for a board's agentConcurrency), all with the same BOARD, AGENT and
-# STATE_DIR. They share the watermarks and the usage-limit pause, and locks in STATE_DIR keep them apart: a loop only
-# looks at or runs a ticket while it holds that ticket's lock, so no two loops ever work the same ticket. With
-# AGENT_LOOP_CLEAN=1 the default branch is checked out detached (a branch can only be checked out in one worktree),
-# and fetches are serialized.
-#
-# Conflict loops: a loop with CONFLICTS_ONLY=1 claims no tickets and only looks at the tickets in the review column
-# whose pull request the board shows with merge conflicts. It starts a run for one when its pull request has conflicts
-# now and it has new feedback (the conflicts, or e.g. the "fix conflicts" button's comment), handing over everything
-# new on it as usual. Merging one pull request often leaves several others with conflicts: run a few of these beside
-# the loops that work the tickets (agent-board.sh runs the board's agentConflictConcurrency of them), and they are fixed
-# side by side rather than one after another, while the other loops go on with their tickets. People often comment
-# while such a run works: a conflict loop also hands the ticket it last ran the human feedback that came in meanwhile,
-# and keeps doing so for as long as more comes in during its runs, rather than leaving it for the other loops.
+# The loop (the board's agent, named AGENT) claims tickets from the todo column and starts a run for each, as
+# AGENT/MODEL/EFFORT, then starts more runs as feedback arrives (comments, reviews, failing CI, merge conflicts, an
+# approved plan), checking and heartbeating the ticket while a run goes, and pausing when Claude usage runs out.
+# How it behaves is told in docs/agents.md#running-agents-unattended (the "What the
+# loop does" section in particular); the functions in scripts/agent-loop/*.sh say the details in their own comments.
 #
 # Run it from the repository the tickets are about, with the ultrakanban skill installed and gh authenticated (no gh
 # for a board with a local repository, localRepoPath: it then reads nothing from GitHub, and its runs push their
@@ -158,6 +29,8 @@
 #   CANCELLED_COLUMN    column for tickets whose pull request was closed without merging (default: Cancelled)
 #   IDLE_SECONDS        wait between rounds when there is nothing to do (default: 300); the board can cut it short
 #   TICKET_TIMEOUT      stop a run that takes longer than this, as accepted by timeout(1) (default: 4h)
+#   TICKET_KILL_AFTER   seconds between timeout's TERM and KILL for a run that keeps going past TICKET_TIMEOUT
+#                       (timeout -k) (default: 30)
 #   TICKET_CHECK_SECONDS  how often a run's ticket is checked for having been taken away from the agent or for a
 #                       request to stop the run, and a heartbeat sent for it; keep it well under 10 minutes (default: 30)
 #   RUN_STEP_SECONDS    how often a run's latest tool call and its tool calls so far are read from its output and,
@@ -212,7 +85,7 @@
 #   MAX_BUILD_GB        with AGENT_LOOP_CLEAN=1, the most GB of ignored files (build output such as target/ or
 #                       node_modules/) a checkout keeps between runs; over it, they are all removed before the next
 #                       run, which then builds from scratch. 0 never removes them (default: 20)
-#   CONFLICTS_ONLY      1 makes this a conflict loop (see "Conflict loops" above), 0 doesn't (default: 0)
+#   CONFLICTS_ONLY      1 makes this a conflict loop (see "Parallel conflict fixes" in docs/agents.md), 0 doesn't (default: 0)
 #   LOOP_ID             label for this loop's log lines when several loops work the board (agent-board.sh numbers them)
 #   WATCH_FILES         files separated by ":"; when one of them changes, the loop exits with status 75 before its next
 #                       run, so it can be started again with the new version (agent-board.sh sets it to the installed

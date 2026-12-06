@@ -15,7 +15,6 @@ export const queryKeys = {
   allRuns: ['runs'] as const,
   attachments: (ticketId: string) => ['attachments', ticketId] as const,
   allAttachments: ['attachments'] as const,
-  github: ['github'] as const,
   idleTickets: (columnId: string) => ['idle-tickets', columnId] as const,
   diskUsage: (boardId: string) => ['disk-usage', boardId] as const,
   mergePlan: (boardId: string) => ['merge-plan', boardId] as const,
@@ -88,9 +87,6 @@ export const useLocalPullRequestDiff = (boardId: string, number: number) => {
     retry: false,
   })
 }
-
-export const useGitHubStatus = () =>
-  useQuery({ queryKey: queryKeys.github, queryFn: api.githubStatus, staleTime: 5 * 60_000 })
 
 export const useTicketAttachments = (ticketId: string) =>
   useQuery({ queryKey: queryKeys.attachments(ticketId), queryFn: () => api.listAttachments(ticketId) })

@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { useGitHubStatus, useSetup } from '@/hooks/queries'
+import { useSetup } from '@/hooks/queries'
 import type { BoardPatch } from '@/lib/board-updates'
 import { MERGE_METHOD_LABELS } from '@/lib/pull-request'
 import { cn } from '@/lib/utils'
@@ -62,14 +62,14 @@ function ColumnSelect({ id, name, value }: { id: string; name: string; value: st
 }
 
 function GitHubStatus() {
-  const { data } = useGitHubStatus()
-  if (!data) return null
-  if (data.auth) {
+  const auth = useSetup().data?.github.auth
+  if (auth === undefined) return null
+  if (auth) {
     return (
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <CircleCheckIcon className="size-3.5 text-emerald-600 dark:text-emerald-400" />
         Checking pull requests on GitHub using{' '}
-        {data.auth === 'gh' ? 'your gh CLI login' : data.auth === 'board' ? 'the token from Setup' : 'GITHUB_TOKEN'}.
+        {auth === 'gh' ? 'your gh CLI login' : auth === 'board' ? 'the token from Setup' : 'GITHUB_TOKEN'}.
       </p>
     )
   }
@@ -396,7 +396,7 @@ export function BoardSettingsForm({ header, onClose }: { header?: ReactNode; onC
   const [localRepoPath, setLocalRepoPath] = useState(detail.board.localRepoPath ?? `~/Projects/${detail.board.name}`)
   const [creatingRepo, setCreatingRepo] = useState(false)
   const [saving, setSaving] = useState(false)
-  const signedIn = !!useGitHubStatus().data?.auth
+  const signedIn = !!useSetup().data?.github.auth
   const hasBacklog = detail.columns.some((column) => column.name.toLowerCase() === 'backlog')
   const hasTypesafeKey = !!useSetup().data?.typesafe.source
   const [jev, setJev] = useState<JevSettings>(() => {

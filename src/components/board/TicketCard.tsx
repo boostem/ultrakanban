@@ -10,7 +10,6 @@ import {
   GitMergeConflictIcon,
   HandIcon,
   ListTreeIcon,
-  MessageSquareIcon,
   PaperclipIcon,
   SquareCheckIcon,
   UnplugIcon,
@@ -75,7 +74,6 @@ export function TicketCard({ ticket, overlay, selecting, selected, compact }: Ti
       subtickets ||
       ticket.dueDate ||
       checklist.total > 0 ||
-      ticket.commentCount > 0 ||
       ticket.attachmentCount > 0 ||
       ticket.usage.runs > 0 ||
       ticket.pullRequest ||
@@ -248,12 +246,6 @@ export function TicketCard({ ticket, overlay, selecting, selected, compact }: Ti
             <span className="flex items-center gap-1 tabular-nums">
               <PaperclipIcon />
               {ticket.attachmentCount}
-            </span>
-          )}
-          {ticket.commentCount > 0 && (
-            <span className="flex items-center gap-1 tabular-nums">
-              <MessageSquareIcon />
-              {ticket.commentCount}
             </span>
           )}
           {ticket.usage.runs > 0 && (

@@ -43,8 +43,9 @@ Post one plan per ticket, again only if it changes a lot.
 
 ## Checklist
 
-Check each `- [ ]` step off as soon as you finish it (0-based), not all at once. Check off only what you did; leave a
-skipped step unchecked and say why in your review comment.
+Check each `- [ ]` step off on the board as soon as you finish it (0-based), not all at once and not by editing the
+description: people follow the ticket's progress by it. Check off only what you did; leave a skipped step unchecked and
+say why in your review comment.
 
 ```sh
 curl -s -X POST $KANBAN/api/tickets/$TICKET/checklist/0 -H 'Content-Type: application/json' -H "X-Actor: $ME" \
@@ -75,8 +76,9 @@ Resolve merge conflicts by rebasing the pull request's branch onto the base bran
 origin/<base>`), not by merging it in, keeping both sides' changes; then `git push --force-with-lease`. If the pull
 request is closed without merging, comment why and release into Cancelled (`{"agent":"$ME","moveTo":"Cancelled"}`).
 
-If failing CI doesn't come from the code (billing limits, lost runners, missing secrets, unrelated flaky tests), push
-nothing: explain in a ticket comment and stop.
+Failing CI: read the failing job's log first (`gh run view <run id> --log-failed`). If the failure doesn't come from
+the code (billing limits, lost runners, missing secrets, unrelated flaky tests), push nothing: explain in a ticket
+comment and stop.
 
 End every pull request comment, review and inline reply with `<!-- ultrakanban:<your name> -->`.
 

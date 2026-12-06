@@ -888,10 +888,6 @@ starts a new run when feedback arrives. If you need an answer from a human, ask 
 People often comment while you work, and this prompt only has what was there when the run started. Just before you
 submit the ticket for review or post your closing comment, read its activity again (and the pull request's comments, if
 it has one), and handle anything new first.
-If the ticket's description has a checklist (- [ ] step), check off each step as soon as you finish it with
-POST $KANBAN/api/tickets/<id>/checklist/<index> (0-based) instead of editing the description. Do it right then, not all
-at once before submitting: people follow the ticket's progress by it. Check off only what you did; leave a step you
-skipped or that doesn't apply unchecked and say why in your review comment.
 End every pull request comment, review and inline reply you post with this exact line, so the loop doesn't mistake
 your own replies for feedback:
 $MARKER"
@@ -927,7 +923,6 @@ unchecked_steps() {
     return 0
   [[ -z $steps ]] || printf '%s' "
 
-The ticket's checklist steps that aren't checked yet (index: step). Make them your task list, and check each one off on
-the board as soon as it's done:
+The ticket's checklist steps that aren't checked yet (index: step):
 $steps"
 }

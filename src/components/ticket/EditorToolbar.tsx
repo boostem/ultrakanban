@@ -15,11 +15,11 @@ import {
   SquareCodeIcon,
   StrikethroughIcon,
 } from 'lucide-react'
-import { type FormEvent, useState } from 'react'
+import { Toolbar } from 'radix-ui'
+import { type FormEvent, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Separator } from '@/components/ui/separator'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
@@ -113,15 +113,17 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
     equalityFn: (a, b) => !!b && ACTIONS.every(({ label }) => a[label] === b[label]),
   })
 
+  // Hidden (but keeping its height, so the text doesn't move) until the editor is hovered or focused; on devices
+  // without hover it shows once the editor has focus. One Tab stop, arrow keys move between buttons.
   return (
-    <div
-      role="toolbar"
+    <Toolbar.Root
       aria-label="Formatting"
-      className="flex flex-wrap items-center gap-0.5 border-b border-transparent px-1.5 py-1 text-muted-foreground group-focus-within/editor:border-border"
+      loop
+      className="flex flex-wrap items-center gap-0.5 border-b border-transparent px-1.5 py-1 text-muted-foreground opacity-0 transition-opacity group-focus-within/editor:border-border group-focus-within/editor:opacity-100 group-hover/editor:opacity-100"
     >
       {GROUPS.map((group, groupIndex) => (
         <div key={groupIndex} className="flex items-center gap-0.5">
-          {groupIndex > 0 && <Separator orientation="vertical" className="mx-1 h-4!" />}
+          {groupIndex > 0 && <Toolbar.Separator className="mx-1 h-4 w-px shrink-0 bg-border" />}
           {group.map((action) => (
             <ToolbarButton
               key={action.label}
@@ -136,7 +138,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
           {groupIndex === 0 && <LinkButton editor={editor} />}
         </div>
       ))}
-    </div>
+    </Toolbar.Root>
   )
 }
 
@@ -150,16 +152,22 @@ function ToolbarButton({ label, shortcut, active, className, ...props }: Toolbar
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          aria-label={label}
-          aria-pressed={active}
-          className={cn(active && 'bg-muted text-foreground', className)}
-          onMouseDown={(event) => event.preventDefault()}
-          {...props}
-        />
+        <Toolbar.Button asChild>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={label}
+            aria-pressed={active}
+            // The active state follows the editor's selection, which only means something while it's being edited.
+            className={cn(
+              active && 'group-focus-within/editor:bg-muted group-focus-within/editor:text-foreground',
+              className,
+            )}
+            onMouseDown={(event) => event.preventDefault()}
+            {...props}
+          />
+        </Toolbar.Button>
       </TooltipTrigger>
       <TooltipContent>
         {label}
@@ -171,6 +179,7 @@ function ToolbarButton({ label, shortcut, active, className, ...props }: Toolbar
 
 function LinkButton({ editor }: { editor: Editor }) {
   const [open, setOpen] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
   const href = useEditorState({
     editor,
     selector: ({ editor: current }) => current.getAttributes('link').href as string | undefined,
@@ -192,9 +201,16 @@ function LinkButton({ editor }: { editor: Editor }) {
           <LinkIcon />
         </ToolbarButton>
       </PopoverTrigger>
-      <PopoverContent className="w-72 p-2" onOpenAutoFocus={(event) => event.preventDefault()}>
+      <PopoverContent
+        className="w-72 p-2"
+        // Focus the input here rather than with autoFocus: the ticket dialog's focus trap takes that focus back.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          inputRef.current?.focus()
+        }}
+      >
         <form onSubmit={submit} className="flex gap-1.5">
-          <Input name="url" autoFocus defaultValue={href} placeholder="https://…" className="h-7" />
+          <Input ref={inputRef} name="url" defaultValue={href} placeholder="https://…" className="h-7" />
           <Button type="submit" size="sm">
             {href ? 'Update' : 'Add'}
           </Button>

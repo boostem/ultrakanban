@@ -52,21 +52,6 @@ function skipReason(pullRequest: GitHubPullRequest) {
   return null
 }
 
-/** Why GitHub may refuse the merge, though it is still worth trying (admins can bypass branch protection). */
-function warning(pullRequest: GitHubPullRequest) {
-  if (pullRequest.mergeable === null) return 'GitHub is still checking whether it can be merged'
-  switch (pullRequest.mergeableState) {
-    case 'blocked':
-      return 'Branch protection blocks it: required reviews or checks are missing'
-    case 'behind':
-      return `Behind ${pullRequest.base}, and branch protection requires it to be up to date`
-    case 'unstable':
-      return 'Some checks are failing'
-    default:
-      return null
-  }
-}
-
 /** Actor of the runs that merge boards' pull requests by themselves (the board's `autoMerge` setting). */
 export const AUTO_MERGE_ACTOR = 'auto-merge'
 
@@ -226,7 +211,8 @@ export function createMergeQueue(
         base: pullRequest.base,
         head: pullRequest.head,
         headSha: pullRequest.headSha,
-        warning: warning(pullRequest),
+        // Why GitHub may refuse it, though it is still worth trying (admins can bypass branch protection).
+        warning: readyToMerge(pullRequest) || skipReason(pullRequest) ? null : notReadyReason(pullRequest, ticket),
         skip: skipReason(pullRequest),
       })
       return { item, index, pullRequest, files: new Set(files) }
@@ -254,13 +240,22 @@ export function createMergeQueue(
     return { items, methods }
   }
 
-  /** `plan`, along with each pull request as GitHub reported it (`null` if it couldn't be read). */
-  async function planEntries(boardId: string, focus?: string) {
+  /**
+   * The review column's tickets with a pull request (local ones included) that isn't merged or closed, going by what
+   * the board knows. Null when the board has no review column.
+   */
+  function openReviewTickets(boardId: string) {
     const reviewColumnId = getBoard(boardId).reviewColumnId
-    if (!reviewColumnId) throw badRequest('This board has no review column; choose one in the board settings')
-    const tickets = listTickets(boardId, { column: reviewColumnId }).filter(
+    if (!reviewColumnId) return null
+    return listTickets(boardId, { column: reviewColumnId }).filter(
       (ticket) => ticket.pullRequest && !['merged', 'closed'].includes(ticket.pullRequest.state),
     )
+  }
+
+  /** `plan`, along with each pull request as GitHub reported it (`null` if it couldn't be read). */
+  async function planEntries(boardId: string, focus?: string) {
+    const tickets = openReviewTickets(boardId)
+    if (!tickets) throw badRequest('This board has no review column; choose one in the board settings')
     // Local pull requests are only listed, to merge on their page, so a board with only those needs no token.
     const onGitHub = tickets.some((ticket) => !parseLocalPullRequestUrl(ticket.pullRequest!.url))
     if (onGitHub && !(await github.auth())) {
@@ -499,14 +494,7 @@ export function createMergeQueue(
    * Local pull requests aren't on GitHub, and are merged only on their page.
    */
   function reviewTickets(boardId: string) {
-    const reviewColumnId = getBoard(boardId).reviewColumnId
-    if (!reviewColumnId) return []
-    return listTickets(boardId, { column: reviewColumnId }).filter(
-      (ticket) =>
-        ticket.pullRequest &&
-        !parseLocalPullRequestUrl(ticket.pullRequest.url) &&
-        !['merged', 'closed'].includes(ticket.pullRequest.state),
-    )
+    return (openReviewTickets(boardId) ?? []).filter((ticket) => !parseLocalPullRequestUrl(ticket.pullRequest!.url))
   }
 
   /** The review column's tickets whose pull request could be ready to merge, going by what the board knows. */

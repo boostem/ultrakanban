@@ -189,7 +189,7 @@ interface MergePlanItem {
   headSha: string | null
   after: string[] // ticket ids whose pull requests it builds on
   overlaps: string[] // ticket ids whose pull requests change some of the same files
-  warning: string | null // may be refused, e.g. required reviews or checks missing
+  warning: string | null // why GitHub may refuse it, in autoMergeWait's words, e.g. 'Checks failing: lint'; null if ready or skipped
   skip: string | null // won't be merged: draft, conflicts, not open, built on one that won't be merged
 }
 

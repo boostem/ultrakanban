@@ -1,9 +1,9 @@
 import { KeyboardIcon, ListChecksIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useHotkey } from '@/hooks/use-hotkey'
 import type { ViewPrefs } from '@/lib/board-view'
 import { useBoardContext } from './board-context'
@@ -15,20 +15,36 @@ const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ['/'], label: 'Search' },
   { keys: ['C'], label: 'New ticket' },
   { keys: ['X'], label: 'Select tickets' },
+  { keys: ['Esc'], label: 'Stop selecting' },
   { keys: ['↑', '↓', '←', '→'], label: 'Move focus between cards' },
   { keys: ['↵'], label: 'Open the focused card' },
   { keys: ['⇧', '←', '/', '→'], label: 'Move the focused card a column' },
+  { keys: ['?'], label: 'Show these shortcuts' },
 ]
 
 function ShortcutsHelp() {
+  const [open, setOpen] = useState(false)
+  useHotkey('?', () => setOpen((value) => !value))
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="Keyboard shortcuts">
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="hidden sm:inline-flex"
+          aria-label="Keyboard shortcuts"
+          title="Keyboard shortcuts (?)"
+        >
           <KeyboardIcon />
         </Button>
-      </TooltipTrigger>
-      <TooltipContent className="flex-col items-start gap-1.5 py-2" side="bottom" align="end">
+      </PopoverTrigger>
+      <PopoverContent
+        className="w-auto gap-1.5 text-xs"
+        side="bottom"
+        align="end"
+        // Keep the board's Escape hotkey (clear selection) from firing on the keypress that closes this list.
+        onEscapeKeyDown={(event) => event.stopPropagation()}
+      >
         {SHORTCUTS.map(({ keys, label }) => (
           <div key={label} className="flex items-center gap-2">
             <KbdGroup>
@@ -39,8 +55,9 @@ function ShortcutsHelp() {
             <span>{label}</span>
           </div>
         ))}
-      </TooltipContent>
-    </Tooltip>
+        <p className="mt-1 text-muted-foreground">Ctrl/⌘-click or shift-click a card to select it</p>
+      </PopoverContent>
+    </Popover>
   )
 }
 

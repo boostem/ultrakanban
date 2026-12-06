@@ -25,6 +25,7 @@ JSON over HTTP. Base URL: `http://127.0.0.1:4317/api` (in development the Vite d
   - `409 merge_conflicts` / `merge_failed` - a local pull request can't be merged (see [Local pull requests](#local-pull-requests)).
   - `502 git_error` - git failed in the board's local repository; the message says how.
   - `413 payload_too_large` - attachments can be at most 25 MB from an agent, 1 GB from a person (see [Attachments](#attachments)).
+  - `500 internal_error` - an unexpected server failure; the server log has the cause.
 
 Columns, tags and epics can be referenced **by id or by name** (an epic's title) (case-insensitive) wherever a request field says `ref`.
 Unknown tag names are created automatically when creating or updating tickets.
@@ -253,12 +254,12 @@ state as it does a GitHub pull request's: merging it moves the ticket to the don
   `409 merge_conflicts` when they conflict (`details.files` lists the files; rebase the head onto the base and resolve
   them first; it marks the ticket's `pullRequest.conflicts` too), `409 merge_failed` when git refuses (e.g. uncommitted changes in the worktree that the merge would
   overwrite) or can't run, or when the worktree that has the base checked out isn't there (`git worktree prune` forgets
-  one that was deleted), `409 branch_missing` and `409 pull_request_not_open`. Merge commits are by the repository's git identity,
+  one that was deleted), `409 base_moved` when the base branch moved while merging (try again), `409 branch_missing` and `409 pull_request_not_open`. Merge commits are by the repository's git identity,
   or `ultrakanban <ultrakanban@localhost>` when it has none. `POST /tickets/:ticketId/merge` merges a ticket's local
   pull request the same way; "merge all" skips them, and auto-merge and the `ready` notification leave them out.
 - **Closing** leaves the branches as they are and the ticket where it is (its `pullRequest.state` is `closed`).
 - Once merged or closed, its diff and commits are read from the commits it had then (`headSha`, `baseSha`), so they
-  stay readable when its branches move on or are deleted, until git prunes them (`409 commit_missing`).
+  stay readable when its branches move on or are deleted, until git prunes them (`409 commit_missing`). The diff is refused with `409 unrelated_histories` when the head and base share no history.
 
 ```ts
 interface LocalPullRequest {
@@ -1301,7 +1302,8 @@ supervisor runs where the agents run. `GET /system/setup` returns:
 down), keeps it in the database and uses it from then on; the API never sends it back. `DELETE /system/github-token`
 removes it. Both answer with the setup.
 
-`PUT /system/typesafe-key` with `{ key }` checks the key with TypeSafe, keeps it in the database and uses it from then
+`PUT /system/typesafe-key` with `{ key }` checks the key with TypeSafe (`400 typesafe_error` when TypeSafe turns it
+down, `502 typesafe_error` when it can't be reached), keeps it in the database and uses it from then
 on; the API never sends it back. `DELETE /system/typesafe-key` removes it. Both answer with the setup, whose
 `typesafe.source` (`env` for `TYPESAFE_API_KEY`, which wins, `board`, or null) tells whether Jev can be used. See
 [docs/JEV.md](JEV.md).

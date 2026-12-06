@@ -14,7 +14,7 @@ import {
   type Ticket,
 } from '../shared/domain.ts'
 import { subscribe, subscribeWake } from './events.ts'
-import { addTicket, boardId, call, pullRequestStatuses, ticketsIn, useBoard } from './test-app.ts'
+import { addTicket, boardId, call, getTicket, pullRequestStatuses, ticketsIn, useWorkflowBoard } from './test-app.ts'
 
 /** The boards `fn` wakes the agent of (`wake` events), in order. */
 async function wakes(fn: () => Promise<unknown>) {
@@ -258,7 +258,7 @@ describe('agent claiming', () => {
       const refused = await claim(ticket.id)
       assert.equal(refused.status, 409)
       assert.equal(refused.body.error.code, 'blocked')
-      assert.equal((await call<Ticket>('GET', `/tickets/${ticket.id}`)).body.assignee, null)
+      assert.equal((await getTicket(ticket.id)).assignee, null)
     }
 
     await call('POST', `/tickets/${blocker.id}/move`, { column: 'Done' })
@@ -326,7 +326,7 @@ describe('lean responses', () => {
     pullRequestStatuses.clear()
     await call('POST', `/tickets/${created.id}/claim`, { agent, moveTo: 'Doing' }, agent)
     await call('POST', `/tickets/${created.id}/plan`, { agent, estimate: 'L', plan: 'Do it' }, agent)
-    const { body: ticket } = await call<Ticket>('GET', `/tickets/${created.id}`)
+    const ticket = await getTicket(created.id)
     const { body: board } = await call<BoardDetail>('GET', `/boards/${boardId}?compact=1`)
     const [compact] = board.tickets as unknown as CompactTicket[]
     const at = (value: unknown, path: string) =>
@@ -458,7 +458,7 @@ describe('idle tickets', () => {
   test('a heartbeat is not a change to the ticket', async () => {
     const ticket = await addTicket({ title: 'A' })
     await call('POST', `/tickets/${ticket.id}/heartbeat`)
-    const { body } = await call<Ticket>('GET', `/tickets/${ticket.id}`)
+    const body = await getTicket(ticket.id)
 
     assert.equal(body.version, ticket.version)
     assert.equal((await call('POST', '/tickets/missing/heartbeat')).status, 404)
@@ -466,7 +466,7 @@ describe('idle tickets', () => {
 
   test('shows the run working a ticket, from its first heartbeat until it ends', async () => {
     const ticket = await addTicket({ title: 'A' })
-    const run = async () => (await call<Ticket>('GET', `/tickets/${ticket.id}`)).body.run
+    const run = async () => (await getTicket(ticket.id)).run
     const events: string[] = []
     const unsubscribe = subscribe((event) => events.push(event.boardId))
     assert.equal(ticket.run, null)
@@ -508,13 +508,13 @@ describe('idle tickets', () => {
   test('a run without a heartbeat for a while is over, and the next heartbeat starts a new one', async () => {
     const ticket = await addTicket({ title: 'A' })
     await call('POST', `/tickets/${ticket.id}/heartbeat`, { step: 'Working the ticket' })
-    const started = (await call<Ticket>('GET', `/tickets/${ticket.id}`)).body.run!
+    const started = (await getTicket(ticket.id)).run!
 
     const minutes = AGENT_IDLE_MINUTES + 1
     const [stale, restarted] = await later(minutes, async () => {
-      const stale = (await call<Ticket>('GET', `/tickets/${ticket.id}`)).body.run
+      const stale = (await getTicket(ticket.id)).run
       await call('POST', `/tickets/${ticket.id}/heartbeat`)
-      return [stale, (await call<Ticket>('GET', `/tickets/${ticket.id}`)).body.run]
+      return [stale, (await getTicket(ticket.id)).run]
     })
     assert.equal(stale, null)
     assert.ok(restarted!.startedAt > started.startedAt)
@@ -569,7 +569,7 @@ describe('idle tickets', () => {
     const ticket = await addTicket({ title: 'A' })
     const stop = (actor = 'person') =>
       call<Ticket & ApiErrorBody>('POST', `/tickets/${ticket.id}/stop`, undefined, actor)
-    const get = async () => (await call<Ticket>('GET', `/tickets/${ticket.id}`)).body
+    const get = () => getTicket(ticket.id)
     const activity = async () => (await call<Activity[]>('GET', `/tickets/${ticket.id}/activity`)).body
 
     const idle = await stop()
@@ -621,7 +621,7 @@ describe('idle tickets', () => {
     const [quiet, next] = await later(minutes, async () => {
       const quiet = await call<ApiErrorBody>('POST', `/tickets/${ticket.id}/stop`, undefined, 'person')
       await call('POST', `/tickets/${ticket.id}/heartbeat`, undefined, 'alpha')
-      return [quiet, (await call<Ticket>('GET', `/tickets/${ticket.id}`)).body.run] as const
+      return [quiet, (await getTicket(ticket.id)).run] as const
     })
     assert.equal(quiet.status, 409)
     assert.equal(next?.stopRequested, null)
@@ -638,14 +638,7 @@ describe('waking the agent up', () => {
   const AGENT = 'claude/opus/high'
 
   beforeEach(async () => {
-    const { body } = await call<{ id: string }>('POST', '/boards', {
-      name: 'Agent',
-      columns: ['Todo', 'In progress', 'Review', 'Done'],
-      reviewColumn: 'Review',
-      doneColumn: 'Done',
-      approvalSize: 'M',
-    })
-    useBoard(body.id)
+    await useWorkflowBoard({ columns: ['Todo', 'In progress', 'Review', 'Done'], approvalSize: 'M' })
   })
 
   /** A Todo ticket the agent claims into In progress, which doesn't wake it up: it did that itself. */
@@ -901,7 +894,7 @@ describe('archiving done tickets', () => {
     const search = await later(8, () => call<Ticket[]>('GET', `/boards/${boardId}/tickets?q=done`))
     assert.deepEqual(titles(search.body), ['Done'])
     assert.equal(search.body[0].archived, true)
-    assert.equal((await later(8, () => call<Ticket>('GET', `/tickets/${done.id}`))).body.archived, true)
+    assert.equal((await later(8, () => getTicket(done.id))).archived, true)
   })
 
   test('counts from when the ticket entered the done column, and never archives without the setting', async () => {
@@ -911,11 +904,11 @@ describe('archiving done tickets', () => {
       const moved = await call<Ticket>('POST', `/tickets/${old.id}/move`, { column: 'Done', force: true })
       assert.equal(moved.body.archived, false)
     })
-    assert.equal((await later(36, () => call<Ticket>('GET', `/tickets/${old.id}`))).body.archived, false)
-    assert.equal((await later(38, () => call<Ticket>('GET', `/tickets/${old.id}`))).body.archived, true)
+    assert.equal((await later(36, () => getTicket(old.id))).archived, false)
+    assert.equal((await later(38, () => getTicket(old.id))).archived, true)
 
     await call('PATCH', `/boards/${boardId}`, { archiveDoneDays: null })
-    assert.equal((await later(38, () => call<Ticket>('GET', `/tickets/${old.id}`))).body.archived, false)
+    assert.equal((await later(38, () => getTicket(old.id))).archived, false)
   })
 
   test('archives all the tickets of a column until they move to another column', async () => {

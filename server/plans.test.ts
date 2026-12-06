@@ -8,21 +8,14 @@ import {
   type BoardSummary,
   type Ticket,
 } from '../shared/domain.ts'
-import { addTicket, boardId, call, useBoard } from './test-app.ts'
+import { addTicket, boardId, call, getTicket, useWorkflowBoard } from './test-app.ts'
 
 describe('plans and approval', () => {
   const AGENT = 'claude/opus/high'
   const PR = 'https://github.com/acme/app/pull/9'
 
   beforeEach(async () => {
-    const { body } = await call<{ id: string }>('POST', '/boards', {
-      name: 'Plans',
-      columns: ['Backlog', 'Todo', 'In progress', 'Review', 'Done'],
-      reviewColumn: 'Review',
-      doneColumn: 'Done',
-      approvalSize: 'M',
-    })
-    useBoard(body.id)
+    await useWorkflowBoard({ columns: ['Backlog', 'Todo', 'In progress', 'Review', 'Done'], approvalSize: 'M' })
   })
 
   const claimed = async (title = 'Work') => {
@@ -34,7 +27,6 @@ describe('plans and approval', () => {
     call<Ticket | ApiErrorBody>('POST', `/tickets/${ticket.id}/plan`, { agent: AGENT, estimate, plan: body }, AGENT)
   const approve = (ticket: Ticket, actor = 'person') =>
     call<Ticket | ApiErrorBody>('POST', `/tickets/${ticket.id}/approve`, undefined, actor)
-  const getTicket = async (ticket: Ticket) => (await call<Ticket>('GET', `/tickets/${ticket.id}`)).body
   const activity = async (ticket: Ticket) => (await call<Activity[]>('GET', `/tickets/${ticket.id}/activity`)).body
   const errorCode = (response: { body: unknown }) => (response.body as ApiErrorBody).error.code
 
@@ -120,7 +112,7 @@ describe('plans and approval', () => {
     const ticket = await claimed()
     await plan(ticket, 'L')
     await call('POST', `/tickets/${ticket.id}/comments`, { body: 'Just fix the one bug' }, 'person')
-    assert.equal((await getTicket(ticket)).waitingSince, null, 'the agent has a comment to answer')
+    assert.equal((await getTicket(ticket.id)).waitingSince, null, 'the agent has a comment to answer')
     const revised = (await plan(ticket, 'S')).body as Ticket
     assert.equal(revised.estimate, 'S')
     assert.equal(revised.approval, null)

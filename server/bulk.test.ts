@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import type { ApiErrorBody, BoardDetail, Ticket } from '../shared/domain.ts'
-import { addTicket, boardId, call, ticketsIn } from './test-app.ts'
+import { addTicket, boardId, call, getTicket, ticketsIn } from './test-app.ts'
 
 const bulk = (body: Record<string, unknown>) =>
   call<{ tickets: Ticket[] } & ApiErrorBody>('POST', `/boards/${boardId}/tickets/bulk`, body)
@@ -99,7 +99,7 @@ describe('bulk ticket changes', () => {
     assert.equal((await bulk({ tickets: [a.id] })).status, 400)
     assert.equal((await bulk({ tickets: [a.id], delete: true, priority: 'low' })).status, 400)
     assert.equal((await bulk({ tickets: [], priority: 'low' })).status, 400)
-    assert.equal((await call<Ticket>('GET', `/tickets/${a.id}`)).body.priority, 'none')
+    assert.equal((await getTicket(a.id)).priority, 'none')
   })
 })
 

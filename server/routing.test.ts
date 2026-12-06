@@ -11,7 +11,7 @@ import {
   type TokenUsage,
 } from '../shared/domain.ts'
 import { JEV_MODEL, type JevAnswer } from './jev.ts'
-import { addTicket, boardId, call, jev, useBoard } from './test-app.ts'
+import { addTicket, boardId, call, getTicket, jev, useWorkflowBoard } from './test-app.ts'
 
 /** Jev's answers picking `model` at `effort` with `confidence`. */
 const picks = (model: string, effort: AgentEffort, confidence = 0.9): JevAnswer[] => [
@@ -22,13 +22,7 @@ const picks = (model: string, effort: AgentEffort, confidence = 0.9): JevAnswer[
 
 describe('routing', () => {
   beforeEach(async () => {
-    const { body } = await call<{ id: string }>('POST', '/boards', {
-      name: 'Routing',
-      columns: ['Todo', 'In progress', 'Review', 'Done', 'Cancelled'],
-      reviewColumn: 'Review',
-      doneColumn: 'Done',
-    })
-    useBoard(body.id)
+    await useWorkflowBoard()
     process.env.TYPESAFE_API_KEY = 'ts_key'
     jev.calls.length = 0
     Object.assign(jev, { status: 200, hang: false, answers: picks('haiku', 'low') })
@@ -159,7 +153,7 @@ describe('routing', () => {
     await routeWithJev()
     const ticket = await addTicket({ title: 'Only claimed' })
     await claim(ticket)
-    const { body: claimed } = await call<Ticket>('GET', `/tickets/${ticket.id}`)
+    const claimed = await getTicket(ticket.id)
     assert.equal(claimed.usage.runs, 0)
     assert.equal(claimed.usage.tokens, 1200)
     const { body: overview } = await call<Overview>('GET', '/overview?days=7')
@@ -355,8 +349,8 @@ describe('routing', () => {
       assert.deepEqual(body.routed, { model: 'haiku', effort: 'low', source: 'jev', confidence: 0.85 })
       assert.equal(body.agentModel, null)
       assert.equal(body.agentEffort, null)
-      assert.equal((await call<Ticket>('GET', `/tickets/${ticket.id}`)).body.agentModel, null)
-      assert.deepEqual((await call<Ticket>('GET', `/tickets/${ticket.id}`)).body.jevPick, {
+      assert.equal((await getTicket(ticket.id)).agentModel, null)
+      assert.deepEqual((await getTicket(ticket.id)).jevPick, {
         model: 'haiku',
         effort: 'low',
         confidence: 0.85,

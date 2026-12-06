@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import type { ApiErrorBody, ClaudeUsage, Ticket } from '../shared/domain.ts'
 import { parseClaudeCredits, parseClaudeUsage, reserveReached } from './store/claude-usage.ts'
-import { addTicket, boardId, call } from './test-app.ts'
+import { addTicket, boardId, call, getTicket } from './test-app.ts'
 
 describe('Claude usage', () => {
   const usage = async () => (await call<ClaudeUsage>('GET', '/system/claude-usage')).body
@@ -234,7 +234,7 @@ describe('the usage reserve', () => {
     assert.equal((await call('POST', `/tickets/${held.id}/claim`, { agent: 'a' })).status, 200)
     // Nothing was claimed, and the ticket an agent holds is still its own.
     assert.equal((await call<Ticket[]>('GET', `/boards/${boardId}/tickets?unassigned=true`)).body.length, 1)
-    assert.equal((await call<Ticket>('GET', `/tickets/${held.id}`)).body.assignee, 'a')
+    assert.equal((await getTicket(held.id)).assignee, 'a')
 
     // Raising the reserve, or switching it off, lets agents claim again.
     await setReserve({ week: 95 })

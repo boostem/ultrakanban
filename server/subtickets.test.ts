@@ -1,24 +1,17 @@
 import assert from 'node:assert/strict'
 import { beforeEach, describe, test } from 'node:test'
 import type { ApiErrorBody, Ticket } from '../shared/domain.ts'
-import { addTicket, boardId, call, pullRequestStatuses, useBoard } from './test-app.ts'
+import { addTicket, boardId, call, getTicket, pullRequestStatuses, useWorkflowBoard } from './test-app.ts'
 
 describe('sub-tickets', () => {
   const PR = 'https://github.com/acme/app/pull/7'
 
   beforeEach(async () => {
-    const { body } = await call<{ id: string }>('POST', '/boards', {
-      name: 'Sub-tickets',
-      columns: ['Todo', 'In progress', 'Review', 'Done', 'Cancelled'],
-      reviewColumn: 'Review',
-      doneColumn: 'Done',
-    })
-    useBoard(body.id)
+    await useWorkflowBoard()
   })
 
   const addChild = async (parent: Ticket, input: Record<string, unknown>) =>
     call<Ticket>('POST', `/tickets/${parent.id}/children`, input)
-  const getTicket = async (ticket: Ticket) => (await call<Ticket>('GET', `/tickets/${ticket.id}`)).body
 
   test('creates sub-tickets linked to their parent and counts the finished ones', async () => {
     const parent = await addTicket({ title: 'Big' })
@@ -32,19 +25,19 @@ describe('sub-tickets', () => {
     assert.equal(second.parentId, parent.id)
     assert.equal(third.parentId, parent.id)
     assert.equal(first.body.subtickets, null)
-    assert.deepEqual((await getTicket(parent)).subtickets, { done: 0, total: 3 })
+    assert.deepEqual((await getTicket(parent.id)).subtickets, { done: 0, total: 3 })
 
     await call('POST', `/tickets/${first.body.id}/move`, { column: 'Done', force: true })
     await call('POST', `/tickets/${second.id}/review`, { agent: 'a', pullRequest: PR })
     await call('POST', `/tickets/${second.id}/pull-request/sync`)
-    assert.deepEqual((await getTicket(parent)).subtickets, { done: 1, total: 3 })
+    assert.deepEqual((await getTicket(parent.id)).subtickets, { done: 1, total: 3 })
 
     pullRequestStatuses.set(PR, { state: 'merged', title: 'Part 2' })
     await call('POST', `/tickets/${second.id}/pull-request/sync`)
-    assert.deepEqual((await getTicket(parent)).subtickets, { done: 2, total: 3 })
+    assert.deepEqual((await getTicket(parent.id)).subtickets, { done: 2, total: 3 })
 
     await call('POST', `/tickets/${third.id}/move`, { column: 'Cancelled' })
-    assert.deepEqual((await getTicket(parent)).subtickets, { done: 2, total: 2 })
+    assert.deepEqual((await getTicket(parent.id)).subtickets, { done: 2, total: 2 })
 
     const { body: children } = await call<Ticket[]>('GET', `/tickets/${parent.id}/children`)
     assert.deepEqual(children.map((child) => child.title).sort(), ['Part 1', 'Part 2', 'Part 3'])
@@ -110,7 +103,7 @@ describe('sub-tickets', () => {
     const parent = await addTicket({ title: 'Big' })
     const child = (await addChild(parent, { title: 'Part' })).body
     await call('DELETE', `/tickets/${parent.id}`)
-    assert.equal((await getTicket(child)).parentId, null)
+    assert.equal((await getTicket(child.id)).parentId, null)
   })
 
   test('export/import keeps sub-tickets', async () => {

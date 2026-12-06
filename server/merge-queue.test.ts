@@ -13,9 +13,10 @@ import {
   checkRuns,
   containing,
   deletedBranches,
+  getTicket,
   github,
-  merges,
   mergeQueue,
+  merges,
   pull,
   pullRequestReads,
   pullRequestStatuses,
@@ -23,6 +24,7 @@ import {
   setAfterMerge,
   ticketsIn,
   useBoard,
+  useWorkflowBoard,
 } from './test-app.ts'
 
 describe('merging all reviewed pull requests', () => {
@@ -59,13 +61,7 @@ describe('merging all reviewed pull requests', () => {
   }
 
   beforeEach(async () => {
-    const { body } = await call<{ id: string }>('POST', '/boards', {
-      name: 'Merging',
-      columns: ['Todo', 'Review', 'Done'],
-      reviewColumn: 'Review',
-      doneColumn: 'Done',
-    })
-    useBoard(body.id)
+    await useWorkflowBoard({ columns: ['Todo', 'Review', 'Done'] })
     for (const map of [pulls, pullRequestStatuses, containing, branches, checkRuns, annotations]) map.clear()
     merges.length = 0
     deletedBranches.length = 0
@@ -253,7 +249,7 @@ describe('merging all reviewed pull requests', () => {
     const { body: ticket } = await call<Ticket>('PATCH', `/tickets/${marked}`, { noAutoMerge: true })
     assert.equal(ticket.noAutoMerge, true)
     assert.equal(ticket.autoMergeWait, null, 'the board has auto-merge off')
-    const waitOf = async (id: string) => (await call<Ticket>('GET', `/tickets/${id}`)).body.autoMergeWait?.reason
+    const waitOf = async (id: string) => (await getTicket(id)).autoMergeWait?.reason
 
     await call('PATCH', `/boards/${boardId}`, { autoMerge: true })
     // It shows at once, before auto-merge's next round.
@@ -318,7 +314,7 @@ describe('merging all reviewed pull requests', () => {
         }),
       )
     const sync = (id: string) => call('POST', `/tickets/${id}/pull-request/sync`)
-    const waitOf = async (id: string) => (await call<Ticket>('GET', `/tickets/${id}`)).body.autoMergeWait?.reason
+    const waitOf = async (id: string) => (await getTicket(id)).autoMergeWait?.reason
 
     // Billing failed every job, more of them than get an excerpt otherwise.
     const billing = await inReview(1, { mergeableState: 'unstable' })
@@ -370,7 +366,7 @@ describe('merging all reviewed pull requests', () => {
       headSha: 'sha-elsewhere',
       files: [],
     })
-    const waitOf = async () => (await call<Ticket>('GET', `/tickets/${local.id}`)).body.autoMergeWait
+    const waitOf = async () => (await getTicket(local.id)).autoMergeWait
     pullRequestReads.length = 0
 
     assert.deepEqual(await mergeQueue.notifyReady(boardId), [])
@@ -507,7 +503,7 @@ describe('auto-merge waits', () => {
       column: 'Review',
       pullRequest: 'https://github.com/acme/app/pull/90',
     })
-    const wait = async () => (await call<Ticket>('GET', `/tickets/${ticket.id}`)).body.autoMergeWait
+    const wait = async () => (await getTicket(ticket.id)).autoMergeWait
     setAutoMergeWaits(boardId, new Map([[ticket.id, { reason: 'checks', failed: false }]]))
     const first = await wait()
     assert.ok(first?.since)

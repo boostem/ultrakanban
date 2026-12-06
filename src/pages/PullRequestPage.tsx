@@ -147,7 +147,7 @@ export function PullRequestPage({ boardId, number, tab }: { boardId: string; num
         <Crumb number={number} />
       </AppHeader>
       <main className="flex-1 overflow-y-auto">
-        <div className="mx-auto grid max-w-5xl gap-4 px-4 py-6">
+        <div className={cn('mx-auto grid gap-4 px-4 py-6', files ? 'max-w-[min(100%,110rem)]' : 'max-w-5xl')}>
           <header className="grid gap-2">
             <BoardLink boardId={boardId} />
             <h1 className="text-2xl font-semibold break-words">

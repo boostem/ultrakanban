@@ -8,6 +8,11 @@ import { copyText } from '@/lib/clipboard'
 /** Retries after conflicts that only changed other fields (priority, tags…), before giving up. */
 const MAX_RETRIES = 3
 
+/** How long 'Saved' shows after a save. */
+const SAVED_SHOWN_MS = 2000
+
+export type SaveStatus = 'saving' | 'saved' | null
+
 /** Copies the person's text, saying whether that worked. */
 const copyMine = async (text: string) => {
   try {
@@ -41,6 +46,15 @@ export function useDescriptionSaver(ticket: Ticket, actions: BoardActions) {
   const [copyFailed, setCopyFailed] = useState(false)
   // Bumped to make the editor show the ticket's description again.
   const [editorKey, setEditorKey] = useState(0)
+  // What the indicator next to the description says.
+  const [status, setStatus] = useState<SaveStatus>(null)
+  const hideSaved = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const showStatus = useCallback((next: SaveStatus) => {
+    clearTimeout(hideSaved.current)
+    setStatus(next)
+    if (next === 'saved') hideSaved.current = setTimeout(() => setStatus(null), SAVED_SHOWN_MS)
+  }, [])
+  useEffect(() => () => clearTimeout(hideSaved.current), [])
 
   const save = useCallback(async () => {
     if (saving.current) return
@@ -56,8 +70,12 @@ export function useDescriptionSaver(ticket: Ticket, actions: BoardActions) {
           result = await actions.saveDescription(ticket.id, text, base.current.version)
         }
         // Another error, already shown: the next edit tries again.
-        if (!result) return
+        if (!result) {
+          showStatus(null)
+          return
+        }
         if ('conflict' in result) {
+          showStatus(null)
           conflicted.current = true
           setConflict(unsaved.current)
           const kept = unsaved.current ?? text
@@ -70,10 +88,11 @@ export function useDescriptionSaver(ticket: Ticket, actions: BoardActions) {
         base.current = { version: result.ticket.version, description: result.ticket.description }
         if (unsaved.current === text) unsaved.current = null
       }
+      if (unsaved.current === null && !conflicted.current) showStatus('saved')
     } finally {
       saving.current = false
     }
-  }, [actions, ticket.id])
+  }, [actions, ticket.id, showStatus])
 
   const debounced = useDebouncedCallback(() => void save(), 800)
 
@@ -81,9 +100,12 @@ export function useDescriptionSaver(ticket: Ticket, actions: BoardActions) {
     (markdown: string) => {
       unsaved.current = markdown
       if (conflicted.current) setConflict(markdown)
-      else debounced.schedule()
+      else {
+        showStatus('saving')
+        debounced.schedule()
+      }
     },
-    [debounced],
+    [debounced, showStatus],
   )
 
   /**
@@ -134,6 +156,8 @@ export function useDescriptionSaver(ticket: Ticket, actions: BoardActions) {
     onSync,
     hasUnsavedEdits,
     editorKey,
+    /** Whether their text is being saved or was just saved, for the indicator next to the description. */
+    status,
     /** The person's text that couldn't be saved because the description changed meanwhile. */
     conflict,
     /** Their text couldn't be copied, so `loadLatest` would drop it. */
@@ -144,6 +168,7 @@ export function useDescriptionSaver(ticket: Ticket, actions: BoardActions) {
     /** Saves their text over the latest description. */
     saveMine: () => {
       endConflict()
+      showStatus('saving')
       void save()
     },
   }

@@ -240,7 +240,20 @@ function TicketDetail({ ticket, onClose }: { ticket: Ticket; onClose: () => void
 
           <div className="grid min-w-0 content-start gap-8 md:col-start-1">
             <PlanApproval ticket={ticket} />
-            <div className="grid gap-2">
+            <div className="relative grid gap-2">
+              {/* Always there, so screen readers announce changes; out of the flow, so nothing moves. */}
+              <p
+                aria-live="polite"
+                className="pointer-events-none absolute top-1.5 right-0 z-10 flex items-center gap-1 rounded bg-background px-1.5 py-0.5 text-xs text-muted-foreground empty:hidden"
+              >
+                {description.status === 'saving' && 'Saving…'}
+                {description.status === 'saved' && (
+                  <>
+                    <CheckIcon className="size-3.5" aria-hidden />
+                    Saved
+                  </>
+                )}
+              </p>
               {description.conflict !== null && (
                 <div
                   role="alert"

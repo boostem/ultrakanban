@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { BotIcon, Loader2Icon, TriangleAlertIcon } from 'lucide-react'
+import { BotIcon, BotOffIcon, Loader2Icon, TriangleAlertIcon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
@@ -116,6 +116,8 @@ export function AgentsSwitch({ boardId }: { boardId?: string }) {
               <BotIcon className="text-emerald-600 dark:text-emerald-400" />
             ) : state.kind === 'failing' ? (
               <TriangleAlertIcon className="text-amber-600 dark:text-amber-400" />
+            ) : state.kind === 'paused' ? (
+              <BotOffIcon className="text-muted-foreground" />
             ) : (
               <TriangleAlertIcon className="text-destructive" />
             )}

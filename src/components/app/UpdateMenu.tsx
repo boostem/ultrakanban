@@ -6,6 +6,7 @@ import type { AppUpdate } from '@shared/domain'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { queryKeys, useAppUpdate } from '@/hooks/queries'
 import { useNow } from '@/hooks/use-now'
 import { api, errorMessage } from '@/lib/api'
@@ -67,6 +68,18 @@ export function UpdateMenu() {
   // Finished since this page loaded, so it runs the old build until reloaded.
   const reload = update.state === 'done' && !!update.finishedAt && update.finishedAt > loadedAt
 
+  const hint = busy
+    ? 'Updating ultrakanban…'
+    : update.state === 'failed'
+      ? 'The last update failed'
+      : reload
+        ? 'Updated: reload to use the new version'
+        : behind > 0
+          ? `Update available: ${behind} new commit${behind === 1 ? '' : 's'}`
+          : stale
+            ? 'Rebuild available'
+            : 'ultrakanban is up to date'
+
   const send = async (request: () => Promise<AppUpdate>) => {
     setSending(true)
     try {
@@ -80,19 +93,24 @@ export function UpdateMenu() {
 
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon-sm" className="relative" aria-label="Update ultrakanban">
-          {busy ? <Loader2Icon className="animate-spin" /> : <CircleArrowUpIcon />}
-          {!busy && (behind > 0 || reload || stale || update.state === 'failed') && (
-            <span
-              className={cn(
-                'absolute top-1 right-1 size-2 rounded-full',
-                update.state === 'failed' ? 'bg-destructive' : 'bg-primary',
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size="icon-sm" className="relative" aria-label="Update ultrakanban">
+              {busy ? <Loader2Icon className="animate-spin" /> : <CircleArrowUpIcon />}
+              {!busy && (behind > 0 || reload || stale || update.state === 'failed') && (
+                <span
+                  className={cn(
+                    'absolute top-1 right-1 size-2 rounded-full',
+                    update.state === 'failed' ? 'bg-destructive' : 'bg-primary',
+                  )}
+                />
               )}
-            />
-          )}
-        </Button>
-      </PopoverTrigger>
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>{hint}</TooltipContent>
+      </Tooltip>
       <PopoverContent align="end" className="grid w-80 gap-3">
         <div className="grid gap-1">
           <p className="text-sm font-medium">Update ultrakanban</p>

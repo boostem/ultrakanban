@@ -231,6 +231,7 @@ function TicketDetail({ ticket, onClose }: { ticket: Ticket; onClose: () => void
               pullRequest={ticket.pullRequest}
               run={ticket.run}
               assignee={ticket.assignee}
+              approval={ticket.approval}
             />
           </div>
         </div>

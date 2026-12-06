@@ -17,6 +17,12 @@ export function PlanApproval({ ticket }: { ticket: Ticket }) {
   if (ticket.approval !== 'pending') return null
   const plan = activity.findLast((entry) => entry.type === 'plan')
 
+  // The run uses the ticket's own model and effort, else Jev's pick, else the board's default (docs/JEV.md item 5).
+  const jev = ticket.agentModel || ticket.agentEffort ? null : ticket.jevPick
+  const model = ticket.agentModel ?? jev?.model ?? detail.board.agentModel ?? AGENT_DEFAULTS.model
+  const effort = ticket.agentEffort ?? jev?.effort ?? detail.board.agentEffort ?? AGENT_DEFAULTS.effort
+  const jevTitle = jev ? 'Jev’s pick; choose another to override it' : undefined
+
   const approve = async () => {
     setApproving(true)
     await actions.approvePlan(ticket.id)
@@ -38,34 +44,25 @@ export function PlanApproval({ ticket }: { ticket: Ticket }) {
           Approve plan
         </Button>
       </div>
-      {ticket.jevPick && (
-        <p className="flex flex-wrap items-center gap-1.5 text-sm">
-          Will run at <span className="font-medium">{formatModel(ticket.jevPick.model)}</span> ·{' '}
-          <span className="font-medium">{ticket.jevPick.effort}</span>
-          <JevBadge pick={ticket.jevPick} />
-          <span className="text-xs text-muted-foreground">
-            Jev’s pick. Set the ticket’s agent model and effort to override it before approving.
-          </span>
-        </p>
-      )}
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-muted-foreground">Runs with</span>
         <ModelPicker
           value={ticket.agentModel}
           onChange={(agentModel) => actions.updateTicket(ticket.id, { agentModel })}
         >
-          <Button variant="outline" size="sm">
-            {formatModel(ticket.agentModel ?? detail.board.agentModel ?? AGENT_DEFAULTS.model)}
+          <Button variant="outline" size="sm" title={jevTitle}>
+            {formatModel(model)}
           </Button>
         </ModelPicker>
         <EffortPicker
           value={ticket.agentEffort}
           onChange={(agentEffort) => actions.updateTicket(ticket.id, { agentEffort })}
         >
-          <Button variant="outline" size="sm">
-            {ticket.agentEffort ?? detail.board.agentEffort ?? AGENT_DEFAULTS.effort}
+          <Button variant="outline" size="sm" title={jevTitle}>
+            {effort}
           </Button>
         </EffortPicker>
+        {jev && <JevBadge pick={jev} />}
       </div>
       {plan?.type === 'plan' && <Markdown className="text-sm">{plan.data.body}</Markdown>}
       <p className="text-xs text-muted-foreground">

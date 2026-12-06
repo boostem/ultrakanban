@@ -119,15 +119,21 @@ skill=.claude/skills/ultrakanban/SKILL.md
 installed_skill=$here/../skill/SKILL.md
 # Run from a checkout (scripts/agent-supervisor.sh, without systemd) rather than installed: the checkout's copy.
 [[ -f $installed_skill ]] || installed_skill=$here/../$skill
+installed_worker=${installed_skill%/*}/WORKER.md
+copy_skill=0
 if [[ -f $installed_skill ]] && ! git -C "$dir/repo" ls-files --error-unmatch "$skill" >/dev/null 2>&1; then
-  for checkout in "${checkouts[@]}"; do
-    mkdir -p "$checkout/${skill%/*}" && cp "$installed_skill" "$checkout/$skill"
-    [[ -f ${installed_skill%/*}/WORKER.md ]] && cp "${installed_skill%/*}/WORKER.md" "$checkout/${skill%/*}/WORKER.md"
-  done
+  copy_skill=1
   for f in "$skill" "${skill%/*}/WORKER.md"; do
     grep -qxF "/$f" "$dir/repo/.git/info/exclude" 2>/dev/null || echo "/$f" >>"$dir/repo/.git/info/exclude"
   done
 fi
+# Copies the installed skill into a checkout. start_loop does it each time it starts a loop, so a loop started again
+# after the skill is updated (exit 75) runs with the new one.
+install_skill() {
+  ((copy_skill)) || return 0
+  mkdir -p "$1/${skill%/*}" && cp "$installed_skill" "$1/$skill" || return 1
+  [[ ! -f $installed_worker ]] || cp "$installed_worker" "$1/${skill%/*}/WORKER.md"
+}
 
 echo "working board $BOARD on $repo as $agent/$model/$effort, $concurrency ticket(s) at a time and $conflicts more \
 fixing merge conflicts"
@@ -136,7 +142,7 @@ fixing merge conflicts"
 export IDLE_SECONDS=${IDLE_SECONDS:-60}
 export KANBAN BOARD AGENT=$agent MODEL=$model EFFORT=$effort STATE_DIR=$dir/state AGENT_LOOP_CLEAN=1 \
   CLAIM_LIMIT=$concurrency \
-  WATCH_FILES="$here/agent-loop.sh:$(printf '%s:' "$here"/agent-loop/*.sh)$here/agent-board.sh:$installed_skill"
+  WATCH_FILES="$here/agent-loop.sh:$(printf '%s:' "$here"/agent-loop/*.sh)$here/agent-board.sh:$installed_skill:$installed_worker"
 # The unit file too, so the loops stop for the unit to be restarted.
 [[ -z $unit_file ]] || WATCH_FILES+=":$unit_file"
 # And the board's agent settings as agent-supervisor.sh writes them when they change (model, effort, repository, parallel
@@ -152,6 +158,7 @@ start_loop() {
   (
     sleep "${2:-0}"
     cd "${checkouts[$1]}" || exit 1
+    install_skill "${checkouts[$1]}" || echo "could not copy the skill into ${checkouts[$1]}" >&2
     if (($1 >= concurrency)); then
       export CONFLICTS_ONLY=1 LOOP_ID=conflicts-$(($1 - concurrency + 1))
     elif ((loops > 1)); then

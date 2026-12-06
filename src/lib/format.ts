@@ -162,16 +162,12 @@ export function formatModel(model: string) {
 /** Whether the board's auto-merge merges a ticket's pull request once it is ready (see `Ticket.noAutoMerge`). */
 export const autoMergeLabel = (noAutoMerge: boolean) => (noAutoMerge ? "Don't merge automatically" : 'When ready')
 
-/** Whether the board's agent works a ticket with ultracode (multi-agent workflows) on (see `Ticket.agentUltracode`). */
-export const ultracodeLabel = (ultracode: boolean) => (ultracode ? 'On' : 'Off')
-
 /**
  * The ticket's agent options that differ from the board's defaults, for the ticket dialog's "Agent options" row:
- * "Board defaults" when none is set, else what is overridden (for example "Ultracode, no auto-merge").
+ * "Board defaults" when none is set, else what is overridden (for example "no auto-merge").
  */
-export function agentOptionsLabel(ticket: { agentUltracode: boolean; noAutoMerge: boolean }) {
+export function agentOptionsLabel(ticket: { noAutoMerge: boolean }) {
   const parts: string[] = []
-  if (ticket.agentUltracode) parts.push('ultracode')
   if (ticket.noAutoMerge) parts.push('no auto-merge')
   if (!parts.length) return 'Board defaults'
   const label = parts.join(', ')

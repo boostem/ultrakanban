@@ -51,6 +51,8 @@ swap) over a long session and only gives it back when it exits, and nothing in t
 Instead, [`scripts/agent-loop.sh`](../scripts/agent-loop.sh) runs the loop outside Claude Code and starts a fresh,
 short-lived `claude -p` for each piece of work, so memory goes back to the OS after every run.
 
+### Install
+
 **Set up once, then nothing to do:**
 
 ```sh
@@ -125,75 +127,11 @@ stopped running, e.g. because their container restarted. Log in again then. The 
 be pasted there; it is kept in the board's database, takes precedence over `GITHUB_TOKEN` and gh, and the API never
 sends it back.
 
-**Claude usage.** The supervisor also reads how much of your Claude plan's usage limits is used (the current session,
-the week, and any per-model weekly limit, as `/usage` in claude shows them) every 5 minutes (`CLAUDE_USAGE_SECONDS`),
-with the claude login in `~/.claude/.credentials.json` (or `$CLAUDE_CONFIG_DIR`), and the overview shows it as bars of
-the usage left and when each resets. Next to them it shows the credits the account can spend on usage besides its
-limits, in dollars: a **credit grant** (dollars granted to the plan), and **usage credits** (what claude.ai calls extra
-usage: they cover you once a limit is reached, while switched on), or that they are off. Neither is API credits: those
-are a Claude Console balance that API keys spend, and the claude login can't read it. The board itself can't read any
-of it: it runs in a container, without your login.
+### Switching a board's agent on
 
-**Usage reserve.** Agents share your Claude plan with you, and left alone they can use up the whole week, or the
-current session just when you want to work. Set the **Usage reserve** under the Claude usage on the overview (one
-setting for the account, not per board), for the **Week**, the **Current session** or both, e.g. from 80% of the week
-and 90% of the session: once the week of all models or the current session reaches its reserve, `claim-next` hands
-out no new tickets, so every loop on every board stops claiming without any
-change to it. The loop logs it once (`not claiming new tickets: ...`, and again when it lifts) and idles; the overview
-marks each reserve on its bars and says when agents paused new tickets. A session reserve lifts when the session
-resets, within five hours. **Usage credits**, next to the reserve, says whether agents may run on your usage credits:
-by default (**Keep for me**) a limit that is used up stops claiming like a reserve at 100%; **Agents may spend them**
-lets them go on claiming, with Claude spending usage credits once a limit is reached, when they are on. Tickets the agents already hold still get runs for their feedback, on purpose: a pull
-request in review whose reviewer asks for a change shouldn't wait a week, and those runs are usually small. When the
-session or the week does run out, Claude's own limit stops them (see below). The reserve only goes by a report from
-the last 30 minutes: when the supervisor stops reporting, agents claim as usual rather than stop with it.
-
-**One model's usage.** A weekly limit of one model, such as Fable's or Opus's, holds back only that model: once it
-reaches the week's reserve, or is used up, `claim-next` skips tickets on that model (their own model, else the
-board's) and goes on handing out the others, and on a board that routes with Jev, Jev isn't offered it. When a run
-runs out of its model's own usage before the report shows it, the loop pauses only runs on that model, until the time
-claude's message gives (or the report shows it back sooner): it skips new tickets on it (`skipModels`), its tickets'
-feedback waits, and the rest of the board goes on being worked. The overview says which models agents paused. To have
-a waiting ticket worked sooner, set it to another model. The API key below doesn't stand in for a model's own limit.
-
-**API key for when usage runs out.** Instead of waiting for a used-up limit to reset, the agents can go on on an API
-key: a Claude Console key, whose runs spend that organisation's prepaid API credits, money that is really billed. It
-is the agents' own and never reaches the board: set `AGENT_API_KEY` in their environment (in `.env` for the agents
-container, then `docker compose --profile agents up -d`; on the machine, run
-`systemctl --user edit ultrakanban-agent.service ultrakanban-agent@.service` and add `Environment=AGENT_API_KEY=sk-ant-…`
-under `[Service]`). The supervisor tells the board only whether there is one, which the Setup page shows. Then, under
-the Claude usage on the overview, set **When usage runs out** to **Use the API key** (by default the agents **wait for
-it**), with a **Cap per run** (default $5) and, if you like, a **Cap per month**. From then on:
-
-- A run that hits the usage limit isn't paused: its next run resumes it on the key, and runs on every ticket of the
-  loops sharing its state go on the key until the limit resets, or until the supervisor's report shows usage back. The
-  key reaches those runs only, as `ANTHROPIC_API_KEY` (in Docker too), never a run on the plan.
-- Each run on the key gets `claude -p --max-budget-usd` with the run's cap, or what is left of the month's if that is
-  less. A run that reaches it fails, with a note saying so, and is retried like any failed run.
-- `claim-next` doesn't refuse for a used-up limit while the key is usable (switched on, the agents have one, and the
-  month's cap isn't reached). The usage reserve still applies: runs only go on the key once the limit is actually hit,
-  so without it agents would use the plan up past the reserve you keep for yourself.
-- Once the month's cap is reached, or the setting is switched off, the loop waits for the limit again. A run on the key
-  that finds its API credits used up (`Credit balance is too low`) pauses the loop until the plan's limit resets.
-- Each run's record and token usage say whether it went on the key. The overview shows what runs on the key spent this
-  month (calendar month, UTC) next to the setting, and its **Tokens used** keeps that spending apart from the plan's
-  estimated cost; a ticket's run says `billed to the API key`.
-
-The setting is one for the account, like the reserve, not per board: the key is the agents', and the limit it stands
-in for is the account's.
-
-**Disk usage.** Every 30 minutes (`DISK_USAGE_SECONDS`) the supervisor also measures, at low priority and in the
-background, how much disk space each board's agent folder (`~/.local/share/ultrakanban-agent/boards/<board>`) takes:
-its clone, the worktrees of its parallel runs, and the rest (loop state and the runs' scratch files). The overview's
-Boards table shows it per board with the board's attachments (the breakdown is in the cell's tooltip), and the total
-above it, with the space folders of deleted boards still take.
-
-Then, per board, open **Board menu → Board settings**, set the **GitHub repository** (`owner/name`, or **New** to
+Per board, open **Board menu → Board settings**, set the **GitHub repository** (`owner/name`, or **New** to
 create one on GitHub with the server's login and link it) and switch on
-**Run the agent on this board** (or `PATCH /api/boards/:id` with `githubRepo` and `agentEnabled`). The Agent section
-keeps the settings most boards leave alone (Agent name, Max turns per run, Parallel conflict fixes, the conflict and CI
-fix model and effort, Load all skills, Run in Docker containers) under **Advanced**, which opens by itself when one of
-them isn't at its default. The supervisor
+**Run the agent on this board** (or `PATCH /api/boards/:id` with `githubRepo` and `agentEnabled`). The supervisor
 ([`scripts/agent-supervisor.sh`](../scripts/agent-supervisor.sh)) checks the boards every 30 seconds and keeps one
 `ultrakanban-agent@<board>` unit running per enabled board. It stops the loop when the board is switched off or
 deleted, and systemd restarts a loop that dies, with backoff up to 15 minutes. Each board gets its own clone,
@@ -203,97 +141,38 @@ are never touched. Before every run the loop fetches and checks out the default 
 from it) or, for feedback on a pull request, its branch, with no local changes, and goes back to the default branch
 afterwards. Logs: `journalctl --user -u ultrakanban-agent -u 'ultrakanban-agent@*' -f`.
 
-Nothing should pause or slow the agents down halfway through a run. While a run goes on, the loop holds a
-systemd-logind inhibitor lock, so the machine doesn't suspend or go idle (`INHIBIT_SLEEP=0` turns this off; see
-`systemd-inhibit --list`). The agent units keep normal CPU and IO priority (`Nice=0`, `CPUWeight=100`,
-`IOWeight=100`), and when the kernel kills a run for lack of memory, the loop carries on and retries it
-(`OOMPolicy=continue`) instead of systemd stopping the whole loop.
-
-**Memory, swap and CPU.** The agents mustn't starve the rest of the machine either. Every board's loop, and every run
-and build it starts, goes in one systemd slice, [`app-ultrakanban.slice`](../deploy/app-ultrakanban.slice). Over 60% of
-the machine's memory (`MemoryHigh`), the kernel takes memory back from the agents and slows them down, instead of
-pushing your other programs out to swap. At 75% (`MemoryMax`) it kills one of their processes, never one outside. A run
-killed this way fails, says so on its ticket, and is retried like any failed run. Together the agents fill at most 2 GB
-of swap (`MemorySwapMax`) and run at most 8192 processes (`TasksMax`). They also share one CPU share, as much as any
-other app, however many boards and parallel runs there are. To change the limits, run
-`systemctl --user edit app-ultrakanban.slice`, e.g. `MemoryMax=50%`. The change takes effect at once and is kept when
-you install again. `systemctl --user status app-ultrakanban.slice` shows what the agents use now. Runs in Docker (see
-below) are outside the slice: limit them with `DOCKER_ARGS`.
-
-Runs also clean up after themselves. Agents like to put clones, builds and test output in `/tmp`, which is often held
-in memory (tmpfs) and never emptied, so it ends up in swap for good. Each run gets a scratch directory on disk instead,
-as `TMPDIR`, under the loop's state directory (`boards/<board>/state/tmp/<ticket>`), and its prompt asks it to use that
-directory. The directory is removed when the ticket's run finishes, and kept when the run stops partway and will be
-resumed. Directories no run has used for 3 days are removed too. Each run also goes in a systemd scope of its own,
-`ultrakanban-run-<id>.scope` in `app-ultrakanban.slice`. When the run ends, the loop stops the scope with everything
-still in it, such as a dev server started in the background, so nothing the run started keeps holding memory or swap.
-That includes processes started with an environment of their own (`env -i`, or a script's `subprocess` with `env=`).
-Stopping the loop's service stops its runs' scopes too. Where systemd can't start scopes (macOS, the Docker image), or
-with `RUN_SCOPE=0`, the loop instead stops whatever still has the run's `ULTRAKANBAN_RUN` marker in its environment,
-which every process the run starts inherits unless it is given an environment of its own. Processes that a run hands
-to another service manager escape both: units started with `systemd-run --user`, and Docker or Podman containers.
-
-**Max turns.** The board's **Max turns per run** setting (`agentMaxTurns`) caps how many turns one `claude -p` run may
-take; the loop passes it as `--max-turns`. Without it a run is limited only by `TICKET_TIMEOUT`. A run that hits the cap
-isn't retried, as a new one would most likely hit it too: the loop says so on the ticket and keeps the run's session,
-and the next run, once there is new feedback such as a comment, carries on where it left off.
-
-**Parallel runs.** By default a board's agent runs one `claude -p` at a time. The board's **Parallel runs** setting
-(`agentConcurrency`, up to 8) lets it work that many tickets at once: the unit then runs that many loops, the first in
-the clone and each other one in its own git worktree of it (`boards/<board>/worktrees/<n>`), so their branches and
-files never get in each other's way. The loops share the board's state and lock each ticket while they look at it or
-work it, so two runs never work the same ticket, and when one runs out of Claude usage they all wait. They claim at most
-that many new tickets at a time, too: a claimed ticket whose run fails stays in progress to be retried, and until its
-run succeeds (or someone moves it back to Todo) it takes up one of the slots, so runs that keep failing don't drag the
-whole Todo or Backlog column into progress.
-
-**Parallel conflict fixes.** Merging one pull request often leaves several others in Review with merge conflicts. So
-that they don't wait for each other, or for the ticket a loop is working, the board's agent also runs **Parallel
-conflict fixes** (`agentConflictConcurrency`, 0 to 8, 2 by default) more loops, however many parallel runs it has, each
-in a worktree of its own too (after the parallel runs' ones). These claim no tickets: they only look at the agent's
-tickets in Review whose pull request has conflicts now (the board's view of it spares them reading GitHub for the
-others), and start a run for one with new feedback, such as the conflicts themselves or the "fix conflicts" button's
-comment. As for any run, they hand it everything new on the ticket. People often comment while such a run works, so
-the loop that ran it also handles the human feedback that came in meanwhile, and keeps doing so as long as more comes
-in during its runs, rather than leaving it for a loop that works tickets, which could be busy for hours. The loops
-that work tickets still fix conflicts too,
-and the ticket locks keep them all apart, so with the button pressed on a board working one ticket at a time, three
-pull requests' conflicts are fixed at once. Set it to None to fix them one after another as before; each loop's
-worktree has its own build output (see `MAX_BUILD_GB` below). Changing either setting restarts the board's loops, which stops runs in progress (they are resumed, see below). The button left of the
+The button left of the
 update button in the header switches every board's agents off and on at once: it is green while each board whose
 agent is on has its loop running, and a warning sign when one doesn't (or they are switched off). Switched off, the
 supervisor stops all the loops and the containers their runs use, until they are switched on again; clicking the
 warning sign while they are on starts the loops that stopped now, rather than after the supervisor's wait. On a board whose
 agent is on, clicking it while green offers to stop just that board's agent (switching it off, as Board settings does) or
-all of them. The boards themselves
-also run side by side, with no limit across boards: three enabled boards with two parallel runs each can mean six
-agents working at once, all on your `claude` login and its usage limits.
+all of them.
 
-**Backlog.** The agent claims new tickets from the **Todo** column. Switch on **Take tickets from Backlog when Todo is
-empty** (`agentBacklog`) to let it go on to the **Backlog** column once Todo has none left, as long as the **In
-progress** column holds fewer of the agent's tickets than **Parallel runs**: its tickets already in progress take up
-the slots, so the backlog isn't pulled into progress while they're being worked. Board settings checks it for you
-when you first turn on **Run the agent**, before Save. Only tickets assigned to the board's
-agent count (its name, or `name/model/effort` for its runs): tickets there that other agents (your own Claude Code
-session working through the API, say) or people hold, or that nobody holds, don't take up its slots. The loop reads the setting each time it looks for a
-ticket, so it takes effect without a restart. It never picks at random: from either column it takes the ticket with
-the highest **priority** first, then the earliest **due date**, then the one nearest the top of the column, so set
-priorities or drag tickets into the order of your roadmap to decide what it works on next. It skips blocked tickets: those tagged `blocked`, and
-those whose description says they wait for another ticket (`blocked by #12`, `depends on #3 and #4`) until that ticket
-is done or its pull request is merged, and tickets whose sub-tickets aren't all done yet. An agent that finds a ticket blocked marks it this way before handing it back,
-so the loop doesn't keep claiming it only to find out again that it can't be done yet.
+### Board agent settings
 
-**Checklists.** When a ticket's description has a checklist (`- [ ] step`), each run's prompt lists the steps not
-checked yet, with their indexes, and asks the agent to check each one off on the board as soon as it's done rather than
-all at once before submitting, so the card shows how far it is. A step the agent skipped or found doesn't apply stays
-unchecked, with the reason in its review comment; auto-merge waits until you check it or remove it.
+The Agent section of **Board settings** has these settings (or `PATCH /api/boards/:id` with their API fields). It
+keeps the settings most boards leave alone, marked _Advanced_ here, under **Advanced**, which opens by itself when one
+of them isn't at its default.
 
-**Approval.** Each run that starts a ticket first posts a short plan with a size estimate (S, M or L), shown in the
-ticket's activity and on its card. Set **Wait for approval of the plan on** (`approvalSize`) to hold large tickets, or
-medium and large ones, or every ticket: the run stops after posting the plan, and the ticket waits in **In progress**
-with an **Awaiting approval** badge (and in the overview's waiting list) until you press **Approve plan** on the ticket.
-That starts the next run, which does the work. Comment on the ticket instead to ask for a different plan: the agent
-answers and posts a revised one, and waits again. Move the ticket back to Backlog or cancel it to drop it.
+| Setting                                             | API field                                  | Default             | What it does                                                                   |
+| --------------------------------------------------- | ------------------------------------------ | ------------------- | ------------------------------------------------------------------------------ |
+| **Model**                                           | `agentModel`                               | `opus`              | The model the runs use, unless a ticket asks for its own (see **Names** below) |
+| **Effort**                                          | `agentEffort`                              | `medium`            | The effort the runs use, unless a ticket asks for its own                      |
+| **Parallel runs**                                   | `agentConcurrency`                         | 1 (up to 8)         | Tickets worked at once, each in its own worktree                               |
+| **Take tickets from Backlog when Todo is empty**    | `agentBacklog`                             | off                 | Claims from Backlog once Todo has none left                                    |
+| **Wait for approval of the plan on**                | `approvalSize`                             | No tickets (`null`) | The plan sizes (`S`, `M`, `L`) whose tickets wait for **Approve plan**         |
+| **Agent name** (_Advanced_)                         | `agentName`                                | `claude`            | The first part of the name its runs claim tickets as                           |
+| **Max turns per run** (_Advanced_)                  | `agentMaxTurns`                            | no limit            | Passed to each run as `--max-turns`                                            |
+| **Parallel conflict fixes** (_Advanced_)            | `agentConflictConcurrency`                 | 2 (None to 8)       | Extra loops that only fix merge conflicts, beside the parallel runs            |
+| **Conflict fix model**/**effort** (_Advanced_)      | `agentConflictModel`/`agentConflictEffort` | `sonnet`/`medium`   | Used instead of the ticket's for runs that only fix merge conflicts            |
+| **CI fix model**/**effort** (_Advanced_)            | `agentCiModel`/`agentCiEffort`             | `sonnet`/`medium`   | Used instead of the ticket's for runs that only fix failing CI                 |
+| **Load all skills in agent runs** (_Advanced_)      | `agentAllSkills`                           | off                 | Gives runs every skill of the account, not only the ultrakanban skill          |
+| **Run the agent in Docker containers** (_Advanced_) | `agentDocker`                              | off                 | Runs each `claude -p` in a throwaway container                                 |
+
+The paragraphs below explain the rest; **Load all skills in agent runs** is under
+[Permissions, MCP and token savings](#permissions-mcp-and-token-savings), and **Run the agent in Docker containers**
+under [Runs in Docker](#runs-in-docker).
 
 **Names.** The board's **Agent name** (default `claude`) names the loop, which controls the work; its notes on
 tickets come from `<agent>-loop`. The runs it starts claim tickets as `<agent>/<model>/<effort>`, from the board's
@@ -311,10 +190,58 @@ model the ticket was worked with. A run that also hands over someone's comment, 
 that didn't finish, keeps the ticket's setting. When you change the model or effort, the loop
 lets the runs in progress finish, starts again with the new setting and reassigns each ticket it holds to the new name before its next run on it. Agents you run yourself should follow the same pattern (see the skill).
 
-Running the services on the host, not in the containers, is deliberate: the agents use your `claude` login, your
-`gh` auth and git.
+**Parallel runs.** By default a board's agent runs one `claude -p` at a time. The board's **Parallel runs** setting
+(`agentConcurrency`, up to 8) lets it work that many tickets at once: the unit then runs that many loops, the first in
+the clone and each other one in its own git worktree of it (`boards/<board>/worktrees/<n>`), so their branches and
+files never get in each other's way. The loops share the board's state and lock each ticket while they look at it or
+work it, so two runs never work the same ticket, and when one runs out of Claude usage they all wait. They claim at most
+that many new tickets at a time, too: a claimed ticket whose run fails stays in progress to be retried, and until its
+run succeeds (or someone moves it back to Todo) it takes up one of the slots, so runs that keep failing don't drag the
+whole Todo or Backlog column into progress. The boards themselves also run side by side, with no limit across boards: three enabled boards with two parallel runs each can mean six agents working at once, all on your `claude` login and its usage limits.
 
-**What the loop does.** Each round, it first checks the tickets the agent holds and starts a run for one with new
+**Parallel conflict fixes.** Merging one pull request often leaves several others in Review with merge conflicts. So
+that they don't wait for each other, or for the ticket a loop is working, the board's agent also runs **Parallel
+conflict fixes** (`agentConflictConcurrency`, 0 to 8, 2 by default) more loops, however many parallel runs it has, each
+in a worktree of its own too (after the parallel runs' ones). These claim no tickets: they only look at the agent's
+tickets in Review whose pull request has conflicts now (the board's view of it spares them reading GitHub for the
+others), and start a run for one with new feedback, such as the conflicts themselves or the "fix conflicts" button's
+comment. As for any run, they hand it everything new on the ticket. People often comment while such a run works, so
+the loop that ran it also handles the human feedback that came in meanwhile, and keeps doing so as long as more comes
+in during its runs, rather than leaving it for a loop that works tickets, which could be busy for hours. The loops
+that work tickets still fix conflicts too,
+and the ticket locks keep them all apart, so with the button pressed on a board working one ticket at a time, three
+pull requests' conflicts are fixed at once. Set it to None to fix them one after another as before; each loop's
+worktree has its own build output (see `MAX_BUILD_GB` under [Machine resources](#machine-resources)). Changing either setting doesn't stop runs in progress: the supervisor rewrites the board's settings, and its loops start again with the new setting once their runs finish.
+
+**Max turns.** The board's **Max turns per run** setting (`agentMaxTurns`) caps how many turns one `claude -p` run may
+take; the loop passes it as `--max-turns`. Without it a run is limited only by `TICKET_TIMEOUT`. A run that hits the cap
+isn't retried, as a new one would most likely hit it too: the loop says so on the ticket and keeps the run's session,
+and the next run, once there is new feedback such as a comment, carries on where it left off.
+
+**Backlog.** The agent claims new tickets from the **Todo** column. Switch on **Take tickets from Backlog when Todo is
+empty** (`agentBacklog`) to let it go on to the **Backlog** column once Todo has none left, as long as the **In
+progress** column holds fewer of the agent's tickets than **Parallel runs**: its tickets already in progress take up
+the slots, so the backlog isn't pulled into progress while they're being worked. Board settings checks it for you
+when you first turn on **Run the agent**, before Save. Only tickets assigned to the board's
+agent count (its name, or `name/model/effort` for its runs): tickets there that other agents (your own Claude Code
+session working through the API, say) or people hold, or that nobody holds, don't take up its slots. The loop reads the setting each time it looks for a
+ticket, so it takes effect without a restart. It never picks at random: from either column it takes the ticket with
+the highest **priority** first, then the earliest **due date**, then the one nearest the top of the column, so set
+priorities or drag tickets into the order of your roadmap to decide what it works on next. It skips blocked tickets: those tagged `blocked`, and
+those whose description says they wait for another ticket (`blocked by #12`, `depends on #3 and #4`) until that ticket
+is done or its pull request is merged, and tickets whose sub-tickets aren't all done yet. An agent that finds a ticket blocked marks it this way before handing it back,
+so the loop doesn't keep claiming it only to find out again that it can't be done yet.
+
+**Approval.** Each run that starts a ticket first posts a short plan with a size estimate (S, M or L), shown in the
+ticket's activity and on its card. Set **Wait for approval of the plan on** (`approvalSize`) to hold large tickets, or
+medium and large ones, or every ticket: the run stops after posting the plan, and the ticket waits in **In progress**
+with an **Awaiting approval** badge (and in the overview's waiting list) until you press **Approve plan** on the ticket.
+That starts the next run, which does the work. Comment on the ticket instead to ask for a different plan: the agent
+answers and posts a revised one, and waits again. Move the ticket back to Backlog or cancel it to drop it.
+
+### What the loop does
+
+Each round, the loop first checks the tickets the agent holds and starts a run for one with new
 feedback: a ticket comment, a pull request comment, review or inline review comment, a check on the latest commit
 that ran and failed, merge conflicts, or someone moving the ticket back into In progress (e.g. from Review, to
 ask for more work). The prompt lists exactly what is new, and every prompt includes the board's description (Board
@@ -341,6 +268,11 @@ someone takes the ticket away: moves it back to the queue like that, to Cancelle
 or deletes it. Moving a ticket back into In progress asks for more work (see above). Moving one into Review changes
 nothing, and the loop leaves tickets it doesn't hold alone, so dragging a Todo ticket to In progress yourself keeps it
 away from the agent.
+
+**Checklists.** When a ticket's description has a checklist (`- [ ] step`), each run's prompt lists the steps not
+checked yet, with their indexes, and asks the agent to check each one off on the board as soon as it's done rather than
+all at once before submitting, so the card shows how far it is. A step the agent skipped or found doesn't apply stays
+unchecked, with the reason in its review comment; auto-merge waits until you check it or remove it.
 
 **Stopping a run to redirect it.** A run already going doesn't see a new comment until its next run, and a run can
 take hours. To change its course without taking the ticket away (which forgets the run), press **Stop** on the
@@ -410,7 +342,8 @@ the message says the limit resets, or until the Claude usage the supervisor repo
 limits used up, if that is sooner (as when you reset your usage on claude.ai or buy more): while paused, the loop reads
 the board's report every `USAGE_CHECK_SECONDS` (default 60), and the supervisor reads the usage every
 `CLAUDE_USAGE_SECONDS` (default 300), so it picks back up within a few minutes. With an API key for the agents and the
-board allowing it (see **API key for when usage runs out** above), runs go on the key until then instead.
+board allowing it (see **API key for when usage runs out** under
+[Claude usage, the reserve and the API key](#claude-usage-the-reserve-and-the-api-key)), runs go on the key until then instead.
 
 A ticket's runs carry on one conversation. Each run is a `claude` session whose id the loop keeps with the ticket,
 and the ticket's next run resumes it with `claude --resume`, so it still knows what it read, decided and did, even
@@ -420,7 +353,7 @@ when another of the board's loops picks it up:
   the run for the approval and each run for review feedback continue its conversation instead of reading the ticket
   and exploring the code again.
 - **Runs that don't finish** pick up where they left off: a run cut short by the usage limit, or by the loop stopping
-  (restarting the service, changing the board's agent settings, a reboot or a crash), is resumed and told why it
+  (restarting the service, a reboot or a crash), is resumed and told why it
   stopped.
 - **A run that failed or timed out** drops its session, so the retry starts a new one, since resuming it would likely
   fail the same way. So does a run whose ticket was taken away.
@@ -442,8 +375,113 @@ in a checkout claude doesn't look in), the loop starts the run again at once as 
 The work such a run left in the checkout is kept too: before the loop cleans a checkout it saves an unfinished run's
 branch, local commits and uncommitted changes, untracked files included, under `refs/ultrakanban/work/<ticket>` in
 the board's clone, and puts them back before the ticket's next run, telling the agent. Worktrees removed when
-**Parallel runs** goes down have theirs saved first. Other settings are listed at the top of the script. It needs `curl`, `jq`,
-`timeout`, git, an authenticated `gh` and the skill.
+**Parallel runs** goes down have theirs saved first.
+
+### Claude usage, the reserve and the API key
+
+**Claude usage.** The supervisor also reads how much of your Claude plan's usage limits is used (the current session,
+the week, and any per-model weekly limit, as `/usage` in claude shows them) every 5 minutes (`CLAUDE_USAGE_SECONDS`),
+with the claude login in `~/.claude/.credentials.json` (or `$CLAUDE_CONFIG_DIR`), and the overview shows it as bars of
+the usage left and when each resets. Next to them it shows the credits the account can spend on usage besides its
+limits, in dollars: a **credit grant** (dollars granted to the plan), and **usage credits** (what claude.ai calls extra
+usage: they cover you once a limit is reached, while switched on), or that they are off. Neither is API credits: those
+are a Claude Console balance that API keys spend, and the claude login can't read it. The board itself can't read any
+of it: it runs in a container, without your login.
+
+**Usage reserve.** Agents share your Claude plan with you, and left alone they can use up the whole week, or the
+current session just when you want to work. Set the **Usage reserve** under the Claude usage on the overview (one
+setting for the account, not per board), for the **Week**, the **Current session** or both, e.g. from 80% of the week
+and 90% of the session: once the week of all models or the current session reaches its reserve, `claim-next` hands
+out no new tickets, so every loop on every board stops claiming without any
+change to it. The loop logs it once (`not claiming new tickets: ...`, and again when it lifts) and idles; the overview
+marks each reserve on its bars and says when agents paused new tickets. A session reserve lifts when the session
+resets, within five hours. **Usage credits**, next to the reserve, says whether agents may run on your usage credits:
+by default (**Keep for me**) a limit that is used up stops claiming like a reserve at 100%; **Agents may spend them**
+lets them go on claiming, with Claude spending usage credits once a limit is reached, when they are on. Tickets the agents already hold still get runs for their feedback, on purpose: a pull
+request in review whose reviewer asks for a change shouldn't wait a week, and those runs are usually small. When the
+session or the week does run out, Claude's own limit stops them (see the failed runs under
+[What the loop does](#what-the-loop-does)). The reserve only goes by a report from
+the last 30 minutes: when the supervisor stops reporting, agents claim as usual rather than stop with it.
+
+**One model's usage.** A weekly limit of one model, such as Fable's or Opus's, holds back only that model: once it
+reaches the week's reserve, or is used up, `claim-next` skips tickets on that model (their own model, else the
+board's) and goes on handing out the others, and on a board that routes with Jev, Jev isn't offered it. When a run
+runs out of its model's own usage before the report shows it, the loop pauses only runs on that model, until the time
+claude's message gives (or the report shows it back sooner): it skips new tickets on it (`skipModels`), its tickets'
+feedback waits, and the rest of the board goes on being worked. The overview says which models agents paused. To have
+a waiting ticket worked sooner, set it to another model. The API key below doesn't stand in for a model's own limit.
+
+**API key for when usage runs out.** Instead of waiting for a used-up limit to reset, the agents can go on on an API
+key: a Claude Console key, whose runs spend that organisation's prepaid API credits, money that is really billed. It
+is the agents' own and never reaches the board: set `AGENT_API_KEY` in their environment (in `.env` for the agents
+container, then `docker compose --profile agents up -d`; on the machine, run
+`systemctl --user edit ultrakanban-agent.service ultrakanban-agent@.service` and add `Environment=AGENT_API_KEY=sk-ant-…`
+under `[Service]`). The supervisor tells the board only whether there is one, which the Setup page shows. Then, under
+the Claude usage on the overview, set **When usage runs out** to **Use the API key** (by default the agents **wait for
+it**), with a **Cap per run** (default $5) and, if you like, a **Cap per month**. From then on:
+
+- A run that hits the usage limit isn't paused: its next run resumes it on the key, and runs on every ticket of the
+  loops sharing its state go on the key until the limit resets, or until the supervisor's report shows usage back. The
+  key reaches those runs only, as `ANTHROPIC_API_KEY` (in Docker too), never a run on the plan.
+- Each run on the key gets `claude -p --max-budget-usd` with the run's cap, or what is left of the month's if that is
+  less. A run that reaches it fails, with a note saying so, and is retried like any failed run.
+- `claim-next` doesn't refuse for a used-up limit while the key is usable (switched on, the agents have one, and the
+  month's cap isn't reached). The usage reserve still applies: runs only go on the key once the limit is actually hit,
+  so without it agents would use the plan up past the reserve you keep for yourself.
+- Once the month's cap is reached, or the setting is switched off, the loop waits for the limit again. A run on the key
+  that finds its API credits used up (`Credit balance is too low`) pauses the loop until the plan's limit resets.
+- Each run's record and token usage say whether it went on the key. The overview shows what runs on the key spent this
+  month (calendar month, UTC) next to the setting, and its **Tokens used** keeps that spending apart from the plan's
+  estimated cost; a ticket's run says `billed to the API key`.
+
+The setting is one for the account, like the reserve, not per board: the key is the agents', and the limit it stands
+in for is the account's.
+
+### Machine resources
+
+Nothing should pause or slow the agents down halfway through a run. While a run goes on, the loop holds a
+systemd-logind inhibitor lock, so the machine doesn't suspend or go idle (`INHIBIT_SLEEP=0` turns this off; see
+`systemd-inhibit --list`). The agent units keep normal CPU and IO priority (`Nice=0`, `CPUWeight=100`,
+`IOWeight=100`), and when the kernel kills a run for lack of memory, the loop carries on and retries it
+(`OOMPolicy=continue`) instead of systemd stopping the whole loop.
+
+**Memory, swap and CPU.** The agents mustn't starve the rest of the machine either. Every board's loop, and every run
+and build it starts, goes in one systemd slice, [`app-ultrakanban.slice`](../deploy/app-ultrakanban.slice). Over 60% of
+the machine's memory (`MemoryHigh`), the kernel takes memory back from the agents and slows them down, instead of
+pushing your other programs out to swap. At 75% (`MemoryMax`) it kills one of their processes, never one outside. A run
+killed this way fails, says so on its ticket, and is retried like any failed run. Together the agents fill at most 2 GB
+of swap (`MemorySwapMax`) and run at most 8192 processes (`TasksMax`). They also share one CPU share, as much as any
+other app, however many boards and parallel runs there are. To change the limits, run
+`systemctl --user edit app-ultrakanban.slice`, e.g. `MemoryMax=50%`. The change takes effect at once and is kept when
+you install again. `systemctl --user status app-ultrakanban.slice` shows what the agents use now. Runs in Docker (see
+below) are outside the slice: limit them with `DOCKER_ARGS`.
+
+Runs also clean up after themselves. Agents like to put clones, builds and test output in `/tmp`, which is often held
+in memory (tmpfs) and never emptied, so it ends up in swap for good. Each run gets a scratch directory on disk instead,
+as `TMPDIR`, under the loop's state directory (`boards/<board>/state/tmp/<ticket>`), and its prompt asks it to use that
+directory. The directory is removed when the ticket's run finishes, and kept when the run stops partway and will be
+resumed. Directories no run has used for 3 days are removed too. Each run also goes in a systemd scope of its own,
+`ultrakanban-run-<id>.scope` in `app-ultrakanban.slice`. When the run ends, the loop stops the scope with everything
+still in it, such as a dev server started in the background, so nothing the run started keeps holding memory or swap.
+That includes processes started with an environment of their own (`env -i`, or a script's `subprocess` with `env=`).
+Stopping the loop's service stops its runs' scopes too. Where systemd can't start scopes (macOS, the Docker image), or
+with `RUN_SCOPE=0`, the loop instead stops whatever still has the run's `ULTRAKANBAN_RUN` marker in its environment,
+which every process the run starts inherits unless it is given an environment of its own. Processes that a run hands
+to another service manager escape both: units started with `systemd-run --user`, and Docker or Podman containers.
+
+**Disk usage.** Every 30 minutes (`DISK_USAGE_SECONDS`) the supervisor also measures, at low priority and in the
+background, how much disk space each board's agent folder (`~/.local/share/ultrakanban-agent/boards/<board>`) takes:
+its clone, the worktrees of its parallel runs, and the rest (loop state and the runs' scratch files). The overview's
+Boards table shows it per board with the board's attachments (the breakdown is in the cell's tooltip), and the total
+above it, with the space folders of deleted boards still take.
+
+A reset keeps build output (ignored files such as `target/` or `node_modules/`) so builds stay incremental, until a
+checkout's ignored files pass `MAX_BUILD_GB` (default 20): then the loop removes them all before the next run. Each
+board's clone and worktree has its own, so a Rust board with several parallel runs could otherwise fill the disk.
+`MAX_BUILD_GB=0` keeps them. To clear them sooner, use **Clear build output** in the board's Disk usage dialog (its
+menu): each of the board's loops then removes its checkout's ignored files between runs, at once when idle.
+
+### Permissions, MCP and token savings
 
 **Permissions:** the loop passes `--dangerously-skip-permissions`, so with the agent switched on, `claude` runs
 automatically as your user on the host and can execute any command, edit any file and use the network without
@@ -473,6 +511,8 @@ multi-agent workflows to plan, build and check its work: more thorough, but it u
 for large or hard tickets. Runs only to fix merge conflicts or failing CI never use it. It needs a Claude Code version
 and a model that support ultracode; the setting has no effect otherwise.
 
+### Runs in Docker
+
 **Running agents in Docker:** with **Run the agent in Docker containers** (`agentDocker`) on in Board settings, the
 loop starts each run's `claude -p` in a throwaway container instead of directly on the machine. The container gets the
 run's checkout (at the same path), the agent's `~/.claude`, `~/.claude.json`, gh and git settings and the host's
@@ -484,6 +524,8 @@ own with Claude Code, git and gh in it: set `DOCKER_IMAGE` for the loop, and `DO
 8g --cpus 4`. A gh login kept in the machine's keyring reaches the container as `GH_TOKEN`, and the `ANTHROPIC_*`
 variables (see [Other models](#other-models)) reach it too.
 
+### Running the loop by hand
+
 To run the loop by hand instead, start it in a dedicated clone of the repository:
 
 ```sh
@@ -493,12 +535,8 @@ KANBAN=http://localhost:4317 BOARD=$BOARD AGENT_LOOP_CLEAN=1 ~/ultrakanban/scrip
 `AGENT_LOOP_CLEAN=1` lets it reset the checkout before each run; leave it out in a working copy of your own. To work
 several tickets at once by hand, start one loop per checkout (the clone plus `git worktree add --detach` ones), with
 the same `BOARD`, agent settings and `STATE_DIR`; `CONFLICTS_ONLY=1` makes a loop one that only fixes conflicts.
-
-A reset keeps build output (ignored files such as `target/` or `node_modules/`) so builds stay incremental, until a
-checkout's ignored files pass `MAX_BUILD_GB` (default 20): then the loop removes them all before the next run. Each
-board's clone and worktree has its own, so a Rust board with several parallel runs could otherwise fill the disk.
-`MAX_BUILD_GB=0` keeps them. To clear them sooner, use **Clear build output** in the board's Disk usage dialog (its
-menu): each of the board's loops then removes its checkout's ignored files between runs, at once when idle.
+Other settings are listed at the top of the script. It needs `curl`, `jq`, `timeout`, git, an authenticated `gh` and
+the skill.
 
 ### Boards with a local repository
 

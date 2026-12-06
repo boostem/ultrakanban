@@ -7,6 +7,7 @@ import { readActor } from '@/lib/actor'
 import { ApiError, api, errorMessage } from '@/lib/api'
 import * as updates from '@/lib/board-updates'
 import { ticketRef } from '@/lib/format'
+import { pullRequestName } from '@/lib/pull-request'
 import { pendingDeletes, UNDO_DELAY } from '@/lib/pending-deletes'
 import { queryKeys } from './queries'
 
@@ -257,7 +258,7 @@ export function useBoardActions(boardId: string) {
       /** Merges the ticket's pull request, which moves the ticket to the done column. */
       mergeTicket: async (ticketId: string, method: MergeMethod) => {
         const ticket = await run(() => api.mergeTicket(ticketId, method), undefined, updates.addTicket)
-        if (ticket?.pullRequest) toast.success(`Merged ${ticket.pullRequest.repo}#${ticket.pullRequest.number}`)
+        if (ticket?.pullRequest) toast.success(`Merged ${pullRequestName(ticket.pullRequest)}`)
         return ticket
       },
       /** Hides the ticket at once but only deletes it when the undo toast closes. */

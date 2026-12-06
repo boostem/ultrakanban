@@ -21,6 +21,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useLiveRun, useTicketActivity, useTicketAttachments, useTicketRuns } from '@/hooks/queries'
 import { useStoredState } from '@/hooks/use-stored-state'
 import { formatDateTime, formatRelative, formatRunOutcome, formatRunTotals } from '@/lib/format'
+import { pullRequestName } from '@/lib/pull-request'
 import { storageKeys } from '@/lib/storage'
 import { cn } from '@/lib/utils'
 import { useBoardContext } from '../board/board-context'
@@ -49,7 +50,7 @@ function PullRequestLink({ url }: { url: string }) {
   const local = parseLocalPullRequestUrl(url)
   return (
     <PullRequestAnchor href={url} className="text-foreground hover:underline">
-      {pullRequest ? `${pullRequest.repo}#${pullRequest.number}` : local ? `pull request #${local.number}` : url}
+      {pullRequest ? `${pullRequest.repo}#${pullRequest.number}` : local ? `#${local.number}` : url}
     </PullRequestAnchor>
   )
 }
@@ -363,7 +364,7 @@ function CommentComposer({ ticketId, pullRequest, run }: CommentComposerProps) {
               onChange={(event) => setOnPullRequest(event.target.checked)}
               className="size-3.5 accent-primary"
             />
-            Also post on {pullRequest.repo}#{pullRequest.number}
+            Also post on {pullRequestName(pullRequest)}
           </label>
         )}
         <span className="hidden text-xs text-muted-foreground sm:inline">

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useStoredState } from '@/hooks/use-stored-state'
-import { MERGE_METHOD_LABELS } from '@/lib/pull-request'
+import { MERGE_METHOD_LABELS, pullRequestName } from '@/lib/pull-request'
 import { storageKeys } from '@/lib/storage'
 import { useBoardContext } from './board-context'
 
@@ -20,7 +20,7 @@ export function QuickMergeButton({ ticket }: { ticket: Ticket }) {
   const [method, setMethod] = useStoredState<MergeMethod>(storageKeys.mergeMethod, 'merge')
   const pullRequest = ticket.pullRequest
   if (!pullRequest) return null
-  const name = `${pullRequest.repo.split('/')[1]}#${pullRequest.number}`
+  const name = pullRequestName(pullRequest)
 
   const merge = async () => {
     setMerging(true)

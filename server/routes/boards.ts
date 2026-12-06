@@ -76,8 +76,9 @@ export const boardRoutes = ({ pullRequests, mergeQueue, attachmentFiles }: AppSe
       const input = await readJson(c, updateBoardSchema)
       return c.json(transaction(() => updateBoard(c.req.param('boardId'), input)))
     })
-    .delete('/:boardId', (c) => {
+    .delete('/:boardId', async (c) => {
       transaction(() => deleteBoard(c.req.param('boardId')))
+      await attachmentFiles.sweep(listAttachmentIds)
       return c.body(null, 204)
     })
     .post('/:boardId/github-repo', async (c) => {
@@ -149,7 +150,9 @@ export const boardRoutes = ({ pullRequests, mergeQueue, attachmentFiles }: AppSe
     .post('/:boardId/tickets/bulk', async (c) => {
       const boardId = getBoard(c.req.param('boardId')).id
       const input = await readJson(c, bulkTicketsSchema)
-      return c.json({ tickets: transaction(() => bulkUpdateTickets(boardId, input, actorOf(c))) })
+      const tickets = transaction(() => bulkUpdateTickets(boardId, input, actorOf(c)))
+      if (input.delete) await attachmentFiles.sweep(listAttachmentIds)
+      return c.json({ tickets })
     })
     .post('/:boardId/tickets/claim-next', async (c) => {
       const boardId = c.req.param('boardId')
@@ -177,7 +180,7 @@ export const boardRoutes = ({ pullRequests, mergeQueue, attachmentFiles }: AppSe
     .post('/:boardId/attachments/cleanup', async (c) => {
       const input = await readJson(c, attachmentCleanupSchema)
       const deleted = transaction(() => cleanUpAttachments(c.req.param('boardId'), input))
-      if (deleted.count) await attachmentFiles.sweep(listAttachmentIds())
+      if (deleted.count) await attachmentFiles.sweep(listAttachmentIds)
       return c.json(deleted)
     })
     .post('/:boardId/agent-cleanup', (c) => {

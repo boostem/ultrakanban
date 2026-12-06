@@ -34,7 +34,7 @@ import { actorOf, errorBody, readJson } from '../http.ts'
 import { routeClaim, routeRun } from '../jev-routing.ts'
 import { heldModels } from '../store/claude-usage.ts'
 import { listActivity } from '../store/activity.ts'
-import { createAttachment, listAttachments } from '../store/attachments.ts'
+import { createAttachment, listAttachmentIds, listAttachments } from '../store/attachments.ts'
 import { addLocalPullRequestComment } from '../store/local-pull-requests.ts'
 import {
   addComment,
@@ -171,24 +171,21 @@ export const ticketRoutes = ({ pullRequests, mergeQueue, attachmentFiles, notifi
         const contentType = detectAttachmentType(bytes)
 
         const id = newId()
-        await attachmentFiles.write(id, bytes)
-        try {
-          const attachment = transaction(() =>
+        const attachment = await attachmentFiles.store(id, bytes, () =>
+          transaction(() =>
             createAttachment(
               ticketId,
               { id, filename: attachmentFilename(file.name, contentType), contentType, size: bytes.length },
               actorOf(c),
             ),
-          )
-          return c.json(attachment, 201)
-        } catch (error) {
-          await attachmentFiles.remove(id)
-          throw error
-        }
+          ),
+        )
+        return c.json(attachment, 201)
       },
     )
-    .delete('/:ticketId', (c) => {
+    .delete('/:ticketId', async (c) => {
       transaction(() => deleteTicket(c.req.param('ticketId')))
+      await attachmentFiles.sweep(listAttachmentIds)
       return c.body(null, 204)
     })
     .post('/:ticketId/move', async (c) => {

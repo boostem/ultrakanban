@@ -52,11 +52,32 @@ export function attachmentFilename(name: string, type: AttachmentType) {
 /** Attachment contents on disk, one file per attachment id. Metadata lives in the database. */
 export function createAttachmentFiles(directory: string) {
   const pathOf = (id: string) => join(directory, id)
+  // Ids whose file is written but whose attachment row isn't committed yet: a sweep must not take them for orphans.
+  const uploading = new Set<string>()
 
   return {
     async write(id: string, bytes: Uint8Array) {
       await mkdir(directory, { recursive: true })
       await writeFile(pathOf(id), bytes)
+    },
+
+    /**
+     * Writes an upload's file, then runs `commit` (which inserts its attachment row). The file is removed if `commit`
+     * throws, and no sweep deletes it in between.
+     */
+    async store<T>(id: string, bytes: Uint8Array, commit: () => T | Promise<T>): Promise<T> {
+      uploading.add(id)
+      try {
+        await this.write(id, bytes)
+        try {
+          return await commit()
+        } catch (error) {
+          await rm(pathOf(id), { force: true })
+          throw error
+        }
+      } finally {
+        uploading.delete(id)
+      }
     },
 
     /** The file's contents, or `null` if it is missing on disk. */
@@ -71,10 +92,16 @@ export function createAttachmentFiles(directory: string) {
 
     remove: (id: string) => rm(pathOf(id), { force: true }),
 
-    /** Deletes files whose attachment no longer exists, e.g. after deleting tickets, columns or boards. */
-    async sweep(existingIds: Set<string>) {
+    /**
+     * Deletes files whose attachment no longer exists, e.g. after deleting tickets, columns or boards. The live ids
+     * are read after the directory, so a file written meanwhile is either in the directory listing with its row
+     * committed, or still marked as uploading.
+     */
+    async sweep(liveIds: () => Set<string>) {
       const files = await readdir(directory).catch(() => [])
-      await Promise.all(files.filter((id) => !existingIds.has(id)).map((id) => rm(pathOf(id), { force: true })))
+      const existing = liveIds()
+      const orphans = files.filter((id) => !existing.has(id) && !uploading.has(id))
+      await Promise.all(orphans.map((id) => rm(pathOf(id), { force: true })))
     },
   }
 }

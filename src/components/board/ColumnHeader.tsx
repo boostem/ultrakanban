@@ -2,7 +2,6 @@ import {
   ArchiveIcon,
   ArrowLeftIcon,
   ArrowRightIcon,
-  GaugeIcon,
   ListRestartIcon,
   GitMergeConflictIcon,
   GitMergeIcon,
@@ -22,8 +21,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -39,8 +36,6 @@ import { DeleteColumnDialog } from './DeleteColumnDialog'
 import { MergeAllDialog } from './MergeAllDialog'
 import { ReleaseIdleDialog } from './ReleaseIdleDialog'
 import { plural } from '@/lib/format'
-
-const WIP_LIMITS = [1, 2, 3, 4, 5, 6, 8, 10, 15, 20]
 
 /** Columns agents work tickets in, whose idle tickets can be moved back to the todo column. */
 const WORKING_COLUMN = /progress|doing/i
@@ -217,27 +212,6 @@ export function ColumnHeader({
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
               <ColorPicker value={column.color} onChange={(color) => actions.updateColumn(column.id, { color })} />
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>
-              <GaugeIcon />
-              WIP limit
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
-              <DropdownMenuRadioGroup
-                value={String(column.wipLimit)}
-                onValueChange={(value) =>
-                  actions.updateColumn(column.id, { wipLimit: value === 'null' ? null : Number(value) })
-                }
-              >
-                <DropdownMenuRadioItem value="null">No limit</DropdownMenuRadioItem>
-                {WIP_LIMITS.map((limit) => (
-                  <DropdownMenuRadioItem key={limit} value={String(limit)}>
-                    {limit}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSeparator />

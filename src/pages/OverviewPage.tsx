@@ -15,6 +15,7 @@ import {
   type UsageTotals,
 } from '@shared/domain'
 import { AppHeader } from '@/components/app/AppHeader'
+import { ErrorState } from '@/components/common/ErrorState'
 import { SideTabs } from '@/components/common/SideTabs'
 import { AgentList } from '@/components/overview/AgentList'
 import { BoardTable } from '@/components/overview/BoardTable'
@@ -256,7 +257,7 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
   const [days, setDays] = useStoredState<OverviewRange>(storageKeys.overviewRange, 14)
   const [usageGrouping, setUsageGrouping] = useState<UsageGrouping>('tickets')
   const [activityBoard, setActivityBoard] = useState(ALL_BOARDS)
-  const { data: overview, error, isPlaceholderData } = useOverview(days)
+  const { data: overview, error, isPlaceholderData, isFetching, refetch } = useOverview(days)
   const feed = useOverviewActivity(days, activityBoard === ALL_BOARDS ? undefined : activityBoard, tab === 'activity')
   const { data: claudeUsage } = useClaudeUsage()
   const now = useNow()
@@ -697,7 +698,15 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
       </div>
     )
   } else if (error) {
-    content = <p className="text-sm text-muted-foreground">Couldn’t load the overview: {error.message}</p>
+    content = (
+      <ErrorState
+        inline
+        title="Couldn’t load the overview"
+        message={errorMessage(error)}
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+      />
+    )
   }
 
   return (

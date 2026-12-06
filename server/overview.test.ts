@@ -549,6 +549,11 @@ describe('overview', () => {
     const [comment] = getOverviewActivity(14, boardId)
     assert.equal(comment.type, 'comment')
     assert.equal(comment.type === 'comment' && comment.data.body, `${'x'.repeat(200)}…`)
+    // The overview's recent activity cuts it the same way.
+    const { body: overview } = await call<Overview>('GET', '/overview')
+    const [recent] = overview.recent
+    assert.equal(recent.type, 'comment')
+    assert.equal(recent.type === 'comment' && recent.data.body, `${'x'.repeat(200)}…`)
 
     // A week on, a 7-day feed no longer has it.
     assert.deepEqual(getOverviewActivity(7, boardId, new Date(Date.now() + 8 * 24 * 60 * 60 * 1000)), [])

@@ -1077,7 +1077,8 @@ interface Overview {
   }[]
   // Tickets with runs within the range, most tokens first, with the usage of all their runs (as in Ticket)
   tickets: { id; boardId; boardName; number; title; column: string; tags: Tag[]; usage }[]
-  recent: (Activity & { ticket: { number; title; boardId; boardName } })[] // latest 30, newest first
+  // Latest 30, newest first. A comment's or plan's body is cut to its first 200 characters, as in the activity feed
+  recent: (Activity & { ticket: { number; title; boardId; boardName } })[]
   routing: RoutingComparison // routing sources compared on every board, over all time (see Routing)
   // Every board's decided tickets by the model and effort that did most of their work (any agent), over all time,
   // most tickets first: the suggestion's figures with every ticket counting fully

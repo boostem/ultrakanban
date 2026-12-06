@@ -478,6 +478,8 @@ export interface MergePlan {
   items: MergePlanItem[]
   /** Merge methods every repository in the plan allows. */
   methods: MergeMethod[]
+  /** The method merging them takes: the board's `mergeMethod` if they all allow it, otherwise the first of `methods`. */
+  method: MergeMethod
 }
 
 export type MergeStepStatus = 'pending' | 'merging' | 'merged' | 'skipped' | 'failed'
@@ -623,6 +625,11 @@ export interface BoardSummary {
    * no conflicts, every check passed and every checklist item of the ticket checked.
    */
   autoMerge: boolean
+  /**
+   * How the board merges pull requests: auto-merge, the quick merge and Merge all. When not set, or when a repository
+   * doesn't allow it, the first method every repository allows (merge commit, then squash, then rebase).
+   */
+  mergeMethod: MergeMethod | null
   /**
    * Whether auto-merge (and the ready-to-merge notification) goes ahead when the only failing checks failed because of
    * billing (see `isBillingFailure`), e.g. GitHub Actions jobs that weren't started for a spending limit. Pending checks

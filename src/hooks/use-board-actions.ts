@@ -254,7 +254,7 @@ export function useBoardActions(boardId: string) {
       },
       syncPullRequest: (ticketId: string) => run(() => api.syncPullRequest(ticketId), undefined, updates.addTicket),
       /** Merges the ticket's pull request, which moves the ticket to the done column. */
-      mergeTicket: async (ticketId: string, method: MergeMethod) => {
+      mergeTicket: async (ticketId: string, method?: MergeMethod) => {
         const ticket = await run(() => api.mergeTicket(ticketId, method), undefined, updates.addTicket)
         if (ticket?.pullRequest) toast.success(`Merged ${pullRequestName(ticket.pullRequest)}`)
         return ticket

@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import { beforeEach, describe, test } from 'node:test'
-import { type ApiErrorBody, type MergePlan, type MergeRun, type Ticket } from '../shared/domain.ts'
+import {
+  type ApiErrorBody,
+  type BoardDetail,
+  type BoardSummary,
+  type MergePlan,
+  type MergeRun,
+  type Ticket,
+} from '../shared/domain.ts'
 import { type GitHubPullRequest } from './github.ts'
 import { transaction } from './db.ts'
 import { openLocalPullRequest } from './store/local-pull-requests.ts'
@@ -210,6 +217,25 @@ describe('merging all reviewed pull requests', () => {
     assert.deepEqual(merges, ['acme/app#1:merge'])
   })
 
+  test("merges with the board's merge method unless the request names one the repository allows", async () => {
+    const saved = await call<BoardSummary>('PATCH', `/boards/${boardId}`, { mergeMethod: 'squash' })
+    assert.equal(saved.body.mergeMethod, 'squash')
+    assert.equal((await call<BoardDetail>('GET', `/boards/${boardId}`)).body.board.mergeMethod, 'squash')
+    assert.equal((await call<MergePlan>('GET', `/boards/${boardId}/merge-plan`)).body.method, 'squash')
+
+    const first = await inReview(1)
+    await call('POST', `/tickets/${first}/merge`, {})
+    const second = await inReview(2)
+    await call('POST', `/tickets/${second}/merge`, { method: 'merge' })
+    const third = await inReview(3)
+    await call('POST', `/tickets/${third}/merge`, { method: 'rebase' })
+    assert.deepEqual(merges, ['acme/app#1:squash', 'acme/app#2:merge', 'acme/app#3:squash'])
+
+    await inReview(4)
+    const started = await call<MergeRun>('POST', `/boards/${boardId}/merge-run`, {})
+    assert.equal(started.body.method, 'squash')
+  })
+
   test('refuses to merge one ticket that builds on another, conflicts or is not in review', async () => {
     await inReview(1)
     const stacked = await inReview(2, { base: 'branch-1' })
@@ -270,6 +296,22 @@ describe('merging all reviewed pull requests', () => {
     // Nothing ready is left, so it starts no run.
     assert.equal(await mergeQueue.autoMerge(boardId), null)
     assert.equal((await call<MergeRun>('GET', `/boards/${boardId}/merge-run`)).body.id, run.id)
+  })
+
+  test("auto-merge uses the board's merge method when the repository allows it", async () => {
+    await call('PATCH', `/boards/${boardId}`, { autoMerge: true, mergeMethod: 'squash' })
+    await inReview(1)
+    await mergeQueue.autoMergeAll()
+    assert.deepEqual(merges, ['acme/app#1:squash'])
+
+    // The fake repository doesn't allow rebasing: the first method it allows is taken instead.
+    await call('PATCH', `/boards/${boardId}`, { mergeMethod: 'rebase' })
+    await inReview(2)
+    await mergeQueue.autoMergeAll()
+    assert.deepEqual(merges, ['acme/app#1:squash', 'acme/app#2:merge'])
+
+    const cleared = await call<BoardSummary>('PATCH', `/boards/${boardId}`, { mergeMethod: null })
+    assert.equal(cleared.body.mergeMethod, null)
   })
 
   test('auto-merge leaves tickets marked not to merge automatically, and the ones built on them, to people', async () => {

@@ -25,6 +25,7 @@ describe('board export and import', () => {
     agentAllSkills: true,
     agentDocker: true,
     autoMerge: true,
+    mergeMethod: 'squash',
     ignoreBillingFailures: true,
     deleteMergedBranches: true,
     archiveDoneDays: 7,

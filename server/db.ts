@@ -595,6 +595,10 @@ export const MIGRATIONS = [
   -- When the ticket was archived with the rest of its column (POST /columns/:id/archive); cleared when it moves.
   ALTER TABLE tickets ADD COLUMN archived_at TEXT;
   `,
+  `
+  -- The update's merge option was removed (it always moves to origin's default branch).
+  ALTER TABLE app_update DROP COLUMN merge;
+  `,
 ]
 
 export const databasePath = process.env.ULTRAKANBAN_DB ?? 'data/ultrakanban.db'

@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { modShortcut } from '@/lib/keys'
 import { cn } from '@/lib/utils'
 
 interface ToolbarAction {
@@ -42,14 +43,14 @@ const GROUPS: ToolbarAction[][] = [
     {
       icon: BoldIcon,
       label: 'Bold',
-      shortcut: '⌘B',
+      shortcut: modShortcut('B'),
       isActive: (e) => e.isActive('bold'),
       run: (e) => e.chain().focus().toggleBold().run(),
     },
     {
       icon: ItalicIcon,
       label: 'Italic',
-      shortcut: '⌘I',
+      shortcut: modShortcut('I'),
       isActive: (e) => e.isActive('italic'),
       run: (e) => e.chain().focus().toggleItalic().run(),
     },
@@ -62,7 +63,7 @@ const GROUPS: ToolbarAction[][] = [
     {
       icon: CodeIcon,
       label: 'Inline code',
-      shortcut: '⌘E',
+      shortcut: modShortcut('E'),
       isActive: (e) => e.isActive('code'),
       run: (e) => e.chain().focus().toggleCode().run(),
     },

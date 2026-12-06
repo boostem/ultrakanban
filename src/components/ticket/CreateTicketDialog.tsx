@@ -18,6 +18,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
 import { formatDueDate, formatModel } from '@/lib/format'
+import { modKey } from '@/lib/keys'
 import { PRIORITY_LABELS } from '@/lib/priority'
 import { useBoardContext } from '../board/board-context'
 import { DescriptionEditor } from './DescriptionEditor'
@@ -295,7 +296,7 @@ function CreateTicketForm({ initialEpicId, onDirtyChange, onDone, onCreated }: C
       </div>
       <DialogFooter className="m-0 items-center rounded-b-xl px-5 py-3">
         <span className="mr-auto hidden text-xs text-muted-foreground sm:inline">
-          <Kbd>⌘</Kbd> <Kbd>↵</Kbd> to create
+          <Kbd>{modKey}</Kbd> <Kbd>↵</Kbd> to create
         </span>
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel

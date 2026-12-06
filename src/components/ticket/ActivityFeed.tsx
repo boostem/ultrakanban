@@ -23,7 +23,7 @@ import { formatDateTime, formatRelative, formatRunOutcome, formatRunTotals } fro
 import { storageKeys } from '@/lib/storage'
 import { cn } from '@/lib/utils'
 import { useBoardContext } from '../board/board-context'
-import { AttachmentThumbnail, AttachmentViewer } from './attachments'
+import { AttachmentViewer } from './attachments'
 import { RunSteps } from './RunSteps'
 
 const FIELD_LABELS: Record<string, string> = {
@@ -159,26 +159,23 @@ function ActivityItem({ entry, attachmentsById, onViewAttachment }: ActivityItem
   if (entry.type === 'attachment') {
     const attachment = attachmentsById.get(entry.data.attachmentId)
     return (
-      <li className="grid gap-2 px-1 text-xs text-muted-foreground">
+      <li className="px-1 text-xs text-muted-foreground">
         <EventLine entry={entry}>
           attached{' '}
           {attachment ? (
-            <span className="text-foreground">{attachment.filename}</span>
+            <button
+              type="button"
+              onClick={() => onViewAttachment(attachment)}
+              className="rounded-sm text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {attachment.filename}
+            </button>
           ) : (
             <>
               <s>{entry.data.filename}</s> (deleted)
             </>
           )}
         </EventLine>
-        {attachment && (
-          <button
-            type="button"
-            onClick={() => onViewAttachment(attachment)}
-            className="ml-7 w-56 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <AttachmentThumbnail attachment={attachment} className="aspect-video hover:border-foreground/30" />
-          </button>
-        )}
       </li>
     )
   }

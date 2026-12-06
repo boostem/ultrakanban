@@ -1,11 +1,16 @@
+import { useState } from 'react'
 import { Link } from 'wouter'
 import type { OverviewTicket } from '@shared/domain'
 import { PullRequestAnchor } from '@/components/common/PullRequestAnchor'
 import { PullRequestIcon } from '@/components/common/PullRequestIcon'
 import { UserAvatar } from '@/components/common/UserAvatar'
+import { Button } from '@/components/ui/button'
 import { formatDateTime, formatDuration, ticketRef } from '@/lib/format'
 import { ticketHref } from '@/lib/overview'
 import { PULL_REQUEST_STATE_LABELS } from '@/lib/pull-request'
+
+/** Tickets a group lists before "Show all". */
+const TOP = 5
 
 type HeldTicket = OverviewTicket & { agent: string }
 
@@ -18,13 +23,15 @@ interface GroupProps {
 }
 
 function Group({ title, tickets, now, waiting }: GroupProps) {
+  const [showAll, setShowAll] = useState(false)
   if (!tickets.length) return null
+  const shown = showAll ? tickets : tickets.slice(0, TOP)
   const timedFrom = (ticket: HeldTicket) => (waiting && ticket.waitingSince) || ticket.since
   return (
     <div className="grid grid-cols-1 gap-1">
       <h3 className="px-2 text-xs text-muted-foreground">{title}</h3>
       <ul className="grid grid-cols-1">
-        {tickets.map((ticket) => (
+        {shown.map((ticket) => (
           <li key={ticket.id} className="flex items-start gap-1 rounded-md hover:bg-muted">
             <Link
               href={ticketHref(ticket)}
@@ -66,6 +73,13 @@ function Group({ title, tickets, now, waiting }: GroupProps) {
           </li>
         ))}
       </ul>
+      {tickets.length > TOP && (
+        <div className="px-1">
+          <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setShowAll(!showAll)}>
+            {showAll ? 'Show fewer' : `Show all ${tickets.length}`}
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

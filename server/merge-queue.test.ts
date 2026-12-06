@@ -442,7 +442,7 @@ describe('merging all reviewed pull requests', () => {
       await inReview(1)
       const withGitHub = await call<ApiErrorBody>('GET', `/boards/${boardId}/merge-plan`)
       assert.equal(withGitHub.status, 400)
-      assert.match(withGitHub.body.error.message, /needs a GitHub token/)
+      assert.equal(withGitHub.body.error.code, 'github_unauthenticated')
     } finally {
       github.auth = 'env'
     }

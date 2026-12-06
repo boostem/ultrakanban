@@ -28,7 +28,7 @@ import {
 import type { AppServices } from '../app.ts'
 import { attachmentFilename, detectAttachmentType } from '../attachment-files.ts'
 import { newId, transaction } from '../db.ts'
-import { badRequest, gitHubFailure, HttpError } from '../errors.ts'
+import { badRequest, gitHubFailure, HttpError, notSignedInToGitHub } from '../errors.ts'
 import type { GitHubClient } from '../github.ts'
 import { actorOf, errorBody, readJson } from '../http.ts'
 import { routeClaim, routeRun } from '../jev-routing.ts'
@@ -70,11 +70,7 @@ async function commentOnPullRequest(github: GitHubClient, ticketId: string, body
   const pullRequest = url && parsePullRequestUrl(url)
   if (!pullRequest) throw badRequest('The ticket has no GitHub pull request to comment on')
   if (!(await github.auth())) {
-    throw new HttpError(
-      400,
-      'github_unauthenticated',
-      'Not signed in to GitHub. Add a GitHub token on the Setup page (/setup), or set GITHUB_TOKEN',
-    )
+    throw notSignedInToGitHub()
   }
   try {
     return await github.commentOnPullRequest(pullRequest.repo, pullRequest.number, body)

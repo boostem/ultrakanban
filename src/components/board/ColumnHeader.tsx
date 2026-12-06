@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { type HTMLAttributes, useState } from 'react'
 import { type Column, parseLocalPullRequestUrl } from '@shared/domain'
+import { IconButton } from '@/components/common/IconButton'
 import { ColorPicker } from '@/components/common/ColorPicker'
 import { ColorDot } from '@/components/common/TagChip'
 import { Button } from '@/components/ui/button'
@@ -193,14 +194,14 @@ export function ColumnHeader({
           <span className="tabular-nums">{idleTickets.length}</span> idle
         </Button>
       )}
-      <Button size="icon-xs" variant="ghost" aria-label={`Add ticket to ${column.name}`} onClick={onAddTicket}>
+      <IconButton size="icon-xs" label={`Add ticket to ${column.name}`} onClick={onAddTicket}>
         <PlusIcon />
-      </Button>
+      </IconButton>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="icon-xs" variant="ghost" aria-label="Column actions">
+          <IconButton size="icon-xs" label="Column actions">
             <MoreHorizontalIcon />
-          </Button>
+          </IconButton>
         </DropdownMenuTrigger>
         {/* Don't restore focus to the trigger: it would immediately blur the rename input. */}
         <DropdownMenuContent align="end" className="w-48" onCloseAutoFocus={(event) => event.preventDefault()}>

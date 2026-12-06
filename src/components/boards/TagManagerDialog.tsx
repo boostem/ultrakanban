@@ -1,6 +1,7 @@
 import { PlusIcon, Trash2Icon } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import type { Tag } from '@shared/domain'
+import { IconButton } from '@/components/common/IconButton'
 import { useBoardContext } from '@/components/board/board-context'
 import { ColorPicker } from '@/components/common/ColorPicker'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
@@ -23,9 +24,9 @@ function TagRow({ tag, usage }: { tag: Tag; usage: number }) {
     <li className="flex items-center gap-2">
       <Popover>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label={`Change color of ${tag.name}`}>
+          <IconButton label={`Change color of ${tag.name}`}>
             <ColorDot color={tag.color} className="size-3" />
-          </Button>
+          </IconButton>
         </PopoverTrigger>
         <PopoverContent className="w-auto p-1.5">
           <ColorPicker value={tag.color} onChange={(color) => actions.updateTag(tag.id, { color })} />
@@ -42,16 +43,14 @@ function TagRow({ tag, usage }: { tag: Tag; usage: number }) {
       <span className="w-16 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
         {usage} ticket{usage === 1 ? '' : 's'}
       </span>
-      <Button
+      <IconButton
         ref={deleteButton}
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`Delete ${tag.name}`}
+        label={`Delete ${tag.name}`}
         className="text-muted-foreground hover:text-destructive"
         onClick={() => (usage > 0 ? setConfirming(true) : actions.deleteTag(tag.id))}
       >
         <Trash2Icon />
-      </Button>
+      </IconButton>
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}

@@ -1,7 +1,7 @@
 import { ChevronsDownUpIcon, ChevronsUpDownIcon, XIcon } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 import type { RunRecord } from '@shared/domain'
-import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/common/IconButton'
 import {
   countTools,
   filterSteps,
@@ -95,16 +95,14 @@ export function RunSteps({ run }: { run: Pick<RunRecord, 'steps' | 'omittedSteps
           />
         )}
         {steps.length > SCROLL_AFTER && (
-          <Button
+          <IconButton
             size="icon-xs"
-            variant="ghost"
             className="text-muted-foreground"
-            aria-label={showAll ? 'Show fewer tool calls' : 'Show all tool calls'}
-            title={showAll ? 'Show fewer' : 'Show all'}
+            label={showAll ? 'Show fewer tool calls' : 'Show all tool calls'}
             onClick={() => setShowAll(!showAll)}
           >
             {showAll ? <ChevronsDownUpIcon /> : <ChevronsUpDownIcon />}
-          </Button>
+          </IconButton>
         )}
       </div>
       {(tools.length > 1 || errors > 0) && (

@@ -1,7 +1,7 @@
 import { CheckIcon, CopyIcon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/common/IconButton'
 import { copyText } from '@/lib/clipboard'
 import { cn } from '@/lib/utils'
 
@@ -28,17 +28,16 @@ export function CopyButton({
   }
 
   return (
-    <Button
+    <IconButton
       type="button"
-      variant="ghost"
       size="icon-xs"
-      aria-label={copied ? 'Copied' : label}
-      title={label}
+      label={copied ? 'Copied' : label}
+      tooltip={label}
       className={cn('bg-background/80 backdrop-blur-sm', className)}
       onClick={copy}
     >
       {copied ? <CheckIcon /> : <CopyIcon />}
-    </Button>
+    </IconButton>
   )
 }
 

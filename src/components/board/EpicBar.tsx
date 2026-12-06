@@ -1,6 +1,7 @@
 import { CheckIcon, LayersIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { useState } from 'react'
 import type { Epic } from '@shared/domain'
+import { IconButton } from '@/components/common/IconButton'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import {
@@ -81,14 +82,9 @@ export function EpicBar({ selected, onSelectedChange }: EpicBarProps) {
           </button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className="mr-0.5 text-muted-foreground"
-                aria-label={`${epic.title} menu`}
-              >
+              <IconButton size="icon-xs" className="mr-0.5 text-muted-foreground" label={`${epic.title} menu`}>
                 <MoreHorizontalIcon />
-              </Button>
+              </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
               <DropdownMenuItem onSelect={() => setEditing(epic)}>

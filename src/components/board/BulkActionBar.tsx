@@ -11,6 +11,7 @@ import {
   XIcon,
 } from 'lucide-react'
 import { useState } from 'react'
+import { IconButton } from '@/components/common/IconButton'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { PriorityIcon } from '@/components/common/PriorityIcon'
 import { ColorDot } from '@/components/common/TagChip'
@@ -199,9 +200,9 @@ export function BulkActionBar({ ticketIds, visibleCount, onSelectAll, onClear }:
         <Trash2Icon />
         <span className="hidden sm:inline">Delete</span>
       </Button>
-      <Button variant="ghost" size="icon-sm" aria-label="Stop selecting" title="Stop selecting (Esc)" onClick={onClear}>
+      <IconButton label="Stop selecting" tooltip="Stop selecting (Esc)" onClick={onClear}>
         <XIcon />
-      </Button>
+      </IconButton>
       <ConfirmDialog
         open={!!pendingMove}
         onOpenChange={(open) => !open && setPendingMove(null)}

@@ -10,9 +10,9 @@ import {
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { useLocation } from 'wouter'
+import { IconButton } from '@/components/common/IconButton'
 import { useBoardContext } from '@/components/board/board-context'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
-import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -53,9 +53,9 @@ export function BoardMenu() {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label="Board actions">
+          <IconButton label="Board actions">
             <MoreHorizontalIcon />
-          </Button>
+          </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-52">
           <DropdownMenuItem onSelect={() => setDialog('settings')}>

@@ -1,9 +1,9 @@
 import { BotIcon, ChevronRightIcon, XIcon } from 'lucide-react'
 import { Link } from 'wouter'
 import { type Color, type OverviewAgent, type OverviewBoard, type OverviewTicket, totalTokens } from '@shared/domain'
+import { IconButton } from '@/components/common/IconButton'
 import { PullRequestIcon } from '@/components/common/PullRequestIcon'
 import { UserAvatar } from '@/components/common/UserAvatar'
-import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useStoredState } from '@/hooks/use-stored-state'
 import { swatch } from '@/lib/colors'
@@ -117,16 +117,15 @@ function HostOf({ agent, boardNames }: { agent: OverviewAgent; boardNames: Map<s
 
 function HideButton({ agent, onHide }: { agent: OverviewAgent; onHide: (names: string[]) => void }) {
   return (
-    <Button
-      variant="ghost"
+    <IconButton
       size="icon-xs"
-      aria-label={`Clear ${agent.name}`}
-      title="Clear from the overview until it does something again"
+      label={`Clear ${agent.name}`}
+      tooltip="Clear from the overview until it does something again"
       className="-mr-1 shrink-0 text-muted-foreground"
       onClick={() => onHide([agent.name])}
     >
       <XIcon />
-    </Button>
+    </IconButton>
   )
 }
 

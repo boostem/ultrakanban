@@ -48,8 +48,8 @@ function Step({
           (state === 'todo' || state === 'later') && 'text-muted-foreground',
         )}
       />
-      <div className={cn('grid min-w-0 flex-1 gap-2', state === 'later' && 'opacity-60')}>
-        <div className="grid gap-0.5">
+      <div className={cn('grid min-w-0 grid-cols-1 flex-1 gap-2', state === 'later' && 'opacity-60')}>
+        <div className="grid grid-cols-1 gap-0.5">
           <h2 className="text-sm font-medium">{title}</h2>
           <div className="text-sm text-muted-foreground">{status}</div>
         </div>
@@ -102,7 +102,7 @@ function GitHubTokenForm({ status, onChange }: { status: SetupStatus; onChange: 
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-2">
+    <form onSubmit={submit} className="grid grid-cols-1 gap-2">
       <p className="text-xs text-muted-foreground">
         {status.github.login ? 'To use another token, ' : ''}
         <a href={TOKEN_URL} target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-2">
@@ -155,7 +155,7 @@ function TypesafeKeyForm({ status, onChange }: { status: SetupStatus; onChange: 
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-2">
+    <form onSubmit={submit} className="grid grid-cols-1 gap-2">
       <p className="text-xs text-muted-foreground">
         {source === 'env'
           ? 'TYPESAFE_API_KEY is set and wins over a key saved here. '
@@ -223,7 +223,7 @@ function AgentLogin({
 
   if (!running) {
     return (
-      <div className="grid gap-2">
+      <div className="grid grid-cols-1 gap-2">
         {login?.state === 'failed' && (
           <p className="text-xs break-words text-destructive">The last login failed: {login.message}</p>
         )}
@@ -294,7 +294,7 @@ function AgentLogin({
   }
 
   return (
-    <div className="grid gap-2 rounded-lg border p-3">
+    <div className="grid grid-cols-1 gap-2 rounded-lg border p-3">
       {body}
       <div>
         <Button size="sm" variant="ghost" disabled={sending} onClick={() => send(api.cancelAgentLogin())}>
@@ -316,7 +316,7 @@ function Waiting({ children }: { children: ReactNode }) {
 
 function StartAgents() {
   return (
-    <div className="grid gap-2 text-xs text-muted-foreground">
+    <div className="grid grid-cols-1 gap-2 text-xs text-muted-foreground">
       <p>
         Start them from the folder you cloned ultrakanban into. On Linux, as services on this machine, which need Claude
         Code (the <code>claude</code> command), the{' '}
@@ -381,7 +381,7 @@ export function SetupPage() {
     }
 
     content = (
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-3">
         <Step
           state={github.login ? 'done' : github.auth ? 'problem' : 'todo'}
           title="Connect the board to GitHub"

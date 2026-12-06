@@ -17,7 +17,7 @@ export function SubticketsSection({ ticket }: { ticket: Ticket }) {
   const progress = ticket.subtickets
 
   return (
-    <section aria-labelledby="subtickets-heading" className="grid gap-3">
+    <section aria-labelledby="subtickets-heading" className="grid grid-cols-1 gap-3">
       <div className="flex items-center gap-2">
         <h3 id="subtickets-heading" className="text-sm font-medium">
           Sub-tickets
@@ -43,7 +43,7 @@ export function SubticketsSection({ ticket }: { ticket: Ticket }) {
           />
         </div>
       )}
-      <ul className="-mx-2 grid gap-0.5">
+      <ul className="-mx-2 grid grid-cols-1 gap-0.5">
         {subtickets.map((subticket) => {
           const column = columnsById.get(subticket.columnId)
           const done = subticket.columnId === doneColumnId || subticket.pullRequest?.state === 'merged'

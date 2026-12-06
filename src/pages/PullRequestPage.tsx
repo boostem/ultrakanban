@@ -74,7 +74,14 @@ export function PullRequestPage({ boardId, number, tab }: { boardId: string; num
     if (loaded && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView()
   }, [loaded, diffLoaded, files])
 
-  if (isPending) return <AppHeader boardId={boardId} />
+  if (isPending) {
+    return (
+      <>
+        <AppHeader boardId={boardId} />
+        <p className="py-8 text-center text-sm text-muted-foreground">Loading the pull request…</p>
+      </>
+    )
+  }
 
   if (error || !pullRequest) {
     return (

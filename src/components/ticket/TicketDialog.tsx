@@ -7,7 +7,7 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Link } from 'wouter'
 import type { Ticket } from '@shared/domain'
@@ -47,9 +47,19 @@ export function TicketDialog({ ticketId, onClose }: TicketDialogProps) {
   const { ticketsById } = useBoardContext()
   const ticket = ticketId ? ticketsById.get(ticketId) : undefined
 
+  // The ticket this dialog closed itself (after a delete, say) or already said is gone, so it says so only once.
+  const handled = useRef<string | null>(null)
+  const close = useCallback(() => {
+    handled.current = ticketId
+    onClose()
+  }, [ticketId, onClose])
+
   // The ticket was deleted (possibly by someone else) or the link is stale.
   useEffect(() => {
-    if (ticketId && !ticket) onClose()
+    if (!ticketId || ticket) return
+    if (handled.current !== ticketId) toast.error('That ticket no longer exists')
+    handled.current = ticketId
+    onClose()
   }, [ticketId, ticket, onClose])
 
   return (
@@ -67,7 +77,7 @@ export function TicketDialog({ ticketId, onClose }: TicketDialogProps) {
         }}
         className="flex h-dvh max-h-dvh w-full max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[min(92dvh,56rem)] sm:max-w-[min(64rem,calc(100%-3rem))] sm:rounded-xl"
       >
-        {ticket && <TicketDetail key={ticket.id} ticket={ticket} onClose={onClose} />}
+        {ticket && <TicketDetail key={ticket.id} ticket={ticket} onClose={close} />}
       </DialogContent>
     </Dialog>
   )

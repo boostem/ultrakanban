@@ -1,12 +1,4 @@
-import {
-  BellIcon,
-  BotIcon,
-  CircleAlertIcon,
-  CircleCheckIcon,
-  GitPullRequestIcon,
-  PlusIcon,
-  Settings2Icon,
-} from 'lucide-react'
+import { BotIcon, CircleAlertIcon, CircleCheckIcon, GitPullRequestIcon, PlusIcon, Settings2Icon } from 'lucide-react'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link } from 'wouter'
@@ -109,7 +101,6 @@ const SECTIONS = [
   { id: 'general', label: 'General', icon: Settings2Icon },
   { id: 'pullRequests', label: 'Pull requests', icon: GitPullRequestIcon },
   { id: 'agent', label: 'Agent', icon: BotIcon },
-  { id: 'notifications', label: 'Notifications', icon: BellIcon },
 ] as const
 
 type SectionId = (typeof SECTIONS)[number]['id']
@@ -459,7 +450,6 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
   }
   const [localRepo, setLocalRepo] = useState(!!detail.board.localRepoPath)
   const [localRepoPath, setLocalRepoPath] = useState(detail.board.localRepoPath ?? `~/Projects/${detail.board.name}`)
-  const [notifyUrl, setNotifyUrl] = useState(detail.board.notifyUrl ?? '')
   const [creatingRepo, setCreatingRepo] = useState(false)
   const [saving, setSaving] = useState(false)
   const signedIn = !!useGitHubStatus().data?.auth
@@ -516,7 +506,6 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
 
   const badges: Partial<Record<SectionId, ReactNode>> = {
     agent: <StatusBadge on={agentEnabled} />,
-    notifications: <StatusBadge on={!!notifyUrl.trim()} />,
   }
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -604,6 +593,20 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
               <Hint>
                 Agents read it with the board: say what the board is for and the conventions every ticket on it should
                 follow.
+              </Hint>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="board-settings-notify">Notify at</Label>
+              <Input
+                id="board-settings-notify"
+                name="notifyUrl"
+                type="url"
+                defaultValue={detail.board.notifyUrl ?? ''}
+                placeholder="https://ntfy.sh/your-topic"
+              />
+              <Hint>
+                An ntfy topic, Discord webhook or any webhook URL (sent JSON), notified when a ticket needs you. Empty
+                sends nothing.
               </Hint>
             </div>
           </Section>
@@ -946,24 +949,6 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                 </CheckboxField>
               </div>
             </details>
-          </Section>
-
-          <Section id="notifications" active={section} title="Notifications">
-            <div className="grid gap-2">
-              <Label htmlFor="board-settings-notify">Notify at</Label>
-              <Input
-                id="board-settings-notify"
-                name="notifyUrl"
-                type="url"
-                value={notifyUrl}
-                onChange={(event) => setNotifyUrl(event.target.value)}
-                placeholder="https://ntfy.sh/your-topic"
-              />
-              <Hint>
-                An ntfy topic, Discord webhook or any webhook URL (sent JSON), notified when a ticket needs you. Empty
-                sends nothing.
-              </Hint>
-            </div>
           </Section>
         </div>
       </div>

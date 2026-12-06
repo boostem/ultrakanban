@@ -154,13 +154,15 @@ export function ColumnHeader({
 
       {canMergeAll && (
         <Button
-          size="icon-xs"
+          size="xs"
           variant="ghost"
+          className="gap-1 px-1.5"
           aria-label="Merge all pull requests"
           title="Merge all pull requests"
           onClick={() => setMerging(true)}
         >
           <GitMergeIcon />
+          Merge all
         </Button>
       )}
       {conflicts > 0 && (
@@ -186,7 +188,7 @@ export function ColumnHeader({
           onClick={() => setReleasing(true)}
         >
           <ListRestartIcon />
-          <span className="tabular-nums">{idleTickets.length}</span>
+          <span className="tabular-nums">{idleTickets.length}</span> idle
         </Button>
       )}
       <Button size="icon-xs" variant="ghost" aria-label={`Add ticket to ${column.name}`} onClick={onAddTicket}>

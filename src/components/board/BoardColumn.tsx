@@ -51,6 +51,8 @@ export function BoardColumn({
   const columnTickets = detail.tickets.filter((ticket) => ticket.columnId === column.id)
   const ticketCount = columnTickets.length
   const archivedCount = columnTickets.filter((ticket) => ticket.archived).length
+  // Nothing on a done ticket needs action any more, so its card shows only its number, avatar and title.
+  const compact = column.id === (detail.board.doneColumnId ?? detail.columns.at(-1)?.id)
 
   const scrollToEnd = () => listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
 
@@ -82,7 +84,15 @@ export function BoardColumn({
           {ticketIds.map((ticketId) => {
             const ticket = ticketsById.get(ticketId)
             return (
-              ticket && <SortableTicketCard key={ticketId} ticket={ticket} columnId={column.id} onOpen={onOpenTicket} />
+              ticket && (
+                <SortableTicketCard
+                  key={ticketId}
+                  ticket={ticket}
+                  columnId={column.id}
+                  onOpen={onOpenTicket}
+                  compact={compact}
+                />
+              )
             )
           })}
         </SortableContext>

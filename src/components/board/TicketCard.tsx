@@ -54,9 +54,11 @@ interface TicketCardProps {
   /** Shows whether the ticket is selected, while tickets are being selected. */
   selecting?: boolean
   selected?: boolean
+  /** Shows only the number, avatar and title (in the done column, where nothing on the card needs action). */
+  compact?: boolean
 }
 
-export function TicketCard({ ticket, overlay, selecting, selected }: TicketCardProps) {
+export function TicketCard({ ticket, overlay, selecting, selected, compact }: TicketCardProps) {
   const { detail, tagsById, epicsById, ticketsById, columnsById } = useBoardContext()
   const checklist = checklistProgress(ticket.description)
   const tags = ticket.tagIds.flatMap((tagId) => tagsById.get(tagId) ?? [])
@@ -67,22 +69,23 @@ export function TicketCard({ ticket, overlay, selecting, selected }: TicketCardP
   const subtickets = ticket.subtickets
   const outsider = outsideAgent(ticket, detail.board, columnsById.get(ticket.columnId))
   const hasMeta =
-    outsider ||
-    blockers.length > 0 ||
-    subtickets ||
-    ticket.dueDate ||
-    checklist.total > 0 ||
-    ticket.commentCount > 0 ||
-    ticket.attachmentCount > 0 ||
-    ticket.usage.runs > 0 ||
-    ticket.pullRequest ||
-    ticket.noAutoMerge ||
-    ticket.waitingSince ||
-    ticket.estimate ||
-    ticket.jevPick ||
-    ticket.agentModel ||
-    ticket.agentEffort ||
-    ticket.approval === 'pending'
+    !compact &&
+    (outsider ||
+      blockers.length > 0 ||
+      subtickets ||
+      ticket.dueDate ||
+      checklist.total > 0 ||
+      ticket.commentCount > 0 ||
+      ticket.attachmentCount > 0 ||
+      ticket.usage.runs > 0 ||
+      ticket.pullRequest ||
+      ticket.noAutoMerge ||
+      ticket.waitingSince ||
+      ticket.estimate ||
+      ticket.jevPick ||
+      ticket.agentModel ||
+      ticket.agentEffort ||
+      ticket.approval === 'pending')
   const canMerge =
     !overlay &&
     !selecting &&
@@ -117,8 +120,15 @@ export function TicketCard({ ticket, overlay, selecting, selected }: TicketCardP
         )}
         {ticket.assignee && <UserAvatar name={ticket.assignee} size="xs" className="ml-auto" />}
       </div>
-      <p className="mt-1.5 line-clamp-3 text-[13px] leading-snug font-medium text-pretty break-words">{ticket.title}</p>
-      {(epic || tags.length > 0) && (
+      <p
+        className={cn(
+          'mt-1.5 text-[13px] leading-snug font-medium text-pretty break-words',
+          compact ? 'line-clamp-2' : 'line-clamp-3',
+        )}
+      >
+        {ticket.title}
+      </p>
+      {!compact && (epic || tags.length > 0) && (
         <div className="mt-2 flex flex-wrap gap-1">
           {epic && <EpicChip epic={epic} />}
           {tags.map((tag) => (
@@ -256,7 +266,12 @@ export function TicketCard({ ticket, overlay, selecting, selected }: TicketCardP
           {canMerge && !ticket.run && <QuickMergeButton ticket={ticket} />}
         </div>
       )}
-      {ticket.autoMergeWait && (
+      {compact && canMerge && !ticket.run && (
+        <div className="mt-2 flex text-[11px] text-muted-foreground [&_svg]:size-3">
+          <QuickMergeButton ticket={ticket} />
+        </div>
+      )}
+      {!compact && ticket.autoMergeWait && (
         <AutoMergeHint wait={ticket.autoMergeWait} className="mt-2 text-[11px] [&_svg]:size-3" />
       )}
       {ticket.run && <RunStatus ticket={ticket}>{canMerge && <QuickMergeButton ticket={ticket} />}</RunStatus>}
@@ -268,9 +283,10 @@ interface SortableTicketCardProps {
   ticket: Ticket
   columnId: string
   onOpen: (ticketId: string) => void
+  compact?: boolean
 }
 
-export function SortableTicketCard({ ticket, columnId, onOpen }: SortableTicketCardProps) {
+export function SortableTicketCard({ ticket, columnId, onOpen, compact }: SortableTicketCardProps) {
   const selection = useSelection()
   const selected = selection.isSelected(ticket.id)
   const { setNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({
@@ -307,7 +323,7 @@ export function SortableTicketCard({ ticket, columnId, onOpen }: SortableTicketC
         else listeners?.onKeyDown?.(event)
       }}
     >
-      <TicketCard ticket={ticket} selecting={selection.selecting} selected={selected} />
+      <TicketCard ticket={ticket} selecting={selection.selecting} selected={selected} compact={compact} />
     </div>
   )
 }

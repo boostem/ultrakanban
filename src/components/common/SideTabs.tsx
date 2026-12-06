@@ -22,7 +22,7 @@ interface SideTabsProps<T extends string> {
 }
 
 /**
- * A vertical tab list beside its panels, as in the Overview; on narrow screens a row on top that scrolls sideways.
+ * A vertical tab list beside its panels, as in board settings; on narrow screens a row on top that scrolls sideways.
  * Arrow keys, Home and End move between the tabs, and only the active one is in the tab order.
  */
 export function SideTabs<T extends string>({

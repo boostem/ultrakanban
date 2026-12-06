@@ -23,11 +23,10 @@ import {
 import { useBoardTransfer } from '@/hooks/use-board-transfer'
 import { api, errorMessage } from '@/lib/api'
 import { AgentApiDialog } from './AgentApiDialog'
-import { BoardSettingsDialog } from './BoardSettingsDialog'
 import { DiskUsageDialog } from './DiskUsageDialog'
 import { TagManagerDialog } from './TagManagerDialog'
 
-type OpenDialog = 'settings' | 'tags' | 'api' | 'disk' | 'delete' | null
+type OpenDialog = 'tags' | 'api' | 'disk' | 'delete' | null
 
 export function BoardMenu() {
   const { detail } = useBoardContext()
@@ -58,7 +57,7 @@ export function BoardMenu() {
           </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-52">
-          <DropdownMenuItem onSelect={() => setDialog('settings')}>
+          <DropdownMenuItem onSelect={() => navigate(`/b/${detail.board.id}/settings`)}>
             <SettingsIcon />
             Board settings
           </DropdownMenuItem>
@@ -86,7 +85,6 @@ export function BoardMenu() {
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <BoardSettingsDialog {...dialogProps('settings')} />
       <TagManagerDialog {...dialogProps('tags')} />
       <AgentApiDialog {...dialogProps('api')} />
       <DiskUsageDialog {...dialogProps('disk')} />

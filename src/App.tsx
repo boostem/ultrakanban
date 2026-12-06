@@ -9,6 +9,9 @@ import { BoardPage } from '@/pages/BoardPage'
 import { HomePage } from '@/pages/HomePage'
 
 // Pages off the board's path load on first visit, keeping them (and react-markdown) out of the board's bundle.
+const BoardSettingsPage = lazy(() =>
+  import('@/pages/BoardSettingsPage').then((m) => ({ default: m.BoardSettingsPage })),
+)
 const OverviewPage = lazy(() => import('@/pages/OverviewPage').then((m) => ({ default: m.OverviewPage })))
 const PullRequestPage = lazy(() => import('@/pages/PullRequestPage').then((m) => ({ default: m.PullRequestPage })))
 const SetupPage = lazy(() => import('@/pages/SetupPage').then((m) => ({ default: m.SetupPage })))
@@ -34,6 +37,9 @@ function Routes() {
             {({ boardId, number, tab }) => (
               <PullRequestPage key={`${boardId}/${number}`} boardId={boardId} number={Number(number)} tab={tab} />
             )}
+          </Route>
+          <Route path="/b/:boardId/settings">
+            {({ boardId }) => <BoardSettingsPage key={boardId} boardId={boardId} />}
           </Route>
           <Route path="/b/:boardId">{({ boardId }) => <BoardPage key={boardId} boardId={boardId} />}</Route>
           <Route>

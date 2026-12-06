@@ -53,7 +53,7 @@ export function SubticketsSection({ ticket }: { ticket: Ticket }) {
                 href={ticketHref(subticket)}
                 className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted"
               >
-                <PriorityIcon priority={subticket.priority} className="size-3.5 shrink-0" />
+                <PriorityIcon priority={subticket.priority} className="size-3.5 shrink-0" label />
                 <span className="font-mono text-xs text-muted-foreground">{ticketRef(subticket.number)}</span>
                 <span className={cn('min-w-0 flex-1 truncate', done && 'text-muted-foreground line-through')}>
                   {subticket.title}

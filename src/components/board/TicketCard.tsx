@@ -30,6 +30,7 @@ import { WaitingBadge } from '@/components/common/WaitingBadge'
 import { outsideAgent, outsideAgentNote } from '@/lib/board-view'
 import { COST_NOTE, dueState, formatDueDate, formatModel, formatUsage, formatUsageShort, ticketRef } from '@/lib/format'
 import { checklistProgress } from '@/lib/markdown'
+import { PRIORITY_LABELS } from '@/lib/priority'
 import { CONFLICTS_HINT } from '@/lib/pull-request'
 import { cn } from '@/lib/utils'
 import { useBoardContext } from './board-context'
@@ -103,7 +104,7 @@ export function TicketCard({ ticket, overlay, selecting, selected }: TicketCardP
           ) : (
             <CircleIcon className="size-3.5 shrink-0 text-muted-foreground/60" aria-label="Not selected" />
           ))}
-        {ticket.priority !== 'none' && <PriorityIcon priority={ticket.priority} className="size-3.5" />}
+        {ticket.priority !== 'none' && <PriorityIcon priority={ticket.priority} className="size-3.5" label />}
         <span className="font-mono text-[11px] text-muted-foreground">{ticketRef(ticket.number)}</span>
         {parent && (
           <span
@@ -286,7 +287,8 @@ export function SortableTicketCard({ ticket, columnId, onOpen }: SortableTicketC
         'cursor-pointer rounded-lg outline-none select-none focus-visible:ring-2 focus-visible:ring-ring [-webkit-touch-callout:none]',
         isDragging && 'opacity-40',
       )}
-      aria-label={`${ticketRef(ticket.number)} ${ticket.title}`}
+      // The label replaces the card's text for screen readers, so it names the priority the card's icon shows.
+      aria-label={`${ticketRef(ticket.number)} ${ticket.title}${ticket.priority === 'none' ? '' : `, priority: ${PRIORITY_LABELS[ticket.priority]}`}`}
       data-ticket-id={ticket.id}
       data-column-id={columnId}
       {...attributes}

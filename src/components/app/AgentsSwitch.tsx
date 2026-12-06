@@ -192,6 +192,7 @@ export function AgentsSwitch({ boardId }: { boardId?: string }) {
           title="Start the stopped agents now?"
           description={`The agent loop of ${list(state.boards)} isn't running, and the supervisor starts it again after a wait. This starts it now instead. If it keeps stopping, its log says why: journalctl --user -u 'ultrakanban-agent@*'`}
           confirmLabel="Start now"
+          confirmVariant="default"
           onConfirm={() => switchTo(false)}
         />
       ) : (
@@ -201,6 +202,7 @@ export function AgentsSwitch({ boardId }: { boardId?: string }) {
           title="Start the agents?"
           description={`This starts the agent loop of every board whose agent is on (${boards(services.wanted.length)}), and the containers their runs use. They claim tickets and use your Claude plan right away.`}
           confirmLabel="Start agents"
+          confirmVariant="default"
           onConfirm={() => switchTo(false)}
         />
       )}

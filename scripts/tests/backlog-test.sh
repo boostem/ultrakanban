@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Checks that backlog_on counts only the agent's own tickets in progress against CLAIM_LIMIT, not those other agents
-# or people hold: bash scripts/agent-loop/backlog-test.sh
+# or people hold: bash scripts/tests/backlog-test.sh
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-# shellcheck source=tickets.sh
-source "$here/tickets.sh"
+# shellcheck source=../agent-loop/tickets.sh
+source "$here/../agent-loop/tickets.sh"
 BACKLOG_COLUMN=Backlog IN_PROGRESS_COLUMN='In progress' AGENT=claude LOOP_ACTOR=claude-loop CLAIM_LIMIT=2
 
 fail=0

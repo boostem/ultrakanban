@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Checks the pause of one model's runs when its own usage runs out (e.g. the week's Fable usage), apart from the whole
 # plan's: telling such a limit from the others, the models claim-next skips, and claims waiting for their model not
-# holding back the others: bash scripts/agent-loop/model-pause-test.sh
+# holding back the others: bash scripts/tests/model-pause-test.sh
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 STATE_DIR=$(mktemp -d)
 trap 'rm -rf "$STATE_DIR"' EXIT
-# shellcheck source=board.sh
-source "$here/board.sh"
-# shellcheck source=tickets.sh
-source "$here/tickets.sh"
+# shellcheck source=../agent-loop/board.sh
+source "$here/../agent-loop/board.sh"
+# shellcheck source=../agent-loop/tickets.sh
+source "$here/../agent-loop/tickets.sh"
 log() { :; }
 
 fail=0

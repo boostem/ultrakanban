@@ -13,7 +13,7 @@ esac
 EOF
 chmod +x "$tmp/gh"
 INFRA_PATTERN="billing"
-source "$here/ci.sh"
+source "$here/../agent-loop/ci.sh"
 out=$(PATH=$tmp:$PATH ci_status o/r abc)
 [[ $(jq -c '.code' <<<"$out") == '["lint"]' && $(jq '.infra | length' <<<"$out") == 0 ]] || { echo "FAIL: $out"; exit 1; }
 echo "ci-test: ok"

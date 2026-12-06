@@ -8,7 +8,6 @@ import { useSetup } from '@/hooks/queries'
 import { cn } from '@/lib/utils'
 import { ActorMenu } from './ActorMenu'
 import { AgentsSwitch } from './AgentsSwitch'
-import { ThemeToggle } from './ThemeToggle'
 import { UpdateMenu } from './UpdateMenu'
 
 export function Logo() {
@@ -89,7 +88,6 @@ export function AppHeader({ boardId, children }: { boardId?: string; children?: 
         <UpdateMenu />
         <OverviewLink />
         <SetupLink />
-        <ThemeToggle />
         <ActorMenu />
       </div>
     </header>

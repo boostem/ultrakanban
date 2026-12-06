@@ -122,9 +122,16 @@ export function BoardSwitcher({ currentBoardId }: { currentBoardId?: string }) {
             <span className="truncate">{current?.name ?? 'Boards'}</span>
             {waitingElsewhere > 0 && (
               <span
-                className="size-2 shrink-0 rounded-full bg-sky-500"
+                className="flex shrink-0 items-center"
                 title={`${plural(waitingElsewhere, 'ticket')} on other boards waiting on you`}
-              />
+              >
+                {/* A dot on narrow screens, where the board name needs the room; the count from sm up. */}
+                <span className="size-2 rounded-full bg-sky-500 sm:hidden" />
+                <span className="hidden items-center gap-0.5 rounded-full bg-sky-500/15 px-1.5 py-px text-xs font-medium text-sky-700 tabular-nums sm:flex dark:text-sky-300">
+                  <MessageCircleQuestionIcon className="size-3!" aria-hidden />
+                  {waitingElsewhere}
+                </span>
+              </span>
             )}
             <ChevronsUpDownIcon className="text-muted-foreground" />
           </Button>

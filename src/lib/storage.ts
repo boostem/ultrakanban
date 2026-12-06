@@ -38,6 +38,8 @@ export function subscribeStorage(listener: () => void) {
 
 export const storageKeys = {
   actor: 'ultrakanban:actor',
+  /** What a ticket's Activity feed shows: 'all' or only 'comments'. */
+  activityFilter: 'ultrakanban:activity-filter',
   /** Labels of the series a chart's legend turned off. */
   chartHidden: (chart: string) => `ultrakanban:chart-hidden:${chart}`,
   lastBoard: 'ultrakanban:last-board',

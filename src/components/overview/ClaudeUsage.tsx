@@ -44,6 +44,32 @@ function limitName(limit: ClaudeUsageLimit) {
 /** The colour of a bar `percent` used. */
 const barColor = (percent: number) => (percent >= 90 ? 'bg-destructive' : percent >= 70 ? 'bg-amber-500' : 'bg-primary')
 
+/** A bar of `percent` used, named `label` for screen readers. */
+function Meter({ label, percent }: { label: string; percent: number }) {
+  return (
+    <div
+      role="meter"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percent}
+      className="h-2 overflow-hidden rounded-full bg-muted"
+    >
+      <div
+        className={cn('h-full rounded-full transition-[width]', barColor(percent))}
+        style={{ width: `${percent}%` }}
+      />
+    </div>
+  )
+}
+
+/** `Reset` once `at` (an ISO time) has passed, else how long until it; nothing when `at` is null. */
+function ResetsIn({ at, now }: { at: string | null; now: number }) {
+  if (at === null) return null
+  const ms = Date.parse(at) - now
+  return <span title={formatDateTime(at)}>{ms <= 0 ? 'Reset' : `Resets in ${formatDuration(ms)}`}</span>
+}
+
 /**
  * `reserve`: the usage reserve of the limit (see `reserveFor`), marked on the bar; null when off. `compact` puts the
  * name, percent used and reset time on one line above the bar.
@@ -63,11 +89,7 @@ function LimitBar({
   // Past its reset time the limit starts again from nothing, even before the next report says so.
   const reset = resetsAt !== null && resetsAt <= now
   const percent = reset ? 0 : Math.round(limit.percent)
-  const resets = resetsAt !== null && (
-    <span title={formatDateTime(limit.resetsAt!)}>
-      {reset ? 'Reset' : `Resets in ${formatDuration(resetsAt - now)}`}
-    </span>
-  )
+  const resets = resetsAt !== null && <ResetsIn at={limit.resetsAt} now={now} />
   return (
     <div className="grid gap-1.5">
       {compact ? (
@@ -88,19 +110,7 @@ function LimitBar({
         </div>
       )}
       <div className="relative">
-        <div
-          role="meter"
-          aria-label={`${limit.label} used`}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
-          className="h-2 overflow-hidden rounded-full bg-muted"
-        >
-          <div
-            className={cn('h-full rounded-full transition-[width]', barColor(percent))}
-            style={{ width: `${percent}%` }}
-          />
-        </div>
+        <Meter label={`${limit.label} used`} percent={percent} />
         {reserve !== null && (
           <div
             className="absolute -inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full bg-foreground/70"
@@ -136,7 +146,6 @@ function CreditBar({ credit, now, compact }: { credit: ClaudeUsageCredit; now: n
   const { kind, label, enabled, currency, used, limit, remaining, resetsAt } = credit
   const money = (amount: number) => formatMoney(amount, currency)
   const percent = enabled && limit ? Math.min(100, Math.round((used / limit) * 100)) : null
-  const resetsIn = resetsAt === null ? null : Date.parse(resetsAt) - now
   const spent =
     enabled || used > 0
       ? `${money(used)} used${limit !== null ? ` of ${money(limit)}` : ''}`
@@ -155,28 +164,10 @@ function CreditBar({ credit, now, compact }: { credit: ClaudeUsageCredit; now: n
           )
         )}
       </div>
-      {percent !== null && (
-        <div
-          role="meter"
-          aria-label={`${label} used`}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
-          className="h-2 overflow-hidden rounded-full bg-muted"
-        >
-          <div
-            className={cn('h-full rounded-full transition-[width]', barColor(percent))}
-            style={{ width: `${percent}%` }}
-          />
-        </div>
-      )}
+      {percent !== null && <Meter label={`${label} used`} percent={percent} />}
       <div className="flex justify-between gap-2 text-xs text-muted-foreground tabular-nums">
         {!compact && <span>{spent}</span>}
-        {resetsIn !== null && (
-          <span title={formatDateTime(resetsAt!)}>
-            {resetsIn <= 0 ? 'Reset' : `Resets in ${formatDuration(resetsIn)}`}
-          </span>
-        )}
+        <ResetsIn at={resetsAt} now={now} />
       </div>
     </div>
   )

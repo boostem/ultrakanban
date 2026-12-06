@@ -5,13 +5,20 @@ import { COST_NOTE, formatBytes, formatCost, formatRelative, formatTokens } from
 import { diskBytes } from '@/lib/overview'
 import { RelativeTime } from '@/components/common/RelativeTime'
 
-const COUNTS = [
+/** Current counts. */
+const NOW = [
   ['open', 'Open'],
   ['working', 'Working'],
   ['review', 'In review'],
+] as const
+
+/** Counts over the overview's range; tokens and cost follow them. */
+const IN_RANGE = [
   ['completed', 'Completed'],
   ['events', 'Events'],
 ] as const
+
+const COUNTS = [...NOW, ...IN_RANGE]
 
 /** What a board's disk space is made of, for its cell's tooltip. */
 function diskDetail({ attachments, agent }: BoardDiskUsage) {
@@ -27,11 +34,27 @@ function diskDetail({ attachments, agent }: BoardDiskUsage) {
   return lines.join('\n')
 }
 
-export function BoardTable({ boards }: { boards: OverviewBoard[] }) {
+/** The boards with their current tickets and, over the last `days` days, their work, tokens and cost. */
+export function BoardTable({ boards, days }: { boards: OverviewBoard[]; days: number }) {
   return (
     <div className="overflow-x-auto rounded-xl border bg-card">
       <table className="w-full text-[13px]">
         <thead className="text-xs text-muted-foreground">
+          <tr>
+            <td className="sticky left-0 bg-card sm:static sm:bg-transparent" />
+            <th scope="colgroup" colSpan={NOW.length} className="px-3 pt-2 font-medium" title="Tickets as they are now">
+              <span className="block border-b pb-1 text-center">Now</span>
+            </th>
+            <th
+              scope="colgroup"
+              colSpan={IN_RANGE.length + 2}
+              className="px-3 pt-2 font-medium whitespace-nowrap"
+              title={`Totals over the last ${days} days`}
+            >
+              <span className="block border-b pb-1 text-center">Last {days} days</span>
+            </th>
+            <td colSpan={2} />
+          </tr>
           <tr className="border-b">
             <th
               scope="col"

@@ -235,8 +235,11 @@ function Section({ title, id, actions, children }: SectionProps) {
   )
 }
 
-/** The disk space all boards take, and the agent folders of deleted boards that are left. */
-function DiskTotal({ overview: { boards, disk } }: { overview: Overview }) {
+/**
+ * The open tickets no agent works on or has in review, and the disk space all boards take with the agent folders of
+ * deleted boards that are left.
+ */
+function BoardTotals({ overview: { boards, disk }, unclaimed }: { overview: Overview; unclaimed: number }) {
   const total = boards.reduce((sum, board) => sum + diskBytes(board.disk), 0)
   return (
     <p
@@ -247,7 +250,10 @@ function DiskTotal({ overview: { boards, disk } }: { overview: Overview }) {
           : 'The agent supervisor (scripts/install-services.sh) measures the agent folders where the agents run.'
       }
     >
-      <span className="font-medium text-foreground tabular-nums">{formatBytes(total)}</span> on disk
+      <span className="font-medium text-foreground tabular-nums" title="Open tickets not being worked on or in review">
+        {unclaimed}
+      </span>{' '}
+      unclaimed · <span className="font-medium text-foreground tabular-nums">{formatBytes(total)}</span> on disk
       {disk.deletedBoards > 0 && `, ${formatBytes(disk.deletedBoards)} more in folders of deleted boards`}
     </p>
   )
@@ -456,14 +462,9 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
         </Section>
       ),
       boards: (
-        <>
-          <StatRow>
-            <Stat label="Unclaimed" value={unclaimed} detail="Open, unassigned" />
-          </StatRow>
-          <Section title="Boards" actions={<DiskTotal overview={overview} />}>
-            <BoardTable boards={overview.boards} />
-          </Section>
-        </>
+        <Section title="Boards" actions={<BoardTotals overview={overview} unclaimed={unclaimed} />}>
+          <BoardTable boards={overview.boards} days={days} />
+        </Section>
       ),
       usage: (
         <>

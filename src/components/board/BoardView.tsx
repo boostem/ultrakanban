@@ -89,7 +89,8 @@ export function BoardView() {
         visibleCount={visible.length}
         totalCount={detail.tickets.length - (prefs.showArchived ? 0 : archivedCount)}
         archivedCount={archivedCount}
-        onNewTicket={() => setCreating(true)}
+        onNewTicket={() => detail.columns.length > 0 && setCreating(true)}
+        canCreate={detail.columns.length > 0}
         selecting={selecting}
         onSelectingChange={(on) => (on ? setSelectMode(true) : clearSelection())}
       />

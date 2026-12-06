@@ -70,6 +70,8 @@ interface BoardToolbarProps {
   totalCount: number
   archivedCount: number
   onNewTicket: () => void
+  /** False on a board without columns: there is nowhere to put a new ticket. */
+  canCreate: boolean
   /** Whether clicks select tickets, for bulk actions. */
   selecting: boolean
   onSelectingChange: (selecting: boolean) => void
@@ -84,13 +86,14 @@ export function BoardToolbar({
   totalCount,
   archivedCount,
   onNewTicket,
+  canCreate,
   selecting,
   onSelectingChange,
 }: BoardToolbarProps) {
   const { detail } = useBoardContext()
   const searchRef = useRef<HTMLInputElement>(null)
   useHotkey('/', () => searchRef.current?.focus())
-  useHotkey('c', onNewTicket)
+  useHotkey('c', () => canCreate && onNewTicket())
   useHotkey('x', () => onSelectingChange(!selecting))
 
   return (
@@ -145,11 +148,14 @@ export function BoardToolbar({
       <span className="ml-auto hidden text-xs text-muted-foreground tabular-nums md:inline">
         {visibleCount === totalCount ? `${totalCount} tickets` : `${visibleCount} of ${totalCount} tickets`}
       </span>
-      <Button size="sm" className="ml-auto md:ml-0" onClick={onNewTicket} aria-label="New ticket">
-        <PlusIcon />
-        <span className="hidden sm:inline">New ticket</span>
-        <Kbd className="hidden bg-primary-foreground/15 text-primary-foreground sm:inline-flex">C</Kbd>
-      </Button>
+      {/* A disabled button gets no pointer events, so the wrapper carries the tooltip. */}
+      <span className="ml-auto flex md:ml-0" title={canCreate ? undefined : 'Add a column first'}>
+        <Button size="sm" onClick={onNewTicket} disabled={!canCreate} aria-label="New ticket">
+          <PlusIcon />
+          <span className="hidden sm:inline">New ticket</span>
+          <Kbd className="hidden bg-primary-foreground/15 text-primary-foreground sm:inline-flex">C</Kbd>
+        </Button>
+      </span>
     </div>
   )
 }

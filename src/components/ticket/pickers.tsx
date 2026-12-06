@@ -27,7 +27,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useActor } from '@/hooks/use-actor'
 import { swatch } from '@/lib/colors'
-import { autoMergeLabel, boardDockerLabel, formatModel, ultracodeLabel } from '@/lib/format'
+import { autoMergeLabel, formatModel, ultracodeLabel } from '@/lib/format'
 import { PRIORITIES_DESC, PRIORITY_LABELS } from '@/lib/priority'
 import { cn } from '@/lib/utils'
 import { useBoardContext } from '../board/board-context'

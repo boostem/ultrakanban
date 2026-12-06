@@ -398,9 +398,20 @@ interface ActivityFeedProps extends CommentComposerProps {
   approval: Approval | null
 }
 
+const noActivity: Activity[] = []
+const noRuns: RunRecord[] = []
+
 export function ActivityFeed({ ticketId, pullRequest, run, assignee, approval }: ActivityFeedProps) {
-  const { data: activity = [] } = useTicketActivity(ticketId)
-  const { data: runs = [] } = useTicketRuns(ticketId)
+  const activityQuery = useTicketActivity(ticketId)
+  const runsQuery = useTicketRuns(ticketId)
+  const activity = activityQuery.data ?? noActivity
+  const runs = runsQuery.data ?? noRuns
+  const failed = activityQuery.isError || runsQuery.isError
+  const loading = !failed && (activityQuery.isPending || runsQuery.isPending)
+  const retry = () => {
+    void activityQuery.refetch()
+    void runsQuery.refetch()
+  }
   const { data: attachments = [] } = useTicketAttachments(ticketId)
   const attachmentsById = useMemo(() => new Map(attachments.map((item) => [item.id, item])), [attachments])
   const [storedFilter, setFilter] = useStoredState<ActivityFilter>(storageKeys.activityFilter, 'all')
@@ -435,6 +446,21 @@ export function ActivityFeed({ ticketId, pullRequest, run, assignee, approval }:
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
+      {loading && (
+        <div className="grid gap-2" aria-label="Loading the activity" role="status">
+          {['w-3/4', 'w-1/2', 'w-2/3'].map((width) => (
+            <div key={width} className={cn('h-3 animate-pulse rounded bg-muted', width)} />
+          ))}
+        </div>
+      )}
+      {failed && (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <span>Couldn’t load the activity.</span>
+          <Button variant="ghost" size="sm" className="h-7 px-2" onClick={retry}>
+            Retry
+          </Button>
+        </div>
+      )}
       <ol className="grid gap-3 empty:hidden">
         {entries.map((item) =>
           item.kind === 'run' ? (
@@ -451,7 +477,7 @@ export function ActivityFeed({ ticketId, pullRequest, run, assignee, approval }:
         )}
         {run && <LiveRunItem ticketId={ticketId} agent={assignee} run={run} />}
       </ol>
-      {filter === 'comments' && entries.length === 0 && (
+      {filter === 'comments' && !loading && !failed && entries.length === 0 && (
         <p className="text-sm text-muted-foreground">No comments yet.</p>
       )}
       <CommentComposer key={ticketId} ticketId={ticketId} pullRequest={pullRequest} run={run} />

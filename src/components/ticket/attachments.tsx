@@ -4,7 +4,6 @@ import {
   ExternalLinkIcon,
   FileArchiveIcon,
   FileIcon,
-  PaperclipIcon,
   PlayIcon,
   PlusIcon,
   Trash2Icon,
@@ -175,7 +174,14 @@ export function AttachmentsSection({ ticketId, uploads }: { ticketId: string; up
   const empty = attachments.length === 0 && uploads.uploading === 0
 
   return (
-    <section aria-labelledby="attachments-heading" className="grid gap-3" {...dropProps}>
+    <section
+      aria-labelledby="attachments-heading"
+      className={cn(
+        'grid gap-2 rounded-lg transition-shadow',
+        dragging && 'ring-2 ring-ring ring-offset-4 ring-offset-popover',
+      )}
+      {...dropProps}
+    >
       <div className="flex items-center gap-2">
         <h3 id="attachments-heading" className="text-sm font-medium">
           Attachments
@@ -183,27 +189,15 @@ export function AttachmentsSection({ ticketId, uploads }: { ticketId: string; up
         {attachments.length > 0 && (
           <span className="text-xs text-muted-foreground tabular-nums">{attachments.length}</span>
         )}
+        <Button variant="ghost" size="xs" onClick={browse} className="text-muted-foreground">
+          <PlusIcon />
+          Add
+        </Button>
+        {empty && <span className="text-xs text-muted-foreground">or drop or paste files</span>}
       </div>
 
-      {empty ? (
-        <button
-          type="button"
-          onClick={browse}
-          className={cn(
-            'flex items-center justify-center gap-2 rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground',
-            dragging && 'border-ring bg-muted text-foreground',
-          )}
-        >
-          <PaperclipIcon className="size-4" />
-          Drop screenshots, recordings or other files, paste, or browse
-        </button>
-      ) : (
-        <ul
-          className={cn(
-            'grid grid-cols-2 gap-2 rounded-lg transition-shadow sm:grid-cols-3',
-            dragging && 'ring-2 ring-ring ring-offset-4 ring-offset-popover',
-          )}
-        >
+      {!empty && (
+        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
           {attachments.map((attachment) => (
             <li key={attachment.id}>
               <button
@@ -223,16 +217,6 @@ export function AttachmentsSection({ ticketId, uploads }: { ticketId: string; up
           {Array.from({ length: uploads.uploading }, (_, index) => (
             <li key={`uploading-${index}`} className="aspect-video animate-pulse rounded-lg border bg-muted" />
           ))}
-          <li>
-            <button
-              type="button"
-              onClick={browse}
-              className="flex aspect-video w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed text-xs text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
-            >
-              <PlusIcon className="size-4" />
-              Add
-            </button>
-          </li>
         </ul>
       )}
 

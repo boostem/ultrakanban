@@ -60,6 +60,13 @@ export function TicketProperties({ ticket }: { ticket: Ticket }) {
   const outsider = outsideAgent(ticket, detail.board, column)
   const showAgentOptions = detail.board.agentEnabled || detail.board.autoMerge
   const agentOptionsSet = ticket.agentDocker !== null || ticket.agentUltracode || ticket.noAutoMerge
+  const showModel = detail.board.agentEnabled || ticket.agentModel !== null
+  const showEffort = detail.board.agentEnabled || ticket.agentEffort !== null
+  const showSuggested = detail.board.agentEnabled
+  const showOptions = showAgentOptions || agentOptionsSet
+  const showUsage = ticket.usage.runs > 0
+  // The 'Agent' subheading only appears over at least one agent row.
+  const showAgentGroup = showModel || showEffort || showSuggested || showOptions || showUsage
 
   return (
     <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-x-2 gap-y-0.5">
@@ -105,122 +112,6 @@ export function TicketProperties({ ticket }: { ticket: Ticket }) {
         )}
       </Property>
 
-      <Property label="Due date">
-        <DueDatePicker value={ticket.dueDate} onChange={(dueDate) => actions.updateTicket(ticket.id, { dueDate })}>
-          <Button
-            variant="ghost"
-            size="sm"
-            className={cn(
-              triggerClass,
-              !ticket.dueDate && 'text-muted-foreground',
-              ticket.dueDate && dueState(ticket.dueDate) === 'overdue' && 'text-red-600 dark:text-red-400',
-            )}
-          >
-            <CalendarIcon />
-            {ticket.dueDate ? formatDueDate(ticket.dueDate) : 'No due date'}
-          </Button>
-        </DueDatePicker>
-      </Property>
-
-      {(detail.board.agentEnabled || ticket.agentEffort) && (
-        <Property label="Agent effort">
-          <EffortPicker
-            value={ticket.agentEffort}
-            onChange={(agentEffort) => actions.updateTicket(ticket.id, { agentEffort })}
-          >
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn(triggerClass, !ticket.agentEffort && 'text-muted-foreground')}
-            >
-              <GaugeIcon />
-              {ticket.agentEffort ?? `Board default (${detail.board.agentEffort ?? AGENT_DEFAULTS.effort})`}
-            </Button>
-          </EffortPicker>
-        </Property>
-      )}
-
-      {(detail.board.agentEnabled || ticket.agentModel) && (
-        <Property label="Agent model">
-          <ModelPicker
-            value={ticket.agentModel}
-            onChange={(agentModel) => actions.updateTicket(ticket.id, { agentModel })}
-          >
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn(triggerClass, !ticket.agentModel && 'text-muted-foreground')}
-            >
-              <CpuIcon />
-              {ticket.agentModel ?? `Board default (${detail.board.agentModel ?? AGENT_DEFAULTS.model})`}
-            </Button>
-          </ModelPicker>
-        </Property>
-      )}
-
-      {detail.board.agentEnabled && (
-        <Property label="Suggested">
-          {/* Asking Jev costs a TypeSafe call, so only on click, and not once the ticket is past being worked. */}
-          <SuggestionChip
-            title={ticket.title}
-            description={ticket.description}
-            tagIds={ticket.tagIds}
-            epicId={ticket.epicId}
-            agentModel={ticket.agentModel}
-            agentEffort={ticket.agentEffort}
-            autoAskJev={false}
-            bare
-            canAskJev={!pastWork}
-            emptyText={ticket.jevPick ? undefined : 'None'}
-            onApply={(agentModel, agentEffort) => actions.updateTicket(ticket.id, { agentModel, agentEffort })}
-          />
-          {ticket.jevPick && <JevBadge pick={ticket.jevPick} className="ml-2 inline-block" />}
-        </Property>
-      )}
-
-      <Property label="Pull request">
-        <PullRequestField ticket={ticket} />
-      </Property>
-
-      {(showAgentOptions || agentOptionsSet) && (
-        <Property label="Agent options">
-          <AgentOptionsPicker
-            value={ticket}
-            onChange={(patch) => actions.updateTicket(ticket.id, patch)}
-            showAgent={detail.board.agentEnabled}
-            showAutoMerge={detail.board.autoMerge}
-          >
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn(triggerClass, !agentOptionsSet && 'text-muted-foreground')}
-              title="Where the agent runs this ticket, ultracode and auto-merge"
-            >
-              {ticket.noAutoMerge ? <HandIcon /> : ticket.agentDocker ? <ContainerIcon /> : <SlidersHorizontalIcon />}
-              {agentOptionsLabel(ticket)}
-            </Button>
-          </AgentOptionsPicker>
-        </Property>
-      )}
-
-      {ticket.usage.runs > 0 && (
-        <Property label="Usage">
-          <p className="px-2 py-1.5 text-sm tabular-nums">
-            {formatTokens(ticket.usage.tokens)} tokens
-            {ticket.usage.costUsd !== null && (
-              <span title={COST_NOTE}>
-                {' '}
-                · {formatCost(ticket.usage.costUsd)} <span className="text-muted-foreground">est.</span>
-              </span>
-            )}
-            <span className="text-muted-foreground">
-              {' '}
-              over {ticket.usage.runs} {ticket.usage.runs === 1 ? 'run' : 'runs'}
-            </span>
-          </p>
-        </Property>
-      )}
-
       <Property label="Epic">
         <EpicPicker value={ticket.epicId} onChange={(epicId) => actions.updateTicket(ticket.id, { epicId })}>
           <Button variant="ghost" size="sm" className={triggerClass}>
@@ -250,6 +141,128 @@ export function TicketProperties({ ticket }: { ticket: Ticket }) {
           </Button>
         </TagPicker>
       </Property>
+
+      <Property label="Pull request">
+        <PullRequestField ticket={ticket} />
+      </Property>
+
+      <Property label="Due date">
+        <DueDatePicker value={ticket.dueDate} onChange={(dueDate) => actions.updateTicket(ticket.id, { dueDate })}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn(
+              triggerClass,
+              !ticket.dueDate && 'text-muted-foreground',
+              ticket.dueDate && dueState(ticket.dueDate) === 'overdue' && 'text-red-600 dark:text-red-400',
+            )}
+          >
+            <CalendarIcon />
+            {ticket.dueDate ? formatDueDate(ticket.dueDate) : 'No due date'}
+          </Button>
+        </DueDatePicker>
+      </Property>
+
+      {showAgentGroup && (
+        <dt className="col-span-2 mt-3 border-t px-2 pt-3 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+          Agent
+        </dt>
+      )}
+
+      {showModel && (
+        <Property label="Agent model">
+          <ModelPicker
+            value={ticket.agentModel}
+            onChange={(agentModel) => actions.updateTicket(ticket.id, { agentModel })}
+          >
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn(triggerClass, !ticket.agentModel && 'text-muted-foreground')}
+            >
+              <CpuIcon />
+              {ticket.agentModel ?? `Board default (${detail.board.agentModel ?? AGENT_DEFAULTS.model})`}
+            </Button>
+          </ModelPicker>
+        </Property>
+      )}
+
+      {showEffort && (
+        <Property label="Agent effort">
+          <EffortPicker
+            value={ticket.agentEffort}
+            onChange={(agentEffort) => actions.updateTicket(ticket.id, { agentEffort })}
+          >
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn(triggerClass, !ticket.agentEffort && 'text-muted-foreground')}
+            >
+              <GaugeIcon />
+              {ticket.agentEffort ?? `Board default (${detail.board.agentEffort ?? AGENT_DEFAULTS.effort})`}
+            </Button>
+          </EffortPicker>
+        </Property>
+      )}
+
+      {showSuggested && (
+        <Property label="Suggested">
+          {/* Asking Jev costs a TypeSafe call, so only on click, and not once the ticket is past being worked. */}
+          <SuggestionChip
+            title={ticket.title}
+            description={ticket.description}
+            tagIds={ticket.tagIds}
+            epicId={ticket.epicId}
+            agentModel={ticket.agentModel}
+            agentEffort={ticket.agentEffort}
+            autoAskJev={false}
+            bare
+            canAskJev={!pastWork}
+            emptyText={ticket.jevPick ? undefined : 'None'}
+            onApply={(agentModel, agentEffort) => actions.updateTicket(ticket.id, { agentModel, agentEffort })}
+          />
+          {ticket.jevPick && <JevBadge pick={ticket.jevPick} className="ml-2 inline-block" />}
+        </Property>
+      )}
+
+      {showOptions && (
+        <Property label="Agent options">
+          <AgentOptionsPicker
+            value={ticket}
+            onChange={(patch) => actions.updateTicket(ticket.id, patch)}
+            showAgent={detail.board.agentEnabled}
+            showAutoMerge={detail.board.autoMerge}
+          >
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn(triggerClass, !agentOptionsSet && 'text-muted-foreground')}
+              title="Where the agent runs this ticket, ultracode and auto-merge"
+            >
+              {ticket.noAutoMerge ? <HandIcon /> : ticket.agentDocker ? <ContainerIcon /> : <SlidersHorizontalIcon />}
+              {agentOptionsLabel(ticket)}
+            </Button>
+          </AgentOptionsPicker>
+        </Property>
+      )}
+
+      {showUsage && (
+        <Property label="Usage">
+          <p className="px-2 py-1.5 text-sm tabular-nums">
+            {formatTokens(ticket.usage.tokens)} tokens
+            {ticket.usage.costUsd !== null && (
+              <span title={COST_NOTE}>
+                {' '}
+                · {formatCost(ticket.usage.costUsd)} <span className="text-muted-foreground">est.</span>
+              </span>
+            )}
+            <span className="text-muted-foreground">
+              {' '}
+              over {ticket.usage.runs} {ticket.usage.runs === 1 ? 'run' : 'runs'}
+            </span>
+          </p>
+        </Property>
+      )}
     </dl>
   )
 }

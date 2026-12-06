@@ -82,7 +82,7 @@ export function TicketDialog({ ticketId, onClose }: TicketDialogProps) {
             target.blur()
           }
         }}
-        className="flex h-dvh max-h-dvh w-full max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[min(92dvh,56rem)] sm:max-w-[min(64rem,calc(100%-3rem))] sm:rounded-xl"
+        className="flex h-dvh max-h-dvh w-full max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[min(92dvh,90rem)] sm:max-w-[min(64rem,calc(100%-3rem))] sm:rounded-xl"
       >
         {ticket && <TicketDetail key={ticket.id} ticket={ticket} onClose={close} />}
       </DialogContent>

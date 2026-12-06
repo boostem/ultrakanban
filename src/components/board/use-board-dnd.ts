@@ -16,6 +16,8 @@ import {
 } from '@dnd-kit/core'
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { type ReorderBlock, reorderBlockMessage } from '@/lib/board-view'
 import { useBoardContext } from './board-context'
 
 type Grouping = Record<string, string[]>
@@ -89,7 +91,11 @@ function useColumnPaging(scrollerRef: RefObject<HTMLElement | null>, dragging: b
  * would land; on drop the move is translated into a position among *all* tickets of the target column
  * (including ones hidden by filters) and committed through an optimistic action.
  */
-export function useBoardDnd(grouping: Grouping, reorderable: boolean, scrollerRef: RefObject<HTMLElement | null>) {
+export function useBoardDnd(
+  grouping: Grouping,
+  reorderBlock: ReorderBlock,
+  scrollerRef: RefObject<HTMLElement | null>,
+) {
   const { detail, actions, moveTicket, ticketsById } = useBoardContext()
   const [active, setActive] = useState<DragItem | null>(null)
   const [draft, setDraftState] = useState<Grouping | null>(null)
@@ -195,8 +201,11 @@ export function useBoardDnd(grouping: Grouping, reorderable: boolean, scrollerRe
     const ticket = ticketsById.get(id)
     const columnId = current && findColumn(current, id)
     if (!ticket || !current || !columnId) return
-    if (!reorderable) {
+    if (reorderBlock) {
       if (columnId !== ticket.columnId) moveTicket(id, columnId)
+      // Dropped at another spot in its own column: say why the order didn't change, instead of silently snapping back.
+      else if (String(over.id) !== id && current[columnId].includes(String(over.id)))
+        toast(reorderBlockMessage(reorderBlock), { id: 'reorder-blocked' })
       return
     }
 

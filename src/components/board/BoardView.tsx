@@ -114,7 +114,9 @@ export function BoardView() {
         <SelectionContext.Provider value={selectionValue}>
           <BoardCanvas
             grouping={grouping}
-            reorderable={prefs.sort === 'manual' && !filtered}
+            reorderBlock={
+              prefs.sort !== 'manual' ? { reason: 'sort', sort: prefs.sort } : filtered ? { reason: 'filter' } : null
+            }
             filtered={filtered}
             showArchived={!!prefs.showArchived}
             onOpenTicket={openTicket}

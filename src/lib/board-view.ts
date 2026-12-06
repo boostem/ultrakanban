@@ -14,7 +14,7 @@ import {
 import { priorityRank } from './priority'
 
 export const SORT_OPTIONS = {
-  manual: 'Manual',
+  manual: 'Manual order',
   priority: 'Priority',
   dueDate: 'Due date',
   updatedAt: 'Recently updated',
@@ -24,6 +24,14 @@ export const SORT_OPTIONS = {
 } as const
 
 export type SortKey = keyof typeof SORT_OPTIONS
+
+/** Why dragging can't reorder tickets within a column: a sort order other than manual, or a search or filter. */
+export type ReorderBlock = { reason: 'sort'; sort: SortKey } | { reason: 'filter' } | null
+
+export const reorderBlockMessage = (block: NonNullable<ReorderBlock>) =>
+  block.reason === 'sort'
+    ? `Sorted by ${SORT_OPTIONS[block.sort]}: switch Sort to Manual order to reorder by dragging`
+    : 'Clear the search and filters to reorder by dragging'
 
 export interface TicketFilter {
   priorities: Priority[]

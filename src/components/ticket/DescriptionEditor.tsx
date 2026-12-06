@@ -1,3 +1,4 @@
+import { Link } from '@tiptap/extension-link'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Placeholder } from '@tiptap/extensions'
 import { Markdown } from '@tiptap/markdown'
@@ -24,6 +25,30 @@ const ChecklistShortcut = Extension.create({
         },
       }),
     ]
+  },
+})
+
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+const linkTitle = `${isMac ? '⌘' : 'Ctrl'}+click to open`
+
+/** Opens the clicked link in a new tab on Ctrl/Cmd-click; a plain click keeps placing the caret. */
+function openLinkOnModClick(event: MouseEvent) {
+  if (!(event.ctrlKey || event.metaKey)) return false
+  const link = (event.target as HTMLElement | null)?.closest?.('a[href]')
+  const href = link?.getAttribute('href')
+  if (!href) return false
+  event.preventDefault()
+  window.open(href, '_blank', 'noopener,noreferrer')
+  return true
+}
+
+/** A link whose tooltip (unless it has its own title) says how to open it; the hint isn't saved in the markdown. */
+const LinkWithHint = Link.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      title: { default: null, renderHTML: (attributes) => ({ title: attributes.title || linkTitle }) },
+    }
   },
 })
 
@@ -55,9 +80,10 @@ export function DescriptionEditor({
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
-        link: { openOnClick: false, autolink: true, defaultProtocol: 'https' },
+        link: false,
         codeBlock: false,
       }),
+      LinkWithHint.configure({ openOnClick: false, autolink: true, defaultProtocol: 'https' }),
       CodeBlockWithCopy,
       TaskList,
       TaskItem.configure({ nested: true }),
@@ -69,7 +95,10 @@ export function DescriptionEditor({
     contentType: 'markdown',
     autofocus: autoFocus ? 'end' : false,
     shouldRerenderOnTransaction: false,
-    editorProps: { attributes: { class: 'prose-ticket min-h-28 px-3 py-2.5 text-base outline-none md:text-sm' } },
+    editorProps: {
+      attributes: { class: 'prose-ticket min-h-28 px-3 py-2.5 text-base outline-none md:text-sm' },
+      handleClick: (_view, _pos, event) => openLinkOnModClick(event),
+    },
     onUpdate: ({ editor }) => onChange(editor.getMarkdown()),
     onBlur: () => onBlur?.(),
   })

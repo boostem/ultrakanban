@@ -4,7 +4,6 @@ import {
   type AgentEffort,
   type AgentSettingStats,
   type AgentSuggestion,
-  CANCELLED_COLUMN,
   parseWorkerName,
   type SettingReport,
   type SimilarTicket,
@@ -18,7 +17,7 @@ import { parseChecklist } from '../../shared/checklist.ts'
 import type { AgentSuggestionQuery } from '../../shared/schemas.ts'
 import { sql } from '../db.ts'
 import { getBoard } from './boards.ts'
-import { listColumns, workflowColumns } from './columns.ts'
+import { cancelledColumnIds, finishedColumn } from './columns.ts'
 import { listTags } from './tags.ts'
 
 /**
@@ -108,15 +107,14 @@ interface RunTotalsRow {
  * cancelled column, or with its pull request closed unmerged).
  */
 export function decidedTickets(boardId: string): PastTicketRow[] {
-  const done = workflowColumns(boardId).done ?? listColumns(boardId).at(-1)
+  const done = finishedColumn(boardId)
   return sql.all<PastTicketRow>(
     `SELECT t.id, t.number, t.title, t.description, t.estimate,
        (t.pr_state = 'merged' OR t.column_id IS ?) AS finished,
        (SELECT group_concat(tag_id) FROM ticket_tags WHERE ticket_id = t.id) AS tag_ids
      FROM tickets t
      WHERE t.board_id = ?
-       AND (t.pr_state IN ('merged', 'closed') OR t.column_id IS ? OR t.column_id IN
-         (SELECT id FROM columns WHERE board_id = t.board_id AND lower(name) = '${CANCELLED_COLUMN}'))`,
+       AND (t.pr_state IN ('merged', 'closed') OR t.column_id IS ? OR t.column_id IN ${cancelledColumnIds('t.board_id')})`,
     done?.id ?? null,
     boardId,
     done?.id ?? null,

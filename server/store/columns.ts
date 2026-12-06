@@ -1,4 +1,4 @@
-import type { Color, Column } from '../../shared/domain.ts'
+import { CANCELLED_COLUMN, type Color, type Column } from '../../shared/domain.ts'
 import type { CreateColumnInput, UpdateColumnInput } from '../../shared/schemas.ts'
 import { newId, reorder, sql, touchBoard, updateRow } from '../db.ts'
 import { notFound } from '../errors.ts'
@@ -55,6 +55,26 @@ export function workflowColumns(boardId: string) {
     review: row?.review_column_id ? getColumn(row.review_column_id) : null,
     done: row?.done_column_id ? getColumn(row.done_column_id) : null,
   }
+}
+
+/**
+ * SQL subquery for the ids of a board's cancelled columns: any column named Cancelled (case-insensitive). `board` is an
+ * SQL expression for the board's id, such as `t.board_id`.
+ */
+export const cancelledColumnIds = (board: string) =>
+  `(SELECT id FROM columns WHERE board_id = ${board} AND lower(name) = '${CANCELLED_COLUMN}')`
+
+/**
+ * SQL expression for the id of a board's finished column: its done column, or its last column when it has none. `board`
+ * is an SQL expression for the board's id, such as `t.board_id`.
+ */
+export const finishedColumnId = (board: string) => `coalesce(
+    (SELECT done_column_id FROM boards WHERE id = ${board}),
+    (SELECT id FROM columns WHERE board_id = ${board} ORDER BY position DESC LIMIT 1))`
+
+/** A board's finished column: its done column, or its last column when it has none. */
+export function finishedColumn(boardId: string): Column | undefined {
+  return workflowColumns(boardId).done ?? listColumns(boardId).at(-1)
 }
 
 export function createColumn(boardId: string, input: CreateColumnInput): Column {

@@ -236,7 +236,7 @@ function ReserveReached({ usage, action }: { usage: ClaudeUsageData; action?: Re
   // A limit of every model holds back all new tickets, so the models' own limits don't matter then.
   const models = reserveReached ? [] : modelLimitsReached
   return (
-    <p className="flex items-start gap-1.5 text-sm text-amber-600 dark:text-amber-400">
+    <p className="flex items-start gap-1.5 text-sm text-amber-700 dark:text-amber-400">
       <CirclePauseIcon className="mt-0.5 size-4 shrink-0" />
       <span>
         {reserveReached ? (
@@ -476,7 +476,7 @@ function ApiKeySetting({ usage }: { usage: ClaudeUsageData }) {
       </div>
       <p className="text-xs text-muted-foreground">{note}</p>
       {(enabled || spentThisMonthUsd > 0) && (
-        <p className={cn('text-xs', capReached ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>
+        <p className={cn('text-xs', capReached ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}>
           Billed to the API key this month: {formatCost(spentThisMonthUsd)}
           {monthlyBudgetUsd !== null && ` of ${formatCost(monthlyBudgetUsd)}`}
           {capReached && enabled && '. The monthly cap is reached, so agents wait for usage again.'}
@@ -529,7 +529,7 @@ function UsageMeters({
         <div className="flex items-baseline gap-3">
           {reportedAt && (
             <p
-              className={cn('text-xs', stale ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}
+              className={cn('text-xs', stale ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}
               title={formatDateTime(reportedAt)}
             >
               {stale ? 'Last reported' : 'Updated'} {formatRelative(reportedAt)}

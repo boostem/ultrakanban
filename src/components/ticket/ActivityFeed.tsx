@@ -194,14 +194,14 @@ function ActivityItem({ entry, attachmentsById, onViewAttachment, collapsed = fa
 
 /** How each outcome of a run looks: runs that failed stand out, finished ones don't need to. */
 const OUTCOME_STYLES: Record<RunOutcome, { item: string; label: string }> = {
-  finished: { item: '', label: 'text-emerald-600 dark:text-emerald-400' },
+  finished: { item: '', label: 'text-emerald-700 dark:text-emerald-400' },
   failed: { item: 'border-red-500/40 bg-red-500/5', label: 'text-red-600 dark:text-red-400' },
   timed_out: { item: 'border-red-500/40 bg-red-500/5', label: 'text-red-600 dark:text-red-400' },
   killed: { item: 'border-red-500/40 bg-red-500/5', label: 'text-red-600 dark:text-red-400' },
   stopped: { item: '', label: 'text-muted-foreground' },
   stop_requested: { item: '', label: 'text-muted-foreground' },
   loop_stopped: { item: '', label: 'text-muted-foreground' },
-  usage_limit: { item: 'border-amber-500/40 bg-amber-500/5', label: 'text-amber-600 dark:text-amber-400' },
+  usage_limit: { item: 'border-amber-500/40 bg-amber-500/5', label: 'text-amber-700 dark:text-amber-400' },
 }
 
 /**
@@ -268,7 +268,7 @@ function LiveRunItem({ ticketId, agent, run }: { ticketId: string; agent: string
           {agent && <span className="font-medium text-foreground">{agent} </span>}
           Run
           <span aria-hidden> · </span>
-          <span className="font-medium text-emerald-600 dark:text-emerald-400">going on</span>
+          <span className="font-medium text-emerald-700 dark:text-emerald-400">going on</span>
           {run.step && <> · {run.step}</>}
           <span aria-hidden> · </span>
           started <Timestamp iso={run.startedAt} />

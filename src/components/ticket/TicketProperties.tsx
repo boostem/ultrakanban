@@ -55,8 +55,8 @@ export function TicketProperties({ ticket }: { ticket: Ticket }) {
   const tags = ticket.tagIds.flatMap((tagId) => tagsById.get(tagId) ?? [])
   const epic = ticket.epicId ? epicsById.get(ticket.epicId) : undefined
   const outsider = outsideAgent(ticket, detail.board, column)
-  const showAgentOptions = detail.board.agentEnabled || detail.board.autoMerge
-  const agentOptionsSet = ticket.agentUltracode || ticket.noAutoMerge
+  const showAgentOptions = detail.board.autoMerge
+  const agentOptionsSet = ticket.noAutoMerge
   const showModel = detail.board.agentEnabled || ticket.agentModel !== null
   const showEffort = detail.board.agentEnabled || ticket.agentEffort !== null
   const showSuggested = detail.board.agentEnabled
@@ -215,14 +215,13 @@ export function TicketProperties({ ticket }: { ticket: Ticket }) {
           <AgentOptionsPicker
             value={ticket}
             onChange={(patch) => actions.updateTicket(ticket.id, patch)}
-            showAgent={detail.board.agentEnabled}
             showAutoMerge={detail.board.autoMerge}
           >
             <Button
               variant="ghost"
               size="sm"
               className={cn(triggerClass, !agentOptionsSet && 'text-muted-foreground')}
-              title="Ultracode and auto-merge for this ticket"
+              title="Auto-merge for this ticket"
             >
               {ticket.noAutoMerge ? <HandIcon /> : <SlidersHorizontalIcon />}
               {agentOptionsLabel(ticket)}

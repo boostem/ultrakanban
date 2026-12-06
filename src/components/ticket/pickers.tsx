@@ -27,7 +27,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useActor } from '@/hooks/use-actor'
 import { swatch } from '@/lib/colors'
-import { autoMergeLabel, formatModel, ultracodeLabel } from '@/lib/format'
+import { autoMergeLabel, formatModel } from '@/lib/format'
 import { PRIORITIES_DESC, PRIORITY_LABELS } from '@/lib/priority'
 import { cn } from '@/lib/utils'
 import { useBoardContext } from '../board/board-context'
@@ -182,54 +182,31 @@ export function ModelPicker({ value, onChange, children }: PickerProps<string | 
 }
 
 export interface AgentOptions {
-  agentUltracode: boolean
   noAutoMerge: boolean
 }
 
 /**
- * The ticket's per-ticket agent overrides in one menu: whether the agent works it with ultracode, and whether
- * auto-merge merges its pull request. `showAgent` and `showAutoMerge` hide the groups the
- * board doesn't use (a group still shows while its option is overridden, so it can be cleared).
+ * The ticket's per-ticket agent override in one menu: whether auto-merge merges its pull request.
+ * `showAutoMerge` hides it when the board doesn't use it (it still shows while overridden, so it can be cleared).
  */
 export function AgentOptionsPicker({
   value,
   onChange,
-  showAgent,
   showAutoMerge,
   children,
 }: {
   value: AgentOptions
   onChange: (patch: Partial<AgentOptions>) => void
-  showAgent: boolean
   showAutoMerge: boolean
   children: ReactNode
 }) {
-  const showUltracode = showAgent || value.agentUltracode
   const showMerge = showAutoMerge || value.noAutoMerge
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
-        {showUltracode && (
-          <>
-            <DropdownMenuLabel
-              className="text-xs text-muted-foreground"
-              title="Runs orchestrate multi-agent workflows to plan, build and check the work: more thorough, but many times the tokens."
-            >
-              Ultracode (many times the tokens)
-            </DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={String(value.agentUltracode)}
-              onValueChange={(next) => onChange({ agentUltracode: next === 'true' })}
-            >
-              <DropdownMenuRadioItem value="false">{ultracodeLabel(false)}</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="true">{ultracodeLabel(true)}</DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-          </>
-        )}
         {showMerge && (
           <>
-            {showUltracode && <DropdownMenuSeparator />}
             <DropdownMenuLabel className="text-xs text-muted-foreground">Auto-merge</DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={String(value.noAutoMerge)}

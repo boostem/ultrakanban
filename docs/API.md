@@ -599,7 +599,8 @@ agent's Claude, GitHub and git settings, instead of directly on the host; a tick
 `false`) overrides the board's; it is set through the API only, the ticket dialog doesn't offer it. The loop's `DOCKER_IMAGE` and `DOCKER_ARGS` choose the image and its limits.
 A ticket with `agentUltracode` on is worked with Claude Code's `ultracode` setting on (the loop passes `--settings
 '{"ultracode":true}'`): its runs orchestrate multi-agent workflows for the work, which is more thorough but uses many
-times the tokens. Runs only to fix merge conflicts or failing CI never use it.
+times the tokens. Runs only to fix merge conflicts or failing CI never use it. The field is API-only: the UI doesn't show
+or change it.
 
 With `archiveDoneDays` set, tickets that have been in the board's done column for longer than that many days are
 archived (`archived: true`): `GET /boards/:boardId` leaves them out, so the board agents read stays small, and says

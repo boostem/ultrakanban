@@ -16,7 +16,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { formatRelative } from '@/lib/format'
-import { CHECK_CONCLUSION_LABELS, CONFLICTS_HINT, PULL_REQUEST_STATE_LABELS } from '@/lib/pull-request'
+import { CHECK_CONCLUSION_LABELS, CONFLICTS_HINT, PULL_REQUEST_STATE_LABELS, pullRequestName } from '@/lib/pull-request'
 import { useBoardContext } from '../board/board-context'
 
 /** The pull request's checks that didn't pass, each linking to its details, with why it failed when GitHub says. */
@@ -101,9 +101,7 @@ export function PullRequestField({ ticket }: { ticket: Ticket }) {
                 className="flex min-w-0 flex-1 items-center gap-1.5 py-1 text-sm"
               >
                 <PullRequestIcon state={pullRequest.state} />
-                <span className="truncate">
-                  {pullRequest.repo.split('/')[1]}#{pullRequest.number}
-                </span>
+                <span className="truncate">{pullRequestName(pullRequest)}</span>
               </PullRequestAnchor>
               {pullRequest.checks && (
                 <CheckStatusIcon status={pullRequest.checks} failingChecks={pullRequest.failingChecks} />

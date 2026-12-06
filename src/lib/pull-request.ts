@@ -41,3 +41,11 @@ export const MERGE_METHOD_LABELS: Record<MergeMethod, string> = {
   squash: 'Squash and merge',
   rebase: 'Rebase and merge',
 }
+
+/**
+ * A pull request's short name for people: its repository's last part and number, `ultrakanban#80`, or `repo#1` for
+ * a local pull request (whose repo is `local/<folder name>`).
+ */
+export function pullRequestName({ repo, number }: { repo: string; number: number }) {
+  return `${repo.split('/').at(-1)}#${number}`
+}

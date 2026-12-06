@@ -24,7 +24,7 @@ import { queryKeys, useMergePlan, useMergeRun } from '@/hooks/queries'
 import { useStoredState } from '@/hooks/use-stored-state'
 import { api, errorMessage } from '@/lib/api'
 import { ticketRef } from '@/lib/format'
-import { MERGE_METHOD_LABELS } from '@/lib/pull-request'
+import { MERGE_METHOD_LABELS, pullRequestName } from '@/lib/pull-request'
 import { storageKeys } from '@/lib/storage'
 import { cn } from '@/lib/utils'
 import { useBoardContext } from './board-context'
@@ -74,7 +74,7 @@ function StepRow({
         </p>
         <p className="truncate text-xs text-muted-foreground">
           <a href={item.url} target="_blank" rel="noreferrer" className="hover:underline" title={item.title ?? ''}>
-            {item.repo.split('/')[1]}#{item.number}
+            {pullRequestName(item)}
           </a>
           {item.base && (
             <>

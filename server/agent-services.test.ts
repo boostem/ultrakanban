@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import type { AgentServices } from '../shared/domain.ts'
 import { app, call, github } from './test-app.ts'
@@ -141,6 +145,38 @@ describe("switching every board's agents off and on", () => {
       assert.equal((await call<AgentServices>('PUT', '/system/agents/services', { paused })).body.paused, paused)
     }
     assert.equal((await status()).paused, false)
+  })
+
+  test('wants boards with a local repository too, and shows their claim errors', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'ultrakanban-services-'))
+    try {
+      execFileSync('git', ['init', '-q', '-b', 'main', repo])
+      const { body: local } = await call<{ id: string }>('POST', '/boards', { name: 'Local', columns: ['Todo'] })
+      assert.equal(
+        (await call('PATCH', `/boards/${local.id}`, { localRepoPath: repo, agentEnabled: true })).status,
+        200,
+      )
+      const { body: none } = await call<{ id: string }>('POST', '/boards', { name: 'No repository', columns: ['Todo'] })
+      const { body: off } = await call<{ id: string }>('POST', '/boards', {
+        name: 'Local, agent off',
+        columns: ['Todo'],
+      })
+      await call('PATCH', `/boards/${off.id}`, { localRepoPath: repo })
+
+      const claim = await call('POST', `/boards/${local.id}/tickets/claim-next`, {
+        agent: 'claude',
+        column: 'Todo',
+        moveTo: 'In progress',
+      })
+      assert.equal(claim.status, 404)
+      const { wanted, claimErrors } = await status()
+      assert.ok(wanted.includes(local.id))
+      assert.ok(!wanted.includes(none.id))
+      assert.ok(!wanted.includes(off.id))
+      assert.equal(claimErrors.find(({ boardId }) => boardId === local.id)?.message, 'Column "In progress" not found')
+    } finally {
+      rmSync(repo, { recursive: true, force: true })
+    }
   })
 
   test("follows the boards: deleted ones, and ones whose agent is switched off, aren't wanted", async () => {

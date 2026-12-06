@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
-import { formatDueDate } from '@/lib/format'
+import { formatDueDate, formatModel } from '@/lib/format'
 import { PRIORITY_LABELS } from '@/lib/priority'
 import { useBoardContext } from '../board/board-context'
 import { DescriptionEditor } from './DescriptionEditor'
@@ -258,21 +258,23 @@ function CreateTicketForm({ initialEpicId, onDirtyChange, onDone, onCreated }: C
               )}
             </Button>
           </EpicPicker>
-          {(detail.board.agentEnabled || agentEffort) && (
-            <EffortPicker value={agentEffort} onChange={setAgentEffort}>
-              <Button type="button" variant="outline" size="sm">
-                <GaugeIcon />
-                {agentEffort ?? `Board default (${detail.board.agentEffort ?? AGENT_DEFAULTS.effort})`}
-              </Button>
-            </EffortPicker>
-          )}
           {(detail.board.agentEnabled || agentModel) && (
             <ModelPicker value={agentModel} onChange={setAgentModel}>
               <Button type="button" variant="outline" size="sm">
                 <CpuIcon />
-                {agentModel ?? `Board default (${detail.board.agentModel ?? AGENT_DEFAULTS.model})`}
+                Model: {formatModel(agentModel ?? detail.board.agentModel ?? AGENT_DEFAULTS.model)}
+                {!agentModel && <span className="text-muted-foreground">(default)</span>}
               </Button>
             </ModelPicker>
+          )}
+          {(detail.board.agentEnabled || agentEffort) && (
+            <EffortPicker value={agentEffort} onChange={setAgentEffort}>
+              <Button type="button" variant="outline" size="sm">
+                <GaugeIcon />
+                Effort: {agentEffort ?? detail.board.agentEffort ?? AGENT_DEFAULTS.effort}
+                {!agentEffort && <span className="text-muted-foreground">(default)</span>}
+              </Button>
+            </EffortPicker>
           )}
           {detail.board.agentEnabled && (
             <SuggestionChip

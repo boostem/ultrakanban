@@ -16,8 +16,11 @@ import { UserAvatar } from '@/components/common/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Textarea } from '@/components/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useLiveRun, useTicketActivity, useTicketAttachments, useTicketRuns } from '@/hooks/queries'
+import { useStoredState } from '@/hooks/use-stored-state'
 import { formatDateTime, formatRelative, formatRunOutcome, formatRunTotals } from '@/lib/format'
+import { storageKeys } from '@/lib/storage'
 import { cn } from '@/lib/utils'
 import { useBoardContext } from '../board/board-context'
 import { AttachmentThumbnail, AttachmentViewer } from './attachments'
@@ -286,6 +289,12 @@ function LiveRunItem({ ticketId, agent, run }: { ticketId: string; agent: string
 /** The ticket's activity and its agent runs, oldest first: a run shows when it ended, among what happened meanwhile. */
 type FeedEntry = { kind: 'activity'; entry: Activity } | { kind: 'run'; run: RunRecord }
 
+type ActivityFilter = 'all' | 'comments'
+
+/** What the Comments filter keeps: the discussion, without machine events and finished runs. */
+const isDiscussion = (item: FeedEntry) =>
+  item.kind === 'activity' && (item.entry.type === 'comment' || item.entry.type === 'plan')
+
 function feedEntries(activity: Activity[], runs: RunRecord[]): FeedEntry[] {
   const entries: FeedEntry[] = activity.map((entry) => ({ kind: 'activity', entry }))
   for (const run of [...runs].reverse()) {
@@ -391,15 +400,38 @@ export function ActivityFeed({ ticketId, pullRequest, run, assignee }: ActivityF
   const { data: runs = [] } = useTicketRuns(ticketId)
   const { data: attachments = [] } = useTicketAttachments(ticketId)
   const attachmentsById = useMemo(() => new Map(attachments.map((item) => [item.id, item])), [attachments])
-  const entries = useMemo(() => feedEntries(activity, runs), [activity, runs])
+  const [storedFilter, setFilter] = useStoredState<ActivityFilter>(storageKeys.activityFilter, 'all')
+  const filter: ActivityFilter = storedFilter === 'comments' ? 'comments' : 'all'
+  const entries = useMemo(() => {
+    const all = feedEntries(activity, runs)
+    return filter === 'comments' ? all.filter(isDiscussion) : all
+  }, [activity, runs, filter])
   const [viewing, setViewing] = useState<Attachment | null>(null)
 
   return (
     <section aria-labelledby="activity-heading" className="grid gap-4">
-      <h3 id="activity-heading" className="text-sm font-medium">
-        Activity
-      </h3>
-      <ol className="grid gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <h3 id="activity-heading" className="text-sm font-medium">
+          Activity
+        </h3>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          spacing={0}
+          value={filter}
+          onValueChange={(value) => value && setFilter(value as ActivityFilter)}
+          aria-label="Show"
+        >
+          <ToggleGroupItem value="all" className="h-7 px-2.5 text-xs">
+            All
+          </ToggleGroupItem>
+          <ToggleGroupItem value="comments" className="h-7 px-2.5 text-xs">
+            Comments
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+      <ol className="grid gap-3 empty:hidden">
         {entries.map((item) =>
           item.kind === 'run' ? (
             <RunItem key={`run-${item.run.id}`} run={item.run} />
@@ -414,6 +446,9 @@ export function ActivityFeed({ ticketId, pullRequest, run, assignee }: ActivityF
         )}
         {run && <LiveRunItem ticketId={ticketId} agent={assignee} run={run} />}
       </ol>
+      {filter === 'comments' && entries.length === 0 && (
+        <p className="text-sm text-muted-foreground">No comments yet.</p>
+      )}
       <CommentComposer key={ticketId} ticketId={ticketId} pullRequest={pullRequest} run={run} />
       <AttachmentViewer ticketId={ticketId} attachment={viewing} onClose={() => setViewing(null)} />
     </section>

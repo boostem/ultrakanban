@@ -207,7 +207,10 @@ function pastTickets(boardId: string, agent: string, features: Features): PastTi
   })
 }
 
-const round = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places
+export const round = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places
+
+/** The key of a model and effort setting, `model/effort`. */
+export const settingKey = (setting: { model: string; effort: string }) => `${setting.model}/${setting.effort}`
 
 /** Average of `value` over `tickets`, weighted by their similarity; null when none has a value. */
 function weightedAverage(tickets: PastTicket[], value: (past: PastTicket) => number | null) {
@@ -285,7 +288,7 @@ export function suggestAgent(boardId: string, query: AgentSuggestionQuery): Omit
     .slice(0, MOST_SIMILAR)
   const bySetting = new Map<string, PastTicket[]>()
   for (const past of similar) {
-    const key = `${past.setting.model}/${past.setting.effort}`
+    const key = settingKey(past.setting)
     bySetting.set(key, [...(bySetting.get(key) ?? []), past])
   }
   const options = [...bySetting.values()].map(statsFor)
@@ -310,7 +313,7 @@ export function settingReport(boardIds: string[]): SettingReport[] {
   const bySetting = new Map<string, PastTicket[]>()
   for (const boardId of boardIds) {
     for (const past of workedTickets(boardId)) {
-      const key = `${past.setting.model}/${past.setting.effort}`
+      const key = settingKey(past.setting)
       bySetting.set(key, [...(bySetting.get(key) ?? []), past])
     }
   }

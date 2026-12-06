@@ -185,6 +185,29 @@ describe('agent claiming', () => {
     assert.equal(reclaimed.body.assignee, 'beta')
   })
 
+  test('release, review and plan by an agent that does not hold the ticket answer claimed_by_other', async () => {
+    const ticket = await addTicket({ title: 'Held' })
+    await call('POST', `/tickets/${ticket.id}/claim`, { agent: 'alpha', moveTo: 'Doing' })
+    const attempts = [
+      ['release', { agent: 'beta' }],
+      ['review', { agent: 'beta', comment: 'done' }],
+      ['plan', { agent: 'beta', estimate: 'S', plan: 'x' }],
+    ] as const
+    for (const [action, body] of attempts) {
+      const response = await call<{ error: { code: string; message: string; details: Record<string, unknown> } }>(
+        'POST',
+        `/tickets/${ticket.id}/${action}`,
+        body,
+      )
+      assert.equal(response.status, 409, action)
+      assert.equal(response.body.error.code, 'claimed_by_other', action)
+      assert.equal(response.body.error.message, 'Ticket is claimed by "alpha", not "beta"', action)
+      assert.equal(response.body.error.details.assignee, 'alpha', action)
+    }
+    const forced = await call<Ticket>('POST', `/tickets/${ticket.id}/release`, { agent: 'beta', force: true })
+    assert.equal(forced.body.assignee, null)
+  })
+
   test('claim-next picks by priority, then due date, and never double-assigns', async () => {
     await addTicket({ title: 'low', priority: 'low' })
     await addTicket({ title: 'urgent-late', priority: 'urgent', dueDate: '2030-01-02' })

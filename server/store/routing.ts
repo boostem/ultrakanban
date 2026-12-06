@@ -25,7 +25,7 @@ import type { RecordUsage } from '../../shared/schemas.ts'
 import { JEV_MODEL, type JevUsage } from '../jev.ts'
 import { now, sql } from '../db.ts'
 import { getBoard } from './boards.ts'
-import { decidedTickets, suggestAgent } from './suggestions.ts'
+import { decidedTickets, round, settingKey, suggestAgent } from './suggestions.ts'
 import { getTicket } from './tickets.ts'
 import { recordUsage } from './usage.ts'
 
@@ -49,7 +49,6 @@ interface RouteRow {
 type Setting = { model: string; effort: string }
 
 const sameSetting = (a: Setting, b: Setting) => a.model === b.model && a.effort === b.effort
-const settingKey = (setting: Setting) => `${setting.model}/${setting.effort}`
 
 /** The model and effort the board's agent works tickets at when they don't name their own. */
 export function boardDefault(boardId: string): { model: string; effort: AgentEffort } {
@@ -346,8 +345,6 @@ function addBoard(boardId: string, totals: Record<RoutedSource, SourceTotals>, j
     }
   }
 }
-
-const round = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places
 
 /**
  * Compares routing sources on the boards' tickets that were decided since routing was recorded: the cost per finished

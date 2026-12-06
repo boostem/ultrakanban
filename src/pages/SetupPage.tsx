@@ -137,12 +137,15 @@ function TypesafeKeyForm({ status, onChange }: { status: SetupStatus; onChange: 
   const [key, setKey] = useState('')
   const [saving, setSaving] = useState(false)
   const { source } = status.typesafe
+  const [open, setOpen] = useState(!source)
 
   const save = async (request: Promise<SetupStatus>) => {
     setSaving(true)
     try {
-      onChange(await request)
+      const next = await request
+      onChange(next)
       setKey('')
+      setOpen(!next.typesafe.source)
     } catch (error) {
       toast.error(errorMessage(error))
     } finally {
@@ -154,12 +157,36 @@ function TypesafeKeyForm({ status, onChange }: { status: SetupStatus; onChange: 
     if (key.trim()) void save(api.setTypesafeKey(key.trim()))
   }
 
+  // TYPESAFE_API_KEY wins over a key saved here, so there is nothing to change on this page.
+  if (source === 'env') return null
+
+  const remove =
+    source === 'board' ? (
+      <Button
+        type="button"
+        size={open ? 'default' : 'sm'}
+        variant="outline"
+        disabled={saving}
+        onClick={() => save(api.removeTypesafeKey())}
+      >
+        Remove
+      </Button>
+    ) : null
+
+  if (!open) {
+    return (
+      <div className="flex gap-2">
+        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+          Use another key
+        </Button>
+        {remove}
+      </div>
+    )
+  }
+
   return (
     <form onSubmit={submit} className="grid grid-cols-1 gap-2">
       <p className="text-xs text-muted-foreground">
-        {source === 'env'
-          ? 'TYPESAFE_API_KEY is set and wins over a key saved here. '
-          : 'Optional: without a key, nothing changes. '}
         The key is checked with TypeSafe, kept in the board’s database and never shown again.
       </p>
       <div className="flex gap-2">
@@ -174,11 +201,7 @@ function TypesafeKeyForm({ status, onChange }: { status: SetupStatus; onChange: 
         <Button type="submit" disabled={saving || !key.trim()}>
           Save
         </Button>
-        {source === 'board' && (
-          <Button type="button" variant="outline" disabled={saving} onClick={() => save(api.removeTypesafeKey())}>
-            Remove
-          </Button>
-        )}
+        {remove}
       </div>
     </form>
   )
@@ -407,18 +430,6 @@ export function SetupPage() {
         </Step>
 
         <Step
-          state={status.typesafe.source ? 'done' : 'later'}
-          title="Add a TypeSafe API key (optional)"
-          status={
-            status.typesafe.source
-              ? `Using ${status.typesafe.source === 'env' ? 'TYPESAFE_API_KEY' : 'the key set here'}.`
-              : 'Jev’s features need a TypeSafe key, and stay hidden without one.'
-          }
-        >
-          <TypesafeKeyForm status={status} onChange={setUp} />
-        </Step>
-
-        <Step
           state={online ? 'done' : agents.seenAt ? 'problem' : 'todo'}
           title="Start the agents"
           status={
@@ -491,28 +502,6 @@ export function SetupPage() {
           />
         )}
 
-        {agents.seenAt && (
-          <Step
-            state={agents.apiKey ? 'done' : 'later'}
-            title="API key for when Claude usage runs out (optional)"
-            status={
-              agents.apiKey ? (
-                <>
-                  The agents have one (<code>AGENT_API_KEY</code>). Whether they go on on it once usage runs out is set
-                  under <strong className="text-foreground">Overview → Claude usage</strong>; runs on it are billed to
-                  its API credits.
-                </>
-              ) : (
-                <>
-                  Without one, the agents wait for Claude usage to reset once it runs out. To let them go on, set{' '}
-                  <code>AGENT_API_KEY</code> in their environment to a Claude Console API key (see docs/agents.md), then
-                  switch it on under <strong className="text-foreground">Overview → Claude usage</strong>.
-                </>
-              )
-            }
-          />
-        )}
-
         <Step
           state={boardWithAgent ? 'done' : 'todo'}
           title="Switch the agent on for a board"
@@ -544,6 +533,42 @@ export function SetupPage() {
             </div>
           )}
         </Step>
+
+        <h2 className="mt-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Optional</h2>
+
+        <Step
+          state={status.typesafe.source ? 'done' : 'later'}
+          title="Add a TypeSafe API key"
+          status={
+            status.typesafe.source
+              ? `Using ${status.typesafe.source === 'env' ? 'TYPESAFE_API_KEY' : 'the key set here'}.`
+              : 'Jev’s features need a TypeSafe key, and stay hidden without one.'
+          }
+        >
+          <TypesafeKeyForm status={status} onChange={setUp} />
+        </Step>
+
+        {agents.seenAt && (
+          <Step
+            state={agents.apiKey ? 'done' : 'later'}
+            title="API key for when Claude usage runs out"
+            status={
+              agents.apiKey ? (
+                <>
+                  The agents have one (<code>AGENT_API_KEY</code>). Whether they go on on it once usage runs out is set
+                  under <strong className="text-foreground">Overview → Claude usage</strong>; runs on it are billed to
+                  its API credits.
+                </>
+              ) : (
+                <>
+                  Without one, the agents wait for Claude usage to reset once it runs out. To let them go on, set{' '}
+                  <code>AGENT_API_KEY</code> in their environment to a Claude Console API key (see docs/agents.md), then
+                  switch it on under <strong className="text-foreground">Overview → Claude usage</strong>.
+                </>
+              )
+            }
+          />
+        )}
       </div>
     )
   }

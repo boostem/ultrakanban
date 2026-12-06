@@ -6,29 +6,10 @@ Full reference: [`docs/API.md`](API.md), also served as markdown at `GET /api` s
 themselves. In the app, **Board menu → Agent API** shows ready-to-copy commands and instructions for the
 current board.
 
-Everything is one atomic SQLite transaction, so agents can safely work in parallel:
-
-```sh
-# Add a ticket (columns and tags by name; unknown tags are created)
-curl -X POST localhost:4317/api/boards/$BOARD/tickets -H 'Content-Type: application/json' -H 'X-Actor: claude/claude-opus-5-5/high' \
-  -d '{"title":"Fix login redirect","priority":"high","tags":["bug"],"column":"Todo"}'
-
-# Take the most important unassigned ticket and start it. Never double-assigns.
-curl -X POST localhost:4317/api/boards/$BOARD/tickets/claim-next -H 'Content-Type: application/json' \
-  -d '{"agent":"claude/claude-opus-5-5/high","column":"Todo","moveTo":"In progress"}'
-```
-
-With a review and done column configured (**Board menu → Board settings**; the Software template and boards with
-columns named "Review" and "Done" get this automatically), agents finish work like this:
-
-```sh
-# Attach screenshots of visible changes to the ticket
-curl -X POST localhost:4317/api/tickets/$TICKET/attachments -H 'X-Actor: claude/claude-opus-5-5/high' -F file=@screenshot.png
-
-# Link the PR, post a summary, move to Review
-curl -X POST localhost:4317/api/tickets/$TICKET/review -H 'Content-Type: application/json' \
-  -d '{"agent":"claude/claude-opus-5-5/high","pullRequest":"https://github.com/acme/app/pull/42","comment":"What changed and how it was verified"}'
-```
+Everything is one atomic SQLite transaction, so agents can safely work in parallel. [`docs/API.md`](API.md#examples)
+has ready-to-copy commands to add a ticket, claim the next one, attach screenshots and submit it for review; submitting
+for review needs a review and done column (**Board menu → Board settings**; the Software template and boards with
+columns named "Review" and "Done" get them automatically).
 
 The server polls GitHub and moves the ticket to Done when the PR is merged. Moving it there earlier is rejected
 (`409 pull_request_not_merged`); in the UI you can confirm to override.
@@ -81,12 +62,11 @@ It installs and enables two systemd user services that start at login: `ultrakan
 scripts and the skill to `~/.local/share/ultrakanban-agent`, and the supervisor keeps those copies, and the agents'
 systemd units, up to date: when you pull this checkout's default branch, it installs the new versions, and each agent
 loop switches to them before its next run (restarting its unit once its runs are over, when the unit changed). Run the
-script again only when `deploy/ultrakanban.service` changes.
+script again only when `deploy/ultrakanban.service` changes. To keep everything running while you are logged out,
+also run `loginctl enable-linger`.
 
-The services run the tools installed on the machine, so install them first: Claude Code (the `claude` command,
-`npm install -g @anthropic-ai/claude-code`), the GitHub CLI (`gh`, which they push, open pull requests and read reviews
-with; install it [from its package repository](https://github.com/cli/cli/blob/trunk/docs/install_linux.md)), jq and git. `scripts/setup.sh --agents` checks for
-them.
+The services run the tools installed on the machine (claude, gh, jq and git): see [Install](../README.md#install).
+`scripts/setup.sh --agents` checks for them.
 The agents use your own logins on the machine: gh's (`gh auth login`), claude's (`claude auth login`), and git's commit
 name and email. The board's **Setup page** (`/setup`, the gear in the header) shows which of them the agents have, and
 logs them in for you (see [Logins from the Setup page](#logins-from-the-setup-page)); `scripts/setup.sh --agents` sets
@@ -99,16 +79,14 @@ does on Linux too) runs the supervisor and its loops in the
 gh, jq, Node.js 22, Python 3, a C toolchain, and Playwright with Chromium (`require('playwright')` works from any
 directory) so agents can take screenshots of UI changes; the loops run as the container's own child processes instead of
 systemd units, and its home directory (claude's and gh's logins, the boards' clones) is the `ultrakanban-agent-home`
-volume. Log it in once, on the board's Setup page:
+volume. Log it in once with **Log in to GitHub** and **Log in to Claude** on the board's Setup page (see
+[Logins from the Setup page](#logins-from-the-setup-page)), or without it:
 
-- **GitHub**: **Log in to GitHub** shows a code to enter at github.com/login/device. The agents push branches and open
-  pull requests with that login, and commit as that GitHub user; the board gets its token too if it has none. Or set
-  `GITHUB_TOKEN` in `.env` (the container gets it as `GH_TOKEN`; it needs write access to the boards' repositories):
-  `gh auth token` gives yours where gh is logged in, or create a
+- GitHub: set `GITHUB_TOKEN` in `.env` (the container gets it as `GH_TOKEN`; it needs write access to the boards'
+  repositories): `gh auth token` gives yours where gh is logged in, or create a
   [classic token](https://github.com/settings/tokens/new?scopes=repo,read:org,workflow&description=ultrakanban) with the
   `repo`, `read:org` and `workflow` scopes. `scripts/setup.sh` puts gh's token there when gh is logged in.
-- **Claude**: **Log in to Claude** gives you Claude's sign-in link; paste the code it shows back on the page. Or
-  `docker compose exec -it agents claude auth login`, or put a token from `claude setup-token` in `.env` as
+- Claude: `docker compose exec -it agents claude auth login`, or put a token from `claude setup-token` in `.env` as
   `CLAUDE_CODE_OAUTH_TOKEN`.
 - GPUs: add [`deploy/compose.gpu.yml`](../deploy/compose.gpu.yml)
   (`docker compose -f docker-compose.yml -f deploy/compose.gpu.yml --profile agents up -d`) to give it the NVIDIA GPUs,
@@ -120,13 +98,8 @@ volume. Log it in once, on the board's Setup page:
 The container can't do everything the services on the machine do: **Run the agent in Docker containers** doesn't work
 in it (there is no Docker inside). Logs: `docker compose logs -f agents`.
 
-The app's update button needs the **updater container** there instead of the services (`--profile updater`, which
-`scripts/setup.sh` adds where there are no systemd user services, with docker compose;
-[`deploy/updater.sh`](../deploy/updater.sh)). It mounts the checkout and the Docker socket: when someone asks for an
-update it moves the checkout to origin's default branch the same way as the supervisor (see below) and runs
-`docker compose up -d --build` on the containers that run (the board, nginx and the agents), with the compose files they
-were started with, so `deploy/compose.gpu.yml` stays. Agent runs stopped by the restart are picked up again. It doesn't rebuild its own container: run the `up` command yourself
-when `deploy/updater.Dockerfile` changes. Logs: `docker compose logs -f updater`.
+The app's update button needs the **updater container** there instead of the services; see
+[Updating](running.md#updating).
 
 When the agents need the machine itself (a Mac's GPU, its apps or devices), run the supervisor there without systemd:
 it then keeps the loops as its own child processes. On macOS that takes the GNU tools the scripts use
@@ -151,17 +124,6 @@ A login that isn't finished in 15 minutes stops, as its code expires, and the pa
 stopped running, e.g. because their container restarted. Log in again then. The board's own GitHub token can also
 be pasted there; it is kept in the board's database, takes precedence over `GITHUB_TOKEN` and gh, and the API never
 sends it back.
-
-**Updating from the app.** Once the supervisor runs, the header shows an update button, with the version the board runs
-and how many commits it is behind origin (fetched every 15 minutes). **Update & restart** asks the supervisor to
-move the checkout to origin's default branch, whatever it has checked out (`git checkout -B main origin/main`), rebuild
-and restart the board (`compose up -d --build --force-recreate`, as `ultrakanban.service` runs it) and install the new
-agent scripts. Nothing is lost on the way, and there are no merge conflicts to resolve: the checkout's local changes go
-into a git stash and commits of its own that aren't on origin onto a branch `ultrakanban-backup-<time>`, and the update
-says which. The board is built with the checkout's commit (`ULTRAKANBAN_COMMIT`), so
-the button also says when the board runs an older build than the checkout, and the update fails if the restarted board
-doesn't run the commit it built. To keep everything running while you
-are logged out, also run `loginctl enable-linger`.
 
 **Claude usage.** The supervisor also reads how much of your Claude plan's usage limits is used (the current session,
 the week, and any per-model weekly limit, as `/usage` in claude shows them) every 5 minutes (`CLAUDE_USAGE_SECONDS`),

@@ -20,7 +20,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useLiveRun, useTicketActivity, useTicketAttachments, useTicketRuns } from '@/hooks/queries'
 import { useStoredState } from '@/hooks/use-stored-state'
-import { formatDateTime, formatRelative, formatRunOutcome, formatRunTotals } from '@/lib/format'
+import { formatRunOutcome, formatRunTotals } from '@/lib/format'
 import { pullRequestName } from '@/lib/pull-request'
 import { storageKeys } from '@/lib/storage'
 import { modKey } from '@/lib/keys'
@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils'
 import { useBoardContext } from '../board/board-context'
 import { AttachmentViewer } from './attachments'
 import { RunSteps } from './RunSteps'
+import { RelativeTime } from '@/components/common/RelativeTime'
 
 const FIELD_LABELS: Record<string, string> = {
   title: 'title',
@@ -105,14 +106,6 @@ function describe(entry: Exclude<Activity, { type: 'comment' | 'plan' | 'attachm
   }
 }
 
-function Timestamp({ iso }: { iso: string }) {
-  return (
-    <time dateTime={iso} title={formatDateTime(iso)} className="shrink-0 text-muted-foreground">
-      {formatRelative(iso)}
-    </time>
-  )
-}
-
 function EventLine({ entry, children }: { entry: Activity; children: ReactNode }) {
   return (
     <div className="flex items-center gap-2">
@@ -120,7 +113,7 @@ function EventLine({ entry, children }: { entry: Activity; children: ReactNode }
       <p className="min-w-0">
         <span className="font-medium text-foreground">{entry.actor}</span> {children}
         <span aria-hidden> · </span>
-        <Timestamp iso={entry.createdAt} />
+        <RelativeTime className="shrink-0 text-muted-foreground" iso={entry.createdAt} />
       </p>
     </div>
   )
@@ -148,7 +141,7 @@ function ActivityItem({ entry, attachmentsById, onViewAttachment, collapsed = fa
               {collapsed && ' · shown above'}
             </span>
           )}
-          <Timestamp iso={entry.createdAt} />
+          <RelativeTime className="shrink-0 text-muted-foreground" iso={entry.createdAt} />
           {entry.type === 'comment' && entry.data.pullRequestComment && (
             <PullRequestAnchor
               href={entry.data.pullRequestComment}
@@ -229,7 +222,7 @@ function RunItem({ run }: { run: RunRecord }) {
           <span aria-hidden> · </span>
           <span className={cn('font-medium', styles.label)}>{formatRunOutcome(run)}</span>
           <span aria-hidden> · </span>
-          <Timestamp iso={run.createdAt} />
+          <RelativeTime className="shrink-0 text-muted-foreground" iso={run.createdAt} />
         </p>
       </button>
       {open && (
@@ -271,7 +264,7 @@ function LiveRunItem({ ticketId, agent, run }: { ticketId: string; agent: string
           <span className="font-medium text-emerald-700 dark:text-emerald-400">going on</span>
           {run.step && <> · {run.step}</>}
           <span aria-hidden> · </span>
-          started <Timestamp iso={run.startedAt} />
+          started <RelativeTime className="shrink-0 text-muted-foreground" iso={run.startedAt} />
         </p>
       </button>
       {open && (

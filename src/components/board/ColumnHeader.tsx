@@ -38,6 +38,7 @@ import { useBoardContext } from './board-context'
 import { DeleteColumnDialog } from './DeleteColumnDialog'
 import { MergeAllDialog } from './MergeAllDialog'
 import { ReleaseIdleDialog } from './ReleaseIdleDialog'
+import { plural } from '@/lib/format'
 
 const WIP_LIMITS = [1, 2, 3, 4, 5, 6, 8, 10, 15, 20]
 
@@ -173,7 +174,7 @@ export function ColumnHeader({
           size="xs"
           variant="ghost"
           className="gap-1 px-1.5 text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300"
-          aria-label={`Ask the agent to fix the merge conflicts of ${conflicts} ticket${conflicts === 1 ? '' : 's'}`}
+          aria-label={`Ask the agent to fix the merge conflicts of ${plural(conflicts, 'ticket')}`}
           title="Fix conflicts: ask the agent to fix these merge conflicts now"
           onClick={() => void actions.fixConflicts()}
         >
@@ -186,7 +187,7 @@ export function ColumnHeader({
           size="xs"
           variant="ghost"
           className="gap-1 px-1.5 text-muted-foreground"
-          aria-label={`Move ${idleTickets.length} idle ticket${idleTickets.length === 1 ? '' : 's'} back to ${idleTarget.name}`}
+          aria-label={`Move ${plural(idleTickets.length, 'idle ticket')} back to ${idleTarget.name}`}
           title={`Move idle tickets back to ${idleTarget.name}`}
           onClick={() => setReleasing(true)}
         >

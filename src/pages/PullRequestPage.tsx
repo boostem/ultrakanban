@@ -16,8 +16,8 @@ import { Conversation } from '@/components/pull-request/Conversation'
 import { FilesChanged } from '@/components/pull-request/FilesChanged'
 import { useBoards, useLocalPullRequest, useLocalPullRequestDiff } from '@/hooks/queries'
 import { ApiError, errorMessage } from '@/lib/api'
-import { formatDateTime, formatRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { RelativeTime } from '@/components/common/RelativeTime'
 
 const STATES = {
   open: { label: 'Open', icon: GitPullRequestIcon, className: 'bg-emerald-600' },
@@ -161,10 +161,7 @@ export function PullRequestPage({ boardId, number, tab }: { boardId: string; num
                 <Branch name={pullRequest.base} />
               </span>
               <span>
-                · opened{' '}
-                <time dateTime={pullRequest.createdAt} title={formatDateTime(pullRequest.createdAt)}>
-                  {formatRelative(pullRequest.createdAt)}
-                </time>
+                · opened <RelativeTime iso={pullRequest.createdAt} />
               </span>
               {pullRequest.ticketId && (
                 <Link

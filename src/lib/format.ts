@@ -25,6 +25,13 @@ export const formatRelative = (iso: string, now = Date.now()) =>
 
 export const formatDateTime = (iso: string) => format(parseISO(iso), 'MMM d, yyyy, HH:mm')
 
+/** A count and its noun, e.g. `1 ticket`, `3 tickets` (for nouns whose plural just adds an s). */
+export const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
+
+/** A list for people: ``, `a`, `a and b`, `a, b and c`. */
+export const joinList = (items: string[]) =>
+  items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`
+
 export const ticketRef = (number: number) => `#${number}`
 
 /** Compact duration, e.g. `3h 20m`, `45m`, `2d 4h`. */
@@ -89,7 +96,7 @@ export const formatUsageShort = (usage: TicketUsage) =>
 
 /** A ticket's usage in full, e.g. `1.2M tokens over 3 runs, $4.56 estimated`. */
 export function formatUsage(usage: TicketUsage) {
-  const runs = `${usage.runs} ${usage.runs === 1 ? 'run' : 'runs'}`
+  const runs = plural(usage.runs, 'run')
   const cost = usage.costUsd !== null ? `, ${formatCost(usage.costUsd)} estimated` : ''
   return `${formatTokens(usage.tokens)} tokens over ${runs}${cost}`
 }
@@ -125,7 +132,7 @@ export function formatRunTotals(
 ) {
   return [
     run.durationMs !== null && formatDuration(run.durationMs),
-    run.turns !== null && `${run.turns} ${run.turns === 1 ? 'turn' : 'turns'}`,
+    run.turns !== null && plural(run.turns, 'turn'),
     run.tokens !== null && `${formatTokens(run.tokens)} tokens`,
     run.costUsd !== null && (run.apiKey ? `${formatCost(run.costUsd)} billed to the API key` : formatCost(run.costUsd)),
     run.costUsd === null && run.apiKey && 'on the API key',

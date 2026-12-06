@@ -13,13 +13,14 @@ import {
   formatDateTime,
   formatDuration,
   formatModel,
-  formatRelative,
   formatTokens,
+  plural,
   ticketRef,
 } from '@/lib/format'
 import { groupAgents, modelsByTokens, ticketHref } from '@/lib/overview'
 import { storageKeys } from '@/lib/storage'
 import { cn } from '@/lib/utils'
+import { RelativeTime } from '@/components/common/RelativeTime'
 
 const STATUSES: Record<OverviewAgent['status'], { label: string; color: Color }> = {
   working: { label: 'Working', color: 'green' },
@@ -38,7 +39,7 @@ function StatusBadge({ status }: { status: OverviewAgent['status'] }) {
 }
 
 function usageSummary({ usage }: OverviewAgent) {
-  const runs = `${usage.runs} ${usage.runs === 1 ? 'run' : 'runs'}`
+  const runs = plural(usage.runs, 'run')
   return [
     usage.costUsd === null ? runs : `${runs}, ${formatCost(usage.costUsd)} estimated`,
     `Input: ${usage.inputTokens.toLocaleString()}`,
@@ -79,13 +80,7 @@ function TicketRow({ ticket, now }: { ticket: OverviewTicket; now: number }) {
 }
 
 function LastActive({ agent }: { agent: OverviewAgent }) {
-  return agent.lastActiveAt ? (
-    <time dateTime={agent.lastActiveAt} title={formatDateTime(agent.lastActiveAt)}>
-      {formatRelative(agent.lastActiveAt)}
-    </time>
-  ) : (
-    'Never'
-  )
+  return agent.lastActiveAt ? <RelativeTime iso={agent.lastActiveAt} /> : 'Never'
 }
 
 /** The boards an agent is the host agent of: the name of one, else how many, named in a tooltip. */

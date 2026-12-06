@@ -1,3 +1,4 @@
+import { joinList } from './format'
 import type { CheckStatus, FailingCheck, MergeMethod, PullRequestState } from '@shared/domain'
 
 export const PULL_REQUEST_STATE_LABELS: Record<PullRequestState, string> = {
@@ -19,7 +20,7 @@ export const CHECKS_HINTS: Record<CheckStatus, string> = {
 /** A list of names for people: `a, b and c`, or the first few and how many more. */
 function nameList(names: string[], shown = 3) {
   if (names.length > shown) return `${names.slice(0, shown).join(', ')} and ${names.length - shown} more`
-  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '')
+  return joinList(names)
 }
 
 /** What the pull request's check icon says: which checks fail, when some do. */

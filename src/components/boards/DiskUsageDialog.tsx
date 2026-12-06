@@ -3,7 +3,7 @@ import { Loader2Icon } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { toast } from 'sonner'
 import { useSearchParams } from 'wouter'
-import { type AttachmentBytes, type BoardDiskBreakdown, CANCELLED_COLUMN } from '@shared/domain'
+import { type BoardDiskBreakdown, CANCELLED_COLUMN } from '@shared/domain'
 import { useBoardContext } from '@/components/board/board-context'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { Button } from '@/components/ui/button'
@@ -11,12 +11,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { queryKeys, useDiskUsage } from '@/hooks/queries'
 import { api, errorMessage } from '@/lib/api'
-import { formatBytes, formatRelative, ticketRef } from '@/lib/format'
+import { formatBytes, formatRelative, plural, ticketRef } from '@/lib/format'
 
 /** The ages the attachments cleanup offers, in days; 0 deletes them whatever their age. */
 const AGES = [0, 7, 30, 90] as const
-
-const files = ({ count }: AttachmentBytes) => `${count} file${count === 1 ? '' : 's'}`
 
 function Row({ label, value, detail }: { label: string; value: number; detail?: string }) {
   return (
@@ -101,7 +99,7 @@ function Attachments({ usage, onClose }: { usage: BoardDiskBreakdown; onClose: (
       const deleted = await api.cleanUpAttachments(boardId, age || null)
       toast.success(
         deleted.count
-          ? `Deleted ${files(deleted)}, freeing ${formatBytes(deleted.bytes)}`
+          ? `Deleted ${plural(deleted.count, 'file')}, freeing ${formatBytes(deleted.bytes)}`
           : 'No attachments matched: nothing deleted',
       )
     } catch (error) {
@@ -114,10 +112,10 @@ function Attachments({ usage, onClose }: { usage: BoardDiskBreakdown; onClose: (
 
   return (
     <Section title="Attachments" total={images.bytes + videos.bytes + others.bytes}>
-      <Row label="Screenshots" detail={files(images)} value={images.bytes} />
-      <Row label="Screen recordings" detail={files(videos)} value={videos.bytes} />
-      <Row label="Other files" detail={files(others)} value={others.bytes} />
-      <Row label="On finished tickets" detail={files(finished)} value={finished.bytes} />
+      <Row label="Screenshots" detail={plural(images.count, 'file')} value={images.bytes} />
+      <Row label="Screen recordings" detail={plural(videos.count, 'file')} value={videos.bytes} />
+      <Row label="Other files" detail={plural(others.count, 'file')} value={others.bytes} />
+      <Row label="On finished tickets" detail={plural(finished.count, 'file')} value={finished.bytes} />
 
       {tickets.length > 0 && (
         <>

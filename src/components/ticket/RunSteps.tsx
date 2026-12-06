@@ -12,6 +12,7 @@ import {
   type StepFilter,
 } from '@/lib/run-steps'
 import { cn } from '@/lib/utils'
+import { plural } from '@/lib/format'
 
 /** Runs with more tool calls than this get a button that shows them all, rather than in a list that scrolls. */
 const SCROLL_AFTER = 15
@@ -81,7 +82,7 @@ export function RunSteps({ run }: { run: Pick<RunRecord, 'steps' | 'omittedSteps
     <div className="grid gap-1.5">
       <div className="flex min-w-0 items-center gap-2">
         <p className="mr-auto font-medium text-muted-foreground">
-          {total} {total === 1 ? 'tool call' : 'tool calls'}
+          {plural(total, 'tool call')}
           {filtering && <>, {shown.length} shown</>}
         </p>
         {steps.length > 1 && (
@@ -110,7 +111,7 @@ export function RunSteps({ run }: { run: Pick<RunRecord, 'steps' | 'omittedSteps
           {errors > 0 && (
             <Chip pressed={filter.errorsOnly} onClick={() => update({ errorsOnly: !filter.errorsOnly })}>
               <XIcon className="size-3 text-red-600 dark:text-red-400" />
-              {errors} {errors === 1 ? 'error' : 'errors'}
+              {plural(errors, 'error')}
             </Chip>
           )}
           {tools.length > 1 &&

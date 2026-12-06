@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { formatBytes, formatModel, formatMoney, formatRunOutcome, formatRunTotals } from './format.ts'
+import { formatBytes, formatModel, formatMoney, formatRunOutcome, formatRunTotals, joinList, plural } from './format.ts'
 
 describe('run records', () => {
   test('say what a run took, leaving out what it did not report', () => {
@@ -74,5 +74,22 @@ describe('formatBytes', () => {
 describe('formatMoney', () => {
   test('falls back to the amount and the currency for one it does not know', () => {
     assert.equal(formatMoney(12.5, 'credits'), '12.50 credits')
+  })
+})
+
+describe('plural', () => {
+  test('adds an s to every count but one', () => {
+    assert.equal(plural(0, 'ticket'), '0 tickets')
+    assert.equal(plural(1, 'ticket'), '1 ticket')
+    assert.equal(plural(3, 'new commit'), '3 new commits')
+  })
+})
+
+describe('joinList', () => {
+  test('joins the last two with and, the rest with commas', () => {
+    assert.equal(joinList([]), '')
+    assert.equal(joinList(['a']), 'a')
+    assert.equal(joinList(['a', 'b']), 'a and b')
+    assert.equal(joinList(['a', 'b', 'c']), 'a, b and c')
   })
 })

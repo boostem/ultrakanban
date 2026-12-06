@@ -30,7 +30,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { copyWithToast } from '@/lib/clipboard'
-import { formatDateTime, formatRelative, ticketRef } from '@/lib/format'
+import { ticketRef } from '@/lib/format'
 import { ticketHref } from '@/lib/overview'
 import { PRIORITY_LABELS } from '@/lib/priority'
 import { cn } from '@/lib/utils'
@@ -45,6 +45,7 @@ import { TicketProperties } from './TicketProperties'
 import { TitleInput } from './TitleInput'
 import { useAttachmentUploads } from './use-attachment-uploads'
 import { useDescriptionSaver } from './use-description-saver'
+import { RelativeTime } from '@/components/common/RelativeTime'
 
 interface TicketDialogProps {
   ticketId: string | null
@@ -249,9 +250,9 @@ function TicketDetail({ ticket, onClose }: { ticket: Ticket; onClose: () => void
           >
             <TicketProperties ticket={ticket} />
             <p className="mt-4 border-t px-2 pt-3 text-xs leading-relaxed text-muted-foreground">
-              Created <span title={formatDateTime(ticket.createdAt)}>{formatRelative(ticket.createdAt)}</span>
+              Created <RelativeTime iso={ticket.createdAt} />
               <br />
-              Updated <span title={formatDateTime(ticket.updatedAt)}>{formatRelative(ticket.updatedAt)}</span>
+              Updated <RelativeTime iso={ticket.updatedAt} />
             </p>
           </aside>
 

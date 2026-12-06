@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { plural } from '@/lib/format'
 
 function TagRow({ tag, usage }: { tag: Tag; usage: number }) {
   const { actions } = useBoardContext()
@@ -41,7 +42,7 @@ function TagRow({ tag, usage }: { tag: Tag; usage: number }) {
         onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
       />
       <span className="w-16 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
-        {usage} ticket{usage === 1 ? '' : 's'}
+        {plural(usage, 'ticket')}
       </span>
       <IconButton
         ref={deleteButton}
@@ -55,7 +56,7 @@ function TagRow({ tag, usage }: { tag: Tag; usage: number }) {
         open={confirming}
         onOpenChange={setConfirming}
         title={`Delete “${tag.name}”?`}
-        description={`It is removed from ${usage} ticket${usage === 1 ? '' : 's'}. This can't be undone.`}
+        description={`It is removed from ${plural(usage, 'ticket')}. This can't be undone.`}
         confirmLabel="Delete tag"
         onConfirm={() => actions.deleteTag(tag.id)}
         onCloseAutoFocus={(event) => {

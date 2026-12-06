@@ -4,9 +4,10 @@ import type { DiffFile, DiffLine, DiffSide, LocalPullRequestComment, LocalPullRe
 import { Markdown } from '@/components/common/Markdown'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { useLocalPullRequestDiff } from '@/hooks/queries'
-import { formatDateTime, formatRelative } from '@/lib/format'
+import { plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { CommentForm } from './CommentForm'
+import { RelativeTime } from '@/components/common/RelativeTime'
 
 /** Where a comment on the line goes, as on GitHub: a deleted line on the left (the base's), any other on the right. */
 function placeOf(line: DiffLine): { side: DiffSide; line: number } {
@@ -39,13 +40,7 @@ function InlineComment({ comment }: { comment: LocalPullRequestComment }) {
       <div className="min-w-0 flex-1">
         <p className="text-xs">
           <span className="font-medium">{comment.author}</span>{' '}
-          <time
-            dateTime={comment.createdAt}
-            title={formatDateTime(comment.createdAt)}
-            className="text-muted-foreground"
-          >
-            {formatRelative(comment.createdAt)}
-          </time>
+          <RelativeTime iso={comment.createdAt} className="text-muted-foreground" />
         </p>
         <Markdown className="text-sm">{comment.body}</Markdown>
       </div>
@@ -211,7 +206,7 @@ export function FilesChanged({ pullRequest }: { pullRequest: LocalPullRequestDet
   return (
     <div className="grid gap-4">
       <p className="text-sm text-muted-foreground">
-        {data.files.length} {data.files.length === 1 ? 'file' : 'files'} changed,{' '}
+        {plural(data.files.length, 'file')} changed,{' '}
         <span className="text-emerald-700 dark:text-emerald-400">+{additions}</span>{' '}
         <span className="text-red-600 dark:text-red-400">−{deletions}</span>
       </p>

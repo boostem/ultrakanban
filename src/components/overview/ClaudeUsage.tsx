@@ -92,23 +92,14 @@ function LimitBar({
   const resets = resetsAt !== null && <ResetsIn at={limit.resetsAt} now={now} />
   return (
     <div className="grid gap-1.5">
-      {compact ? (
-        <div className="flex items-baseline justify-between gap-2 text-xs">
-          <span className="truncate font-medium" title={limit.label}>
-            {limit.label}
-          </span>
-          <span className="shrink-0 text-muted-foreground tabular-nums">
-            <span className="font-medium text-foreground">{percent}%</span> used
-          </span>
-        </div>
-      ) : (
-        <div className="flex items-baseline justify-between gap-2 text-xs">
-          <span className="font-medium">{limit.label}</span>
-          <span className="text-muted-foreground tabular-nums">
-            <span className="font-medium text-foreground">{100 - percent}%</span> left
-          </span>
-        </div>
-      )}
+      <div className="flex items-baseline justify-between gap-2 text-xs">
+        <span className={compact ? 'truncate font-medium' : 'font-medium'} title={compact ? limit.label : undefined}>
+          {limit.label}
+        </span>
+        <span className="shrink-0 text-muted-foreground tabular-nums">
+          <span className="font-medium text-foreground">{percent}%</span> used
+        </span>
+      </div>
       <div className="relative">
         <Meter label={`${limit.label} used`} percent={percent} />
         {reserve !== null && (
@@ -119,13 +110,8 @@ function LimitBar({
           />
         )}
       </div>
-      {compact ? (
-        resets && <div className="text-xs text-muted-foreground tabular-nums">{resets}</div>
-      ) : (
-        <div className="flex justify-between gap-2 text-xs text-muted-foreground tabular-nums">
-          <span>{percent}% used</span>
-          {resets}
-        </div>
+      {resets && (
+        <div className={cn('text-xs text-muted-foreground tabular-nums', !compact && 'text-right')}>{resets}</div>
       )}
     </div>
   )

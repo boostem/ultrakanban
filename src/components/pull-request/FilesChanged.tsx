@@ -95,7 +95,7 @@ function FileDiff({ file, pullRequest, comments, conflicted }: FileDiffProps) {
         )}
         <span className="shrink-0 text-xs text-muted-foreground">{STATUS_LABELS[file.status]}</span>
         <span className="shrink-0 font-mono text-xs tabular-nums">
-          <span className="text-emerald-600 dark:text-emerald-400">+{file.additions}</span>{' '}
+          <span className="text-emerald-700 dark:text-emerald-400">+{file.additions}</span>{' '}
           <span className="text-red-600 dark:text-red-400">−{file.deletions}</span>
         </span>
       </button>
@@ -212,7 +212,7 @@ export function FilesChanged({ pullRequest }: { pullRequest: LocalPullRequestDet
     <div className="grid gap-4">
       <p className="text-sm text-muted-foreground">
         {data.files.length} {data.files.length === 1 ? 'file' : 'files'} changed,{' '}
-        <span className="text-emerald-600 dark:text-emerald-400">+{additions}</span>{' '}
+        <span className="text-emerald-700 dark:text-emerald-400">+{additions}</span>{' '}
         <span className="text-red-600 dark:text-red-400">−{deletions}</span>
       </p>
       {conflicts.size > 0 && (

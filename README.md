@@ -85,8 +85,8 @@ The **Setup page** (`/setup`, the gear in the header) shows what's left and does
    (or create one there); under **Agent**, switch on **Run the agent on this board**. The agent then works the board's
    Todo tickets.
 
-**Without GitHub.** A board can work a git repository on your machine instead: in Board settings, turn on **Local
-repository**, give its path and switch on the agent. The agent then pushes its branches to that repository and opens
+**Without GitHub.** A board can work a git repository on your machine instead: in Board settings, set **Repository** to
+**Local folder**, give its path and switch on the agent. The agent then pushes its branches to that repository and opens
 pull requests on the board itself, each with a GitHub-style page (Conversation and Files changed). Comment on them,
 inline too, and the agent answers and pushes fixes; **Merge** there merges the branch in the repository and moves the
 ticket to Done. No GitHub login needed. See

@@ -19,6 +19,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useGitHubStatus, useSetup } from '@/hooks/queries'
 import type { BoardPatch } from '@/lib/board-updates'
 import { sideTabIds } from '@/lib/side-tabs'
@@ -617,57 +618,69 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
             title="Pull requests"
             description="Tickets move to the done column on their own once their pull request is merged."
           >
-            <div className="grid gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="board-settings-repo">{localRepo ? 'Local repository path' : 'GitHub repository'}</Label>
-                {!localRepo && (
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="xs"
-                    className="h-auto p-0"
-                    disabled={!signedIn}
-                    title={signedIn ? 'Create a repository on GitHub for this board' : 'Sign in to GitHub first'}
-                    onClick={() => setCreatingRepo(true)}
-                  >
-                    <PlusIcon />
-                    New
-                  </Button>
-                )}
+            <div className="grid gap-3">
+              <div className="grid gap-2">
+                <Label id="board-settings-repo-kind">Repository</Label>
+                <ToggleGroup
+                  type="single"
+                  variant="outline"
+                  size="sm"
+                  value={localRepo ? 'local' : 'github'}
+                  onValueChange={(value) => value && setLocalRepo(value === 'local')}
+                  aria-labelledby="board-settings-repo-kind"
+                  className="w-full"
+                >
+                  <ToggleGroupItem value="github" className="flex-1">
+                    GitHub
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="local" className="flex-1">
+                    Local folder
+                  </ToggleGroupItem>
+                </ToggleGroup>
               </div>
-              {localRepo ? (
-                <Input
-                  id="board-settings-repo"
-                  name="localRepoPath"
-                  value={localRepoPath}
-                  onChange={(event) => setLocalRepoPath(event.target.value)}
-                  placeholder="~/Projects/name"
-                  pattern="\s*(/|~/)\S.*"
-                  maxLength={1000}
-                  title="An absolute path, or one starting with ~/"
-                />
-              ) : (
-                <Input
-                  id="board-settings-repo"
-                  name="githubRepo"
-                  value={githubRepo}
-                  onChange={(event) => changeGithubRepo(event.target.value)}
-                  placeholder="owner/name"
-                  pattern="[\w.\-]+/[\w.\-]+"
-                  title="owner/name"
-                />
-              )}
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={localRepo}
-                  onChange={(event) => setLocalRepo(event.target.checked)}
-                  className="size-4 accent-primary"
-                />
-                Local repository
-              </label>
-              <Hint>The agent clones this repository and opens its pull requests there.</Hint>
-              {!localRepo && <GitHubStatus />}
+              <div className="grid gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="board-settings-repo">{localRepo ? 'Path on this machine' : 'owner/name'}</Label>
+                  {!localRepo && (
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="xs"
+                      className="h-auto p-0"
+                      disabled={!signedIn}
+                      title={signedIn ? 'Create a repository on GitHub for this board' : 'Sign in to GitHub first'}
+                      onClick={() => setCreatingRepo(true)}
+                    >
+                      <PlusIcon />
+                      New
+                    </Button>
+                  )}
+                </div>
+                {localRepo ? (
+                  <Input
+                    id="board-settings-repo"
+                    name="localRepoPath"
+                    value={localRepoPath}
+                    onChange={(event) => setLocalRepoPath(event.target.value)}
+                    placeholder="~/Projects/name"
+                    pattern="\s*(/|~/)\S.*"
+                    maxLength={1000}
+                    title="An absolute path, or one starting with ~/"
+                  />
+                ) : (
+                  <Input
+                    id="board-settings-repo"
+                    name="githubRepo"
+                    value={githubRepo}
+                    onChange={(event) => changeGithubRepo(event.target.value)}
+                    placeholder="owner/name"
+                    pattern="[\w.\-]+/[\w.\-]+"
+                    title="owner/name"
+                  />
+                )}
+                <Hint>The agent clones this repository and opens its pull requests there.</Hint>
+                {!localRepo && <GitHubStatus />}
+              </div>
             </div>
 
             <Group title="Columns">

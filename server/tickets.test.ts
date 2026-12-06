@@ -725,6 +725,49 @@ describe('boards', () => {
     )
   })
 
+  test('a board created with settings has them all set', async () => {
+    const { body: created } = await call<{ id: string }>('POST', '/boards', {
+      name: 'Configured',
+      description: 'With settings',
+      columns: ['Todo', 'Review', 'Done'],
+      reviewColumn: 'Review',
+      doneColumn: 'Done',
+      agentModel: 'opus',
+      autoMerge: true,
+      notifyUrl: 'https://example.com/hook',
+      approvalSize: 'L',
+      jevCombine: 'higher',
+    })
+    const { body } = await call<BoardDetail>('GET', `/boards/${created.id}`)
+
+    assert.deepEqual(
+      {
+        name: body.board.name,
+        description: body.board.description,
+        columns: body.columns.map((column) => column.name),
+        reviewColumn: body.columns.find((column) => column.id === body.board.reviewColumnId)?.name,
+        doneColumn: body.columns.find((column) => column.id === body.board.doneColumnId)?.name,
+        agentModel: body.board.agentModel,
+        autoMerge: body.board.autoMerge,
+        notifyUrl: body.board.notifyUrl,
+        approvalSize: body.board.approvalSize,
+        jevCombine: body.board.jevCombine,
+      },
+      {
+        name: 'Configured',
+        description: 'With settings',
+        columns: ['Todo', 'Review', 'Done'],
+        reviewColumn: 'Review',
+        doneColumn: 'Done',
+        agentModel: 'opus',
+        autoMerge: true,
+        notifyUrl: 'https://example.com/hook',
+        approvalSize: 'L',
+        jevCombine: 'higher',
+      },
+    )
+  })
+
   test('deleting a column can move its tickets elsewhere', async () => {
     await addTicket({ title: 'A', column: 'Doing' })
     const { body: board } = await call<BoardDetail>('GET', `/boards/${boardId}`)

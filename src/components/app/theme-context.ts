@@ -1,16 +1,10 @@
-import { createContext, useContext } from 'react'
+import { useStoredState } from '@/hooks/use-stored-state'
+import { storageKeys } from '@/lib/storage'
 
 export type Theme = 'light' | 'dark' | 'system'
 
-export interface ThemeContextValue {
-  theme: Theme
-  setTheme: (theme: Theme) => void
-}
-
-export const ThemeContext = createContext<ThemeContextValue | null>(null)
-
+/** The theme setting, shared by every component through useStoredState (no provider needed). */
 export function useTheme() {
-  const value = useContext(ThemeContext)
-  if (!value) throw new Error('useTheme must be used inside <ThemeProvider>')
-  return value
+  const [theme, setTheme] = useStoredState<Theme>(storageKeys.theme, 'system')
+  return { theme, setTheme }
 }

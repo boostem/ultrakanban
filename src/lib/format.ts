@@ -159,29 +159,18 @@ export function formatModel(model: string) {
   return /^[a-z]+$/i.test(model) ? capitalized(model) : model
 }
 
-/** Where the board's agent runs a ticket: in a Docker container or directly on the machine. */
-export const dockerLabel = (docker: boolean) => (docker ? 'Docker' : 'On the machine')
-
 /** Whether the board's auto-merge merges a ticket's pull request once it is ready (see `Ticket.noAutoMerge`). */
 export const autoMergeLabel = (noAutoMerge: boolean) => (noAutoMerge ? "Don't merge automatically" : 'When ready')
 
 /** Whether the board's agent works a ticket with ultracode (multi-agent workflows) on (see `Ticket.agentUltracode`). */
 export const ultracodeLabel = (ultracode: boolean) => (ultracode ? 'On' : 'Off')
 
-/** The board's own setting for where its agent runs tickets, for a ticket that follows it. */
-export const boardDockerLabel = (docker: boolean) => `Board default (${docker ? 'Docker' : 'on the machine'})`
-
 /**
  * The ticket's agent options that differ from the board's defaults, for the ticket dialog's "Agent options" row:
- * "Board defaults" when none is set, else what is overridden (for example "Docker, ultracode, no auto-merge").
+ * "Board defaults" when none is set, else what is overridden (for example "Ultracode, no auto-merge").
  */
-export function agentOptionsLabel(ticket: {
-  agentDocker: boolean | null
-  agentUltracode: boolean
-  noAutoMerge: boolean
-}) {
+export function agentOptionsLabel(ticket: { agentUltracode: boolean; noAutoMerge: boolean }) {
   const parts: string[] = []
-  if (ticket.agentDocker !== null) parts.push(ticket.agentDocker ? 'Docker' : 'on the machine')
   if (ticket.agentUltracode) parts.push('ultracode')
   if (ticket.noAutoMerge) parts.push('no auto-merge')
   if (!parts.length) return 'Board defaults'

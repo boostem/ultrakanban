@@ -1,5 +1,4 @@
 import {
-  ContainerIcon,
   CpuIcon,
   GaugeIcon,
   HandIcon,
@@ -57,7 +56,7 @@ export function TicketProperties({ ticket }: { ticket: Ticket }) {
   const epic = ticket.epicId ? epicsById.get(ticket.epicId) : undefined
   const outsider = outsideAgent(ticket, detail.board, column)
   const showAgentOptions = detail.board.agentEnabled || detail.board.autoMerge
-  const agentOptionsSet = ticket.agentDocker !== null || ticket.agentUltracode || ticket.noAutoMerge
+  const agentOptionsSet = ticket.agentUltracode || ticket.noAutoMerge
   const showModel = detail.board.agentEnabled || ticket.agentModel !== null
   const showEffort = detail.board.agentEnabled || ticket.agentEffort !== null
   const showSuggested = detail.board.agentEnabled
@@ -223,9 +222,9 @@ export function TicketProperties({ ticket }: { ticket: Ticket }) {
               variant="ghost"
               size="sm"
               className={cn(triggerClass, !agentOptionsSet && 'text-muted-foreground')}
-              title="Where the agent runs this ticket, ultracode and auto-merge"
+              title="Ultracode and auto-merge for this ticket"
             >
-              {ticket.noAutoMerge ? <HandIcon /> : ticket.agentDocker ? <ContainerIcon /> : <SlidersHorizontalIcon />}
+              {ticket.noAutoMerge ? <HandIcon /> : <SlidersHorizontalIcon />}
               {agentOptionsLabel(ticket)}
             </Button>
           </AgentOptionsPicker>

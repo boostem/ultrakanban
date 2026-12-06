@@ -27,7 +27,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useActor } from '@/hooks/use-actor'
 import { swatch } from '@/lib/colors'
-import { autoMergeLabel, boardDockerLabel, dockerLabel, formatModel, ultracodeLabel } from '@/lib/format'
+import { autoMergeLabel, boardDockerLabel, formatModel, ultracodeLabel } from '@/lib/format'
 import { PRIORITIES_DESC, PRIORITY_LABELS } from '@/lib/priority'
 import { cn } from '@/lib/utils'
 import { useBoardContext } from '../board/board-context'
@@ -181,17 +181,14 @@ export function ModelPicker({ value, onChange, children }: PickerProps<string | 
   )
 }
 
-const BOARD_DOCKER = '__board'
-
 export interface AgentOptions {
-  agentDocker: boolean | null
   agentUltracode: boolean
   noAutoMerge: boolean
 }
 
 /**
- * The ticket's per-ticket agent overrides in one menu: where the agent runs it (`null` follows the board), whether
- * with ultracode, and whether auto-merge merges its pull request. `showAgent` and `showAutoMerge` hide the groups the
+ * The ticket's per-ticket agent overrides in one menu: whether the agent works it with ultracode, and whether
+ * auto-merge merges its pull request. `showAgent` and `showAutoMerge` hide the groups the
  * board doesn't use (a group still shows while its option is overridden, so it can be cleared).
  */
 export function AgentOptionsPicker({
@@ -207,32 +204,14 @@ export function AgentOptionsPicker({
   showAutoMerge: boolean
   children: ReactNode
 }) {
-  const { detail } = useBoardContext()
-  const showDocker = showAgent || value.agentDocker !== null
   const showUltracode = showAgent || value.agentUltracode
   const showMerge = showAutoMerge || value.noAutoMerge
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
-        {showDocker && (
-          <>
-            <DropdownMenuLabel className="text-xs text-muted-foreground">Agent runs in</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={value.agentDocker === null ? BOARD_DOCKER : String(value.agentDocker)}
-              onValueChange={(next) => onChange({ agentDocker: next === BOARD_DOCKER ? null : next === 'true' })}
-            >
-              <DropdownMenuRadioItem value={BOARD_DOCKER}>
-                {boardDockerLabel(detail.board.agentDocker)}
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="false">{dockerLabel(false)}</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="true">{dockerLabel(true)}</DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-          </>
-        )}
         {showUltracode && (
           <>
-            {showDocker && <DropdownMenuSeparator />}
             <DropdownMenuLabel
               className="text-xs text-muted-foreground"
               title="Runs orchestrate multi-agent workflows to plan, build and check the work: more thorough, but many times the tokens."
@@ -250,7 +229,7 @@ export function AgentOptionsPicker({
         )}
         {showMerge && (
           <>
-            {(showDocker || showUltracode) && <DropdownMenuSeparator />}
+            {showUltracode && <DropdownMenuSeparator />}
             <DropdownMenuLabel className="text-xs text-muted-foreground">Auto-merge</DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={String(value.noAutoMerge)}

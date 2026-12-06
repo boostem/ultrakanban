@@ -356,7 +356,7 @@ interface Ticket {
   dueDate: string | null // YYYY-MM-DD
   agentEffort: 'low' | 'medium' | 'high' | 'xhigh' | 'max' | null // effort the board's agent works it at (the board's when null)
   agentModel: string | null // model the board's agent works it with, an alias or full name (the board's when null)
-  agentDocker: boolean | null // the board's agent works it in a Docker container (the board's when null)
+  agentDocker: boolean | null // the board's agent works it in a Docker container (the board's when null); API-only, the UI doesn't offer it
   noAutoMerge: boolean // the board's auto-merge leaves its pull request for a person to merge (see Auto-merge)
   agentUltracode: boolean // the board's agent works it with Claude Code's ultracode on (multi-agent workflows)
   tagIds: string[]
@@ -588,7 +588,7 @@ from the `Backlog` column once the `Todo` column has none left and the `In progr
 `agentConcurrency` tickets (the loop's `TODO_COLUMN`, `BACKLOG_COLUMN` and `IN_PROGRESS_COLUMN` name them). With `agentAllSkills` off, runs only get the ultrakanban skill, unless the repository has skills of its own.
 With `agentDocker` on, the loop runs Claude Code in a Docker container that only sees the ticket's checkout and the
 agent's Claude, GitHub and git settings, instead of directly on the host; a ticket's own `agentDocker` (`true` or
-`false`) overrides the board's. The loop's `DOCKER_IMAGE` and `DOCKER_ARGS` choose the image and its limits.
+`false`) overrides the board's; it is set through the API only, the ticket dialog doesn't offer it. The loop's `DOCKER_IMAGE` and `DOCKER_ARGS` choose the image and its limits.
 A ticket with `agentUltracode` on is worked with Claude Code's `ultracode` setting on (the loop passes `--settings
 '{"ultracode":true}'`): its runs orchestrate multi-agent workflows for the work, which is more thorough but uses many
 times the tokens. Runs only to fix merge conflicts or failing CI never use it.

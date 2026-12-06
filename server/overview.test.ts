@@ -459,28 +459,6 @@ describe('overview', () => {
     assert.equal(later.boards.find((board) => board.id === boardId)?.costUsd, null)
   })
 
-  test('overview hides cleared agents until they do something again', async () => {
-    const agent = 'stale-agent'
-    const ticket = await addTicket({ title: 'A' })
-    await call('POST', `/tickets/${ticket.id}/claim`, { agent }, agent)
-    const listed = async () => {
-      const { body } = await call<Overview>('GET', '/overview')
-      return [body.agents.some((entry) => entry.name === agent), body.hiddenAgents.includes(agent)]
-    }
-    assert.deepEqual(await listed(), [true, false])
-
-    assert.equal((await call('POST', '/overview/hidden-agents', { names: [agent] })).status, 204)
-    assert.deepEqual(await listed(), [false, true])
-    assert.equal((await call('POST', '/overview/hidden-agents', { names: [] })).status, 400)
-
-    await call('POST', `/tickets/${ticket.id}/comments`, { body: 'Still here' }, agent)
-    assert.deepEqual(await listed(), [true, false])
-
-    await call('POST', '/overview/hidden-agents', { names: [agent] })
-    assert.equal((await call('DELETE', '/overview/hidden-agents')).status, 204)
-    assert.deepEqual(await listed(), [true, false])
-  })
-
   test('overview shows the disk space boards take: their attachments, and their agent folders as last measured', async () => {
     const boardOf = (overview: Overview, id = boardId) => overview.boards.find((entry) => entry.id === id)!
     const { body: before } = await call<Overview>('GET', '/overview')

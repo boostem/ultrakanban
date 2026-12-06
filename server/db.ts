@@ -603,6 +603,10 @@ export const MIGRATIONS = [
   -- How the board merges pull requests ('merge', 'squash' or 'rebase'); NULL takes the first one the repository allows.
   ALTER TABLE boards ADD COLUMN merge_method TEXT;
   `,
+  `
+  -- Clearing agents from the overview was removed: idle agents fold into a group and age out of the range.
+  DROP TABLE IF EXISTS hidden_agents;
+  `,
 ]
 
 export const databasePath = process.env.ULTRAKANBAN_DB ?? 'data/ultrakanban.db'

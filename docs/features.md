@@ -65,7 +65,7 @@
   the board agents read stay small; search still finds them and the filter menu can show them
 - **Overview**: a dashboard across all boards (`/overview`): which agents are working on what right now, time
   worked, tokens used and tickets completed per agent, activity, work time and token usage per day (by type and by model, e.g. Opus or Haiku), per-board counts
-  and a cross-board feed; stale or duplicate agents can be cleared from it
+  and a cross-board feed
 - **Local repository boards**: work a git repository on the machine instead of GitHub, with local pull requests
   reviewed and merged on the board's own pull request page ([docs](agents.md#boards-with-a-local-repository))
 - **Setup page logins**: see the agents' GitHub and Claude accounts and log in to either from the Setup page

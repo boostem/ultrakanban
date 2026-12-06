@@ -4,6 +4,7 @@ import { Fragment, useState } from 'react'
 import { Link } from 'wouter'
 import { toast } from 'sonner'
 import type { LocalPullRequestComment, LocalPullRequestDetail } from '@shared/domain'
+import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { Markdown } from '@/components/common/Markdown'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { Button } from '@/components/ui/button'
@@ -68,6 +69,7 @@ function InlineCommentPlace({ comment, filesUrl }: { comment: LocalPullRequestCo
 function MergeBox({ pullRequest, filesUrl }: { pullRequest: LocalPullRequestDetail; filesUrl: string }) {
   const queryClient = useQueryClient()
   const [busy, setBusy] = useState<'merge' | 'close' | null>(null)
+  const [confirmingClose, setConfirmingClose] = useState(false)
   const { boardId, number } = pullRequest
 
   const run = async (action: 'merge' | 'close') => {
@@ -156,7 +158,7 @@ function MergeBox({ pullRequest, filesUrl }: { pullRequest: LocalPullRequestDeta
         </>
       )}
       <div className="flex gap-2">
-        <Button variant="outline" size="sm" disabled={!!busy} onClick={() => run('close')}>
+        <Button variant="outline" size="sm" disabled={!!busy} onClick={() => setConfirmingClose(true)}>
           Close pull request
         </Button>
         <Button
@@ -169,6 +171,14 @@ function MergeBox({ pullRequest, filesUrl }: { pullRequest: LocalPullRequestDeta
           {busy === 'merge' ? 'Merging…' : 'Merge pull request'}
         </Button>
       </div>
+      <ConfirmDialog
+        open={confirmingClose}
+        onOpenChange={setConfirmingClose}
+        title={`Close pull request #${number}?`}
+        description="A closed pull request can’t be reopened. Its branch and commits are kept."
+        confirmLabel="Close pull request"
+        onConfirm={() => void run('close')}
+      />
     </div>
   )
 }

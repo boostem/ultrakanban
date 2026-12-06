@@ -13,7 +13,7 @@ import {
   Trash2Icon,
 } from 'lucide-react'
 import { type HTMLAttributes, useState } from 'react'
-import type { Column } from '@shared/domain'
+import { type Column, parseLocalPullRequestUrl } from '@shared/domain'
 import { ColorPicker } from '@/components/common/ColorPicker'
 import { ColorDot } from '@/components/common/TagChip'
 import { Button } from '@/components/ui/button'
@@ -84,7 +84,9 @@ export function ColumnHeader({
     detail.tickets.some(
       (ticket) =>
         ticket.columnId === column.id &&
-        (ticket.pullRequest?.state === 'open' || ticket.pullRequest?.state === 'unknown'),
+        (ticket.pullRequest?.state === 'open' || ticket.pullRequest?.state === 'unknown') &&
+        // The merge queue skips local pull requests: they are merged on their own page.
+        !parseLocalPullRequestUrl(ticket.pullRequest.url),
     )
   const conflicts =
     column.id === detail.board.reviewColumnId

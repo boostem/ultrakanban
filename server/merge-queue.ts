@@ -53,7 +53,7 @@ function skipReason(pullRequest: GitHubPullRequest) {
 }
 
 /** Actor of the runs that merge boards' pull requests by themselves (the board's `autoMerge` setting). */
-export const AUTO_MERGE_ACTOR = 'auto-merge'
+const AUTO_MERGE_ACTOR = 'auto-merge'
 
 /** Whether every step of the ticket's checklist is checked (true when it has none). */
 const checklistDone = (ticket: Ticket) => parseChecklist(ticket.description).every((item) => item.checked)

@@ -34,7 +34,6 @@ describe('routing a ticket with Jev', () => {
         score: top(effort),
         probabilities: effort,
         confidence: confidence.effort,
-        legend: null,
       },
       { id: 'fully_specified', type: 'noul', probability: fullySpecified },
     ]

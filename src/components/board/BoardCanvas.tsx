@@ -4,6 +4,7 @@ import { useRef } from 'react'
 import type { Ticket } from '@shared/domain'
 import { createPortal } from 'react-dom'
 import { useCardKeyboardNav } from '@/hooks/use-card-keyboard-nav'
+import type { ReorderBlock } from '@/lib/board-view'
 import { AddColumn } from './AddColumn'
 import { useBoardContext } from './board-context'
 import { BoardColumn } from './BoardColumn'
@@ -15,7 +16,8 @@ const measuring = { droppable: { strategy: MeasuringStrategy.Always } }
 interface BoardCanvasProps {
   /** Visible ticket ids per column, in display order. */
   grouping: Record<string, string[]>
-  reorderable: boolean
+  /** Why dragging can't reorder tickets within a column, or `null` when it can. */
+  reorderBlock: ReorderBlock
   /** Whether a search or filter narrows the board. */
   filtered: boolean
   showArchived: boolean
@@ -28,7 +30,7 @@ interface BoardCanvasProps {
 
 export function BoardCanvas({
   grouping,
-  reorderable,
+  reorderBlock,
   filtered,
   showArchived,
   onOpenTicket,
@@ -37,7 +39,7 @@ export function BoardCanvas({
 }: BoardCanvasProps) {
   const { detail, ticketsById, columnsById, moveTicket } = useBoardContext()
   const scrollerRef = useRef<HTMLDivElement>(null)
-  const dnd = useBoardDnd(grouping, reorderable, scrollerRef)
+  const dnd = useBoardDnd(grouping, reorderBlock, scrollerRef)
   const activeTicket = dnd.active?.type === 'ticket' ? ticketsById.get(dnd.active.id) : undefined
   const activeColumn = dnd.active?.type === 'column' ? columnsById.get(dnd.active.id) : undefined
   const columnIds = detail.columns.map((column) => column.id)
@@ -57,7 +59,7 @@ export function BoardCanvas({
               column={column}
               ticketIds={dnd.grouping[column.id] ?? []}
               dropTarget={!!activeTicket && dnd.grouping[column.id]?.includes(activeTicket.id)}
-              reorderable={reorderable}
+              reorderable={!reorderBlock}
               filtered={filtered}
               showArchived={showArchived}
               onOpenTicket={onOpenTicket}

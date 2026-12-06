@@ -14,9 +14,9 @@ export function SortMenu({ value, onChange }: { value: SortKey; onChange: (sort:
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button variant={value === 'manual' ? 'outline' : 'secondary'} size="sm">
           <ArrowDownUpIcon />
-          <span className="hidden sm:inline">{SORT_OPTIONS[value]}</span>
+          <span className="hidden sm:inline">{value === 'manual' ? 'Sort' : `Sort: ${SORT_OPTIONS[value]}`}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-48">

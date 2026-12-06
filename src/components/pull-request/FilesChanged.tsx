@@ -122,22 +122,21 @@ function FileDiff({ file, pullRequest, comments, conflicted }: FileDiffProps) {
                       const style = LINE_STYLES[line.type]
                       return (
                         <Fragment key={index}>
-                          <tr
-                            className={cn('group/line cursor-pointer', style.row, 'hover:brightness-95')}
-                            title="Comment on this line"
-                            // Not when the click ends selecting text to copy.
-                            onClick={() => !window.getSelection()?.toString() && setCommenting(key)}
-                          >
+                          <tr className={cn('group/line', style.row, 'hover:brightness-95')}>
                             <td
                               className={cn(
                                 'relative w-12 min-w-12 border-r px-2 text-right text-muted-foreground select-none',
                                 style.gutter,
                               )}
                             >
-                              <PlusIcon
-                                aria-hidden
-                                className="absolute top-0.5 -right-2 z-1 hidden size-4 rounded bg-blue-600 p-0.5 text-white group-hover/line:block"
-                              />
+                              <button
+                                type="button"
+                                aria-label={`Comment on line ${place.line}`}
+                                className="absolute top-0.5 -right-2 z-1 flex size-4 items-center justify-center rounded bg-blue-600 text-white opacity-0 outline-none group-hover/line:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
+                                onClick={() => setCommenting(key)}
+                              >
+                                <PlusIcon aria-hidden className="size-3" />
+                              </button>
                               {line.oldLine ?? ''}
                             </td>
                             <td

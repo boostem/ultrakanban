@@ -5,12 +5,13 @@ description: Work tickets from an ultrakanban board - claim a ticket, read its c
 
 # Working from an ultrakanban board
 
-The board is an HTTP API. Full reference: `GET $KANBAN/api` (markdown). Every write is atomic, so several
+The board is an HTTP API. Full reference: `GET $KANBAN/api` (markdown, about 120 KB: list its headings
+with `curl -s $KANBAN/api | grep -n '^#'` and print only the section you need with `sed -n`). Every write is atomic, so several
 agents can work the same board safely.
 
 ## Setup
 
-- `KANBAN` — the board's base URL, e.g. `http://localhost:8080`. Ask the user if you don't have it.
+- `KANBAN` — the board's base URL, e.g. `http://localhost:4317`. Ask the user if you don't have it.
 - `BOARD` — the board id. List boards with `curl -s $KANBAN/api/boards`; ask the user which one if several.
 - Read the board's description once (`curl -s "$KANBAN/api/boards/$BOARD?compact=1" | jq -r .board.description`): it is where
   people put what the board is for and the conventions every ticket on it should follow. Follow them unless a ticket
@@ -21,8 +22,6 @@ agents can work the same board safely.
   `claude/claude-opus-5-5/high`. When you are given a name (the board's agent loop always gives one), use exactly
   that. Otherwise build it this way, with `claude` as the agent for Claude Code, and never make one up: the board
   and its dashboard group work by name, so the same model and effort must always show up under the same name.
-  Other agents name themselves the same way, e.g. `codex/gpt-5.1-codex/medium`, with `default` as the effort for a
-  model that has no effort levels, e.g. `opencode/qwen3-coder:30b/default`.
 
 ## Working rules
 
@@ -33,36 +32,29 @@ agents can work the same board safely.
 - **A fresh agent per ticket.** When you are orchestrating, spawn a new subagent for each ticket and give it
   only the ticket id and this skill. Let it finish and report back before spawning the next one. This keeps
   each agent's context small — never carry one agent through several tickets.
-- **Don't loop for days in one session.** A Claude Code process keeps growing in memory (and eventually swap)
-  the longer it runs, even when its subagents are fresh, and only gives it back when it exits. To work a board
-  unattended, switch on the board's agent instead (Board settings, with the services from the ultrakanban
-  repository's `scripts/install-services.sh` installed): it runs `scripts/agent-loop.sh` outside Claude Code, which
-  starts a new short-lived `claude -p` for each ticket it claims and each time one of its tickets gets feedback.
-  Don't use `/loop` or a long-lived orchestrator session for this.
+- **Don't loop for days in one session** (no `/loop` or long-lived orchestrator): to work a board unattended, switch on
+  the board's agent (Board settings), which starts a short-lived `claude -p` per ticket and per round of feedback.
 - **Read before you write.** Ticket comments and pull request review comments are how humans steer you.
 - **Read again before you finish.** People often comment while you work. Just before you submit a ticket for review
   or post your closing comment, read its activity again (and, if it has one, the pull request's comments) and handle
   whatever came in since you last looked, so your summary doesn't skip it.
 - **Never move a ticket to the done column.** It moves there by itself when the pull request is merged.
-- **People move tickets too, and their moves count.** If someone moves your ticket back to Todo or a column before
-  it (such as Backlog), to Cancelled, or unassigns or reassigns it, it is no longer yours to work: stop, don't
-  claim it back, move it or submit it for review, and say in a ticket comment what you had done (e.g. the branch you
-  pushed). If someone moves it from review back to In progress, they want more work on it: find out what from their
+- **People move tickets too, and their moves count.** If someone moves your ticket back to Todo or before it, to
+  Cancelled, or unassigns or reassigns it, it is no longer yours: stop, don't claim, move or submit it, and say in a
+  ticket comment what you had done (e.g. the branch you pushed). If someone moves it from review back to In progress, they want more work on it: find out what from their
   comments, or ask in a ticket comment. Moving it into review yourself is still how you submit it. Re-read the
   ticket (`GET /api/tickets/$TICKET`) before you submit it for review, to be sure it is still yours.
-- **Mark a ticket blocked before you hand it back for being blocked.** If a ticket can't be worked yet because it
-  waits for something else, don't just release it: `claim-next` would give it straight back to the next run, which
-  spends tokens finding out the same thing. First mark it so `claim-next` skips it: append `Blocked by #12` to its
+- **Mark a ticket blocked before you hand it back for being blocked.** If it waits for something else, don't just
+  release it (`claim-next` would hand it straight back): first mark it so `claim-next` skips it. Append `Blocked by #12` to its
   description when it waits for another ticket (it becomes claimable again by itself once #12 is done), or tag it
   `blocked` when it waits for something off the board (a person has to remove the tag). Update it with
   `PATCH /api/tickets/$TICKET` and `ifVersion`, keeping its other tags. Then say why in a ticket comment and release
   it (`POST /api/tickets/$TICKET/release` with `{"agent":"<you>","moveTo":"<the column it came from>"}`).
-- **Keep your context small.** Everything a command prints stays in the conversation and is sent again with every
-  later step, so most of a run's tokens are re-reads of old output. Search first (`grep -n`) and read the lines you
+- **Keep your context small.** Everything a command prints is sent again with every later step. Search first (`grep -n`) and read the lines you
   need (`sed -n 120,180p`) instead of printing whole large files; ask the board for lean JSON (`?compact=1` lists
   tickets without their descriptions, `?column=` and `?assignee=` filter `/boards/$BOARD/tickets`, `?afterId=` and
   `?type=comment` trim a ticket's activity) and trim the rest with `jq`; print only the failures and summary of long
-  test or build output; and look at each screenshot once, cropped to what changed, rather than reading full-page captures again.
+  test or build output; look at each screenshot once, cropped to what changed.
 
 ## 1. Claim a ticket
 
@@ -72,7 +64,7 @@ curl -s -X POST $KANBAN/api/boards/$BOARD/tickets/claim-next \
   -d "{\"agent\":\"$ME\",\"column\":\"Todo\",\"moveTo\":\"In progress\"}"
 ```
 
-Only one agent can win a ticket. `404 no_ticket_available` means there is nothing to do: stop and report that.
+Only one agent wins a ticket. `404 no_ticket_available`: nothing to do, stop and report that.
 It skips blocked tickets: tagged `blocked`, waiting for an unfinished ticket (`blocked by #12`, `depends on #12`), or
 with unfinished sub-tickets.
 `429 usage_reserve_reached` means the rest of the week's or the session's Claude usage is kept for people: don't claim
@@ -86,18 +78,17 @@ curl -s $KANBAN/api/tickets/$TICKET            # title, description (markdown), 
 curl -s "$KANBAN/api/tickets/$TICKET/activity?type=comment"   # its comments, oldest first
 ```
 
-Leave out `?type=comment` for its whole history (moves, claims, plans, pull request events). Note the `id` of the
+Leave out `?type=comment` for its whole history. Note the `id` of the
 newest entry you read: `?afterId=<id>` later lists only what came after it.
 
-Follow any checklist (`- [ ] step`) in the description, and check its steps off on the board as you go (see below). Comments often contain corrections that are newer than the
+Follow any checklist (`- [ ] step`) in the description (see section 4). Comments often contain corrections that are newer than the
 description — treat the newest instruction as the one that counts. If they conflict with the description or
 are unclear, ask in a comment and stop rather than guessing.
 
 ## 3. Post your plan and size estimate
 
-Once you have read the ticket and looked at the code it touches, and before you start the work, post a short plan
-(what you will change and how, in a few lines of markdown) with your estimate of the ticket's size: `S` for a small,
-contained change, `M` for a change across a few files, `L` for a large one across several areas or with open questions.
+Once you have read the ticket and the code it touches, and before you start, post a short markdown plan with the
+ticket's size: `S` small and contained, `M` across a few files, `L` large, across several areas or with open questions.
 
 ```sh
 curl -s -X POST $KANBAN/api/tickets/$TICKET/plan \
@@ -105,21 +96,19 @@ curl -s -X POST $KANBAN/api/tickets/$TICKET/plan \
   -d "{\"agent\":\"$ME\",\"estimate\":\"M\",\"plan\":\"<markdown>\"}"
 ```
 
-The board may hold tickets of that size for approval: then the response has `"approval": "pending"`. Stop there, don't
-work the ticket, and exit: the plan is on the ticket for a person to read, and approving it (`"approval": "approved"`)
-is your go-ahead. A comment on it meanwhile may ask for a different plan: answer it, post the revised plan, and wait
+If the board holds tickets of that size for approval, the response has `"approval": "pending"`: stop, don't work the
+ticket, and exit. A person approving it (`"approval": "approved"`) is your go-ahead. A comment on it meanwhile may ask for a different plan: answer it, post the revised plan, and wait
 again. Never approve your own plan. Post one plan when you start a ticket, not with every run on it; post it again only
 when the plan changes a lot.
 
-When the board holds no tickets for approval (the board's `approvalSize` is null in `GET /api/boards/$BOARD`), nobody
-reads the plan before you start: for a small ticket a one-line plan with the estimate is enough, or skip it.
+When the board holds no tickets for approval (`approvalSize` null in `GET /api/boards/$BOARD`), a one-line plan is
+enough for a small ticket, or skip it.
 
 ## 4. Work, and report as you go
 
 If the description has a checklist, check off each step on the board as soon as you finish it (0-based, in the order
 they appear) instead of editing the description. Do it then, not all at once before you submit: people follow the
-ticket's progress by its checklist. Make its steps your task list, so checking one off on the board is part of finishing
-it. Check off only what you did. Leave a step you skipped or that turned out not to apply unchecked and say why in your
+ticket's progress by it. Check off only what you did. Leave a step you skipped or that turned out not to apply unchecked and say why in your
 review comment: a person decides, and the board's auto-merge waits until every step is checked.
 
 ```sh
@@ -128,7 +117,7 @@ curl -s -X POST $KANBAN/api/tickets/$TICKET/checklist/0 \
   -H 'Content-Type: application/json' -H "X-Actor: $ME" -d '{"checked":true}'
 ```
 
-Post a comment when you start something long, make a notable decision, or get blocked:
+Comment when you start something long, make a notable decision, or get blocked:
 
 ```sh
 curl -s -X POST $KANBAN/api/tickets/$TICKET/comments \
@@ -137,9 +126,8 @@ curl -s -X POST $KANBAN/api/tickets/$TICKET/comments \
 
 ## 5. Attach screenshots of visible changes
 
-If the change is visible (UI, styling, charts, CLI output), attach screenshots or a short screen recording so
-reviewers can see the result without running it. PNG, JPEG, GIF, WebP, MP4 or WebM are shown inline; any other file
-(logs, archives) can be attached too and is offered as a download. Up to 25 MB each:
+If the change is visible (UI, styling, charts, CLI output), attach screenshots or a short recording. PNG, JPEG, GIF,
+WebP, MP4 and WebM are shown inline, other files are downloads. Up to 25 MB each:
 
 ```sh
 curl -s -X POST $KANBAN/api/tickets/$TICKET/attachments -H "X-Actor: $ME" -F file=@screenshot.png
@@ -147,10 +135,8 @@ curl -s -X POST $KANBAN/api/tickets/$TICKET/attachments -H "X-Actor: $ME" -F fil
 
 ## 6. Open a pull request and submit for review
 
-Push a branch, open the pull request, then submit the ticket with it. First read the ticket's activity again for
-comments that came in while you worked, and handle them. Look at its checklist too
-(`GET /api/tickets/$TICKET/checklist`): every step you did should be checked already, and the comment should say why
-any step is still unchecked.
+Push a branch, open the pull request, then submit the ticket with it. First read the activity again (see Working
+rules) and check the checklist (`GET /api/tickets/$TICKET/checklist`, see section 4).
 
 ```sh
 curl -s -X POST $KANBAN/api/tickets/$TICKET/review \
@@ -180,10 +166,9 @@ gh pr checks $PR_URL                           # failing CI is feedback too
 ```
 
 Address every point: push fixes, re-attach screenshots if the UI changed, reply on the pull request, and
-comment on the ticket summarising what you changed. Resolve merge conflicts by rebasing the pull request's branch onto
-the base branch (`git fetch origin && git rebase origin/<base>`), not by merging it in: merge commits tangle the
-history and make it easy to lose a feature in a bad resolution. Resolve each conflict by keeping both sides' changes,
-never by dropping what the base branch added; afterwards `git diff origin/<base>...HEAD` should show only the pull
+summarise in a ticket comment. Resolve merge conflicts by rebasing the pull request's branch onto
+the base branch (`git fetch origin && git rebase origin/<base>`), not by merging it in. Keep both sides' changes in
+each conflict, never dropping what the base branch added; afterwards `git diff origin/<base>...HEAD` should show only the pull
 request's own changes. Then push with `git push --force-with-lease` (never a plain `--force`). Then wait for the merge — the ticket moves to the done column on its own. If the pull
 request is closed without merging, comment on the ticket saying why and release it into the board's Cancelled
 column: `POST /api/tickets/$TICKET/release` with `{"agent":"<you>","moveTo":"Cancelled"}` (if the board has no
@@ -195,24 +180,12 @@ End every pull request comment, review and inline reply you post with this line,
 <!-- ultrakanban:<your name> -->
 ```
 
-It is invisible on GitHub. You usually post from the same GitHub account as the people reviewing you, so this
-marker is how `scripts/agent-loop.sh` tells your replies apart from their feedback.
-
-In a non-interactive run (`claude -p`, e.g. started by `scripts/agent-loop.sh`), don't wait for review: handle
-the feedback the prompt lists (and anything else new, including what comes in while you work), finish with a ticket
-comment summarising what you did, then exit. The loop starts a new run when more feedback arrives. In the agent's own clone, the loop starts each run
-on a freshly fetched checkout with no local changes: the default branch for a new ticket (create your branch from
-it), or the pull request's branch for feedback on a pull request (commit on top of it and push). The exception is a
-ticket whose previous run stopped before it finished (Claude usage ran out, the loop was restarted, the run failed,
-or a person stopped it): the loop puts that run's branch, commits and uncommitted changes back, and where it can it
-resumes the run's own conversation. The prompt says when it does; carry on from there instead of starting over. A
-person who stopped your run did it to redirect you: their newest comments win over what you had planned.
+It is invisible on GitHub, and is how `scripts/agent-loop.sh` tells your replies apart from reviewers' feedback.
 
 Failing CI isn't always about the code. Before fixing a failing check, read the failing job's log
-(`gh run view <run id> --log-failed`). If the failure doesn't come from the code (billing or spending limits,
-runners that didn't start or were lost, infrastructure, a flaky test unrelated to the change, missing secrets),
-don't push anything, not even an empty commit to re-trigger CI: explain what you found in a ticket comment and
-stop there. A human has to fix CI.
+(`gh run view <run id> --log-failed`). If it doesn't come from the code (billing limits, lost runners,
+infrastructure, an unrelated flaky test, missing secrets), push nothing, not even an empty commit: explain it in a
+ticket comment and stop. A human has to fix CI.
 
 ## Local pull requests
 
@@ -228,8 +201,7 @@ curl -s -X POST $KANBAN/api/tickets/$TICKET/local-pull-request \
 ```
 
 Its `url` is `/b/$BOARD/pr/<number>`: submit the ticket for review with it as the `pullRequest`, as above. A person
-reviews it on the board and merges it there, which moves the ticket to the done column; closing it cancels the ticket,
-as on GitHub. There is no CI. Feedback is in its comments; inline ones have a `path`, `line` and `side` (`right` for
+reviews and merges it on the board (closing it cancels the ticket). There is no CI. Feedback is in its comments; inline ones have a `path`, `line` and `side` (`right` for
 the head's version of the file, `left` for the base's):
 
 ```sh
@@ -269,8 +241,8 @@ curl -s -X POST $KANBAN/api/boards/$BOARD/tickets \
   -d '{"title":"...","description":"markdown, use - [ ] for steps","column":"Todo","priority":"high","tags":["bug"],"agentModel":"sonnet","agentEffort":"medium"}'
 ```
 
-Pick `agentModel` and `agentEffort` for each ticket you file: the board's agent works it with them, so the cheapest
-setting that can do the work well saves tokens. Omit both (the board's defaults) when unsure, or when asked to. On a
+Pick `agentModel` and `agentEffort` for each ticket: the board's agent works it with them, so pick the cheapest that
+can do it well. Omit both (the board's defaults) when unsure, or when asked to. On a
 board that routes with Jev (`jevEnabled`, `jevMode` `on`), leave them out: the claim picks the model and effort from
 the ticket, and a setting you name overrides that.
 
@@ -285,8 +257,7 @@ returns the cheapest model and effort that finished tickets like it (`suggestion
 
 ### Grouping tickets in an epic
 
-When you file several tickets that together make up one larger feature, group them in an epic so people can follow
-and filter the feature as a whole. Look for a fitting one first (`GET $KANBAN/api/boards/$BOARD/epics`), otherwise
+Group several tickets that together make up one larger feature in an epic. Look for a fitting one first (`GET $KANBAN/api/boards/$BOARD/epics`), otherwise
 create it with a short description of the feature:
 
 ```sh
@@ -309,8 +280,8 @@ curl -s -X POST $KANBAN/api/tickets/$TICKET/children \
   -d '{"title":"...","description":"...","column":"Todo","agentModel":"sonnet","agentEffort":"medium"}'
 ```
 
-Each links back to the parent, whose card shows how many are finished. The parent waits for them: `claim-next` skips
-it until they are all finished, then hands it out again for whatever is left. So once they exist, comment on the parent
+`claim-next` skips the parent until they are all finished, then hands it out again for whatever is left. So once
+they exist, comment on the parent
 with what you split it into and release it back to its column (`POST /api/tickets/$TICKET/release` with
 `{"agent":"<you>","moveTo":"Todo"}`). `GET /api/tickets/$TICKET/children` lists them. Sub-tickets waiting on one
 another say so in their descriptions (`Blocked by #12`).

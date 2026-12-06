@@ -118,7 +118,7 @@ export function cachedJevPick(ticketId: string, contentKey: string): RoutingPick
 }
 
 /**
- * Records how a ticket that was just claimed is routed (docs/JEV.md, item 8): the setting it is worked at and where it
+ * Records how a ticket that was just claimed is routed (docs/API.md#routing): the setting it is worked at and where it
  * came from (`routed` on a board that routes with Jev, else its own setting or the board's default), and what the
  * history suggestion and Jev (`jev`, asked beforehand on a board that routes with it) picked, so the sources can be
  * compared later. Jev's tokens (`jevUsage`, when it was asked this time) are recorded as a run on the ticket, and its

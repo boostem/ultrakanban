@@ -23,7 +23,7 @@ import { listTags } from './store/tags.ts'
 import { typesafeKey } from './typesafe.ts'
 
 /**
- * Everything Jev is asked when it routes a ticket (docs/JEV.md, item 4), kept here so it can be tuned in one place.
+ * Everything Jev is asked when it routes a ticket (docs/API.md#routing), kept here so it can be tuned in one place.
  * The model criteria follow the skill's guidance on picking `agentModel` (.claude/skills/ultrakanban/SKILL.md).
  */
 const MODEL_CRITERIA: Record<string, string> = {

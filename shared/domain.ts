@@ -1062,7 +1062,7 @@ export interface RoutingPick {
 
 /**
  * The model and effort a claimed ticket is worked at on a board that routes with Jev (`jevMode` `on`), and the source
- * that won (docs/JEV.md, item 5): the ticket's own setting, else Jev's pick at or above the board's threshold, else the
+ * that won (docs/API.md#routing): the ticket's own setting, else Jev's pick at or above the board's threshold, else the
  * history suggestion when it is built on `HISTORY_MIN_TICKETS` similar tickets, else the board's default. Returned as
  * `routed` by `claim`, `claim-next` and `POST /tickets/:id/route`; the ticket's own `agentModel`/`agentEffort` stay as
  * they are.
@@ -1156,7 +1156,7 @@ export interface RoutingSourceStats {
 
 /**
  * Cost per finished ticket of each routing source on tickets claimed since routing was recorded, so a board can see
- * whether Jev routes better than the history suggestion and the default before trusting it (docs/JEV.md, item 8).
+ * whether Jev routes better than the history suggestion and the default before trusting it (docs/API.md#routing).
  */
 export interface RoutingComparison {
   /** `usd` when every compared source has a cost in US dollars, else `tokens` (weighted by kind). */

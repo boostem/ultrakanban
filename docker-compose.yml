@@ -19,7 +19,7 @@ services:
       # Your home directory, which ~/ in a board's local repository path stands for
       ULTRAKANBAN_HOME: ${ULTRAKANBAN_HOME:-}
     volumes:
-      # Database and attachments. See README for importing an existing board and for backups.
+      # Database and attachments. See docs/running.md for importing an existing board and for backups.
       - ultrakanban-data:/app/data
       # Your home directory at the same path (ULTRAKANBAN_HOME in .env, which scripts/setup.sh sets), so boards can have
       # local repositories in it. Without it, an empty volume.

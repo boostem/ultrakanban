@@ -1,7 +1,7 @@
 # Features
 
 - **Boards**: create from templates, switch quickly, rename, export to and import from JSON files
-- **Columns**: add, rename, recolor, reorder by drag or menu, WIP limits, delete (optionally moving tickets)
+- **Columns**: add, rename, recolor, reorder by drag or menu, delete (optionally moving tickets); a WIP limit set through the API shows as `count / limit`
 - **Tickets**: markdown description in a rich editor (headings, lists, checklists, code, links), priority,
   assignee, tags, comments, full activity history, shareable links (`?ticket=<id>`)
 - **View**: search, filter by priority/tag/assignee, sort by manual order, priority, recency or title

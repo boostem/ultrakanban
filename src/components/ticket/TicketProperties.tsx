@@ -113,9 +113,12 @@ export function TicketProperties({ ticket }: { ticket: Ticket }) {
           </Button>
         </AssigneePicker>
         {outsider && (
-          <p className="flex gap-1.5 px-2 pb-1 text-xs text-violet-700 dark:text-violet-300">
-            <UnplugIcon className="mt-0.5 size-3 shrink-0" />
-            {outsideAgentNote(detail.board)}
+          <p
+            className="flex min-w-0 items-center gap-1.5 px-2 pb-1 text-xs text-violet-700 dark:text-violet-300"
+            title={outsideAgentNote(detail.board)}
+          >
+            <UnplugIcon className="size-3 shrink-0" />
+            <span className="truncate">External agent · not run by the loop</span>
           </p>
         )}
       </Property>

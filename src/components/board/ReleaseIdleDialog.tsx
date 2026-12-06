@@ -24,6 +24,7 @@ export function ReleaseIdleDialog({ column, target, tickets, open, onOpenChange 
       title={`Move idle tickets back to “${target.name}”?`}
       description={`No agent has worked on ${tickets.length === 1 ? 'this ticket' : 'these tickets'} in “${column.name}” for ${AGENT_IDLE_MINUTES} minutes. They will be unassigned, so an agent can claim them again.`}
       confirmLabel={`Move ${count}`}
+      confirmVariant="default"
       onConfirm={() => void actions.releaseIdleTickets(column.id, target.id)}
     >
       <ul className="grid max-h-64 gap-2 overflow-y-auto text-sm">

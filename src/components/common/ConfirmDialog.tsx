@@ -17,12 +17,14 @@ interface ConfirmDialogProps {
   description: ReactNode
   confirmLabel: string
   onConfirm: () => void
+  /** The confirm button's style: red by default, the primary style for safe actions. */
+  confirmVariant?: 'destructive' | 'default'
   /** Where focus goes once the prompt closes; by default back to what opened it. */
   onCloseAutoFocus?: ComponentProps<typeof AlertDialogContent>['onCloseAutoFocus']
   children?: ReactNode
 }
 
-/** Confirmation for destructive actions. */
+/** Asks before an action; the confirm button is red unless confirmVariant is 'default'. */
 export function ConfirmDialog({
   open,
   onOpenChange,
@@ -30,6 +32,7 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   onConfirm,
+  confirmVariant = 'destructive',
   onCloseAutoFocus,
   children,
 }: ConfirmDialogProps) {
@@ -43,7 +46,7 @@ export function ConfirmDialog({
         {children}
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={onConfirm}>
+          <AlertDialogAction variant={confirmVariant} onClick={onConfirm}>
             {confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>

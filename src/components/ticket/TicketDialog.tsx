@@ -56,6 +56,15 @@ export function TicketDialog({ ticketId, onClose }: TicketDialogProps) {
     <Dialog open={!!ticket} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         showCloseButton={false}
+        // Radix listens for Escape on the document in the capture phase, before any field's own handler, so a field
+        // holding unsent text (data-keep-on-escape) can only keep the dialog open from here: blur it instead.
+        onEscapeKeyDown={(event) => {
+          const target = event.target
+          if (target instanceof HTMLElement && target.dataset.keepOnEscape !== undefined) {
+            event.preventDefault()
+            target.blur()
+          }
+        }}
         className="flex h-dvh max-h-dvh w-full max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[min(92dvh,56rem)] sm:max-w-[min(64rem,calc(100%-3rem))] sm:rounded-xl"
       >
         {ticket && <TicketDetail key={ticket.id} ticket={ticket} onClose={onClose} />}

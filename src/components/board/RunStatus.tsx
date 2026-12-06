@@ -47,7 +47,7 @@ export function RunStatus({
     <div
       className={cn(
         'mt-2 flex min-w-0 items-center gap-1.5 text-[11px]',
-        stalled || stopping ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400',
+        stalled || stopping ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400',
         className,
       )}
       title={title}

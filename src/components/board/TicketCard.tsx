@@ -39,7 +39,7 @@ import { useSelection } from './selection-context'
 
 const DUE_STYLES = {
   overdue: 'text-red-600 dark:text-red-400',
-  soon: 'text-amber-600 dark:text-amber-400',
+  soon: 'text-amber-700 dark:text-amber-400',
   later: '',
 }
 
@@ -107,7 +107,7 @@ export function TicketCard({ ticket, overlay, selecting, selected }: TicketCardP
         <span className="font-mono text-[11px] text-muted-foreground">{ticketRef(ticket.number)}</span>
         {parent && (
           <span
-            className="flex items-center gap-0.5 font-mono text-[11px] text-muted-foreground/70"
+            className="flex items-center gap-0.5 font-mono text-[11px] text-muted-foreground"
             title={`Sub-ticket of ${ticketRef(parent.number)}: ${parent.title}`}
           >
             <CornerLeftUpIcon className="size-3" />
@@ -158,7 +158,7 @@ export function TicketCard({ ticket, overlay, selecting, selected }: TicketCardP
           )}
           {blockers.length > 0 && (
             <span
-              className="flex items-center gap-1 text-amber-600 dark:text-amber-400"
+              className="flex items-center gap-1 text-amber-700 dark:text-amber-400"
               title="Waits for these tickets to be done; the agent won't take it until then"
             >
               <BanIcon />
@@ -170,8 +170,8 @@ export function TicketCard({ ticket, overlay, selecting, selected }: TicketCardP
               className={cn(
                 'flex items-center gap-1 tabular-nums',
                 subtickets.done === subtickets.total
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : 'text-amber-600 dark:text-amber-400',
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : 'text-amber-700 dark:text-amber-400',
               )}
               title={
                 subtickets.done === subtickets.total
@@ -193,7 +193,7 @@ export function TicketCard({ ticket, overlay, selecting, selected }: TicketCardP
             <span
               className={cn(
                 'flex items-center gap-1 tabular-nums',
-                checklist.done === checklist.total && 'text-emerald-600 dark:text-emerald-400',
+                checklist.done === checklist.total && 'text-emerald-700 dark:text-emerald-400',
               )}
             >
               <SquareCheckIcon />
@@ -219,7 +219,7 @@ export function TicketCard({ ticket, overlay, selecting, selected }: TicketCardP
             </span>
           )}
           {ticket.pullRequest?.conflicts && (
-            <span className="flex items-center gap-1 text-amber-600 dark:text-amber-400" title={CONFLICTS_HINT}>
+            <span className="flex items-center gap-1 text-amber-700 dark:text-amber-400" title={CONFLICTS_HINT}>
               <GitMergeConflictIcon />
               Conflicts
             </span>

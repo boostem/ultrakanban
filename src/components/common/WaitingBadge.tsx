@@ -19,7 +19,7 @@ export function WaitingBadge({ ticket, className }: { ticket: Ticket; className?
   if (!ticket.waitingSince) return null
   return (
     <span
-      className={cn('flex shrink-0 items-center gap-1 text-sky-600 dark:text-sky-400', className)}
+      className={cn('flex shrink-0 items-center gap-1 text-sky-700 dark:text-sky-400', className)}
       title={`${ticket.assignee} commented on ${formatDateTime(ticket.waitingSince)} and is waiting for an answer`}
     >
       <MessageCircleQuestionIcon />

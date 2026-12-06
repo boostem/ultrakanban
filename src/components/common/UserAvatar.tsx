@@ -24,7 +24,10 @@ export function UserAvatar({
     <Avatar size={size === 'xs' ? 'sm' : size} className={cn(size === 'xs' && 'size-5', className)} title={name}>
       <AvatarFallback
         style={swatch(colorForName(name))}
-        className={cn('bg-(--swatch)/20 font-semibold text-(--swatch)', size === 'xs' ? 'text-[9px]!' : 'text-[10px]!')}
+        className={cn(
+          'bg-(--swatch)/20 font-semibold text-[color-mix(in_oklab,var(--swatch)_60%,var(--foreground))]',
+          size === 'xs' ? 'text-[9px]!' : 'text-[10px]!',
+        )}
       >
         {initials(name)}
       </AvatarFallback>

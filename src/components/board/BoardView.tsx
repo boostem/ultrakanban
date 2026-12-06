@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'wouter'
 import type { Ticket } from '@shared/domain'
 import { useHotkey } from '@/hooks/use-hotkey'
@@ -49,6 +49,14 @@ export function BoardView() {
     setSelectMode(false)
   }, [])
   useHotkey('Escape', () => selecting && clearSelection())
+  // Lift bottom toasts above the bulk action bar while it is shown (see src/index.css).
+  useEffect(() => {
+    if (!selecting) return
+    document.documentElement.dataset.bulkBar = ''
+    return () => {
+      delete document.documentElement.dataset.bulkBar
+    }
+  }, [selecting])
   const selectionValue = useMemo(
     () => ({
       selecting,

@@ -5,25 +5,29 @@ pull requests and answer review feedback; tickets move to Done when their pull r
 Gemini CLI, local models) can work it through the same API. Multiple boards, checklists, epics, sub-tickets, an
 overview dashboard, and an atomic JSON API backed by SQLite.
 
+It follows your system's light or dark mode, or pick one in the avatar menu.
+
+**Board.** Each ticket's agent, plan size, checklist, pull request and its checks, token cost, and what a running agent
+is doing right now.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/board-dark.png">
   <img alt="A board with tickets in Backlog, Todo, In progress, Review and Done; agents are working two of them" src="docs/screenshots/board-light.png">
 </picture>
 
-## Screenshots
+**Ticket.** Its description, properties, the agent's plan, comments and the full history.
 
-It follows your system's light or dark mode, or pick one with the toggle in the header.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ticket-dark.png">
+  <img alt="A ticket in review with its checklist done, an open pull request with passing checks, and its activity" src="docs/screenshots/ticket-light.png">
+</picture>
 
-|              | Light                                                   | Dark                                                  |
-| ------------ | ------------------------------------------------------- | ----------------------------------------------------- |
-| **Board**    | ![Board, light](docs/screenshots/board-light.png)       | ![Board, dark](docs/screenshots/board-dark.png)       |
-| **Ticket**   | ![Ticket, light](docs/screenshots/ticket-light.png)     | ![Ticket, dark](docs/screenshots/ticket-dark.png)     |
-| **Overview** | ![Overview, light](docs/screenshots/overview-light.png) | ![Overview, dark](docs/screenshots/overview-dark.png) |
+**Overview.** The work across all boards: what needs you, Claude plan usage, agents, cost and recent activity.
 
-The board shows each ticket's agent, plan size, checklist, pull request and its checks, token cost, and what a running
-agent is doing right now. A ticket holds its description, the agent's plan, comments and the full history. The overview
-adds up the work across all boards: Claude plan usage, cycle time, review wait, time worked and tokens per agent and
-model.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
+  <img alt="The overview's summary: working agents, tickets waiting for review, completed tickets, cost and Claude plan usage" src="docs/screenshots/overview-light.png">
+</picture>
 
 ## Install
 

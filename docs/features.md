@@ -3,8 +3,8 @@
 - **Boards**: create from templates, switch quickly, rename, export to and import from JSON files
 - **Columns**: add, rename, recolor, reorder by drag or menu, WIP limits, delete (optionally moving tickets)
 - **Tickets**: markdown description in a rich editor (headings, lists, checklists, code, links), priority,
-  assignee, due date, tags, comments, full activity history, shareable links (`?ticket=<id>`)
-- **View**: search, filter by priority/tag/assignee, sort by manual order, priority, due date, recency or title
+  assignee, tags, comments, full activity history, shareable links (`?ticket=<id>`)
+- **View**: search, filter by priority/tag/assignee, sort by manual order, priority, recency or title
   (saved per board)
 - **Attachments**: screenshots, screen recordings and any other files (archives, logs) on tickets (upload, drag and
   drop or paste); screenshots and recordings are shown in the ticket and its activity, other files are downloads

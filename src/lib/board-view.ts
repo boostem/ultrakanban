@@ -16,7 +16,6 @@ import { priorityRank } from './priority'
 export const SORT_OPTIONS = {
   manual: 'Manual order',
   priority: 'Priority',
-  dueDate: 'Due date',
   updatedAt: 'Recently updated',
   createdAt: 'Newest',
   title: 'Title',
@@ -115,13 +114,9 @@ export function filterTickets(
   )
 }
 
-const compareDue = (a: Ticket, b: Ticket) =>
-  a.dueDate === b.dueDate ? 0 : !a.dueDate ? 1 : !b.dueDate ? -1 : a.dueDate.localeCompare(b.dueDate)
-
 const COMPARATORS: Record<SortKey, (a: Ticket, b: Ticket) => number> = {
   manual: (a, b) => a.position - b.position,
   priority: (a, b) => priorityRank(b.priority) - priorityRank(a.priority) || a.position - b.position,
-  dueDate: (a, b) => compareDue(a, b) || a.position - b.position,
   updatedAt: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
   createdAt: (a, b) => b.createdAt.localeCompare(a.createdAt),
   cost: (a, b) => (b.usage.costUsd ?? -1) - (a.usage.costUsd ?? -1) || a.position - b.position,

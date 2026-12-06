@@ -18,9 +18,7 @@ import {
   AGENT_DEFAULTS,
   AGENT_EFFORTS,
   AGENT_MAX_CONCURRENCY,
-  AGENT_MODELS,
   type AgentEffort,
-  type AgentModelAlias,
   agentWorkerName,
   type BoardSummary,
   JEV_DEFAULTS,
@@ -201,10 +199,9 @@ function CheckboxField({
   )
 }
 
-type JevSettings = Pick<
-  BoardSummary,
-  'jevEnabled' | 'jevModels' | 'jevThreshold' | 'jevOnlyLower' | 'jevCombine' | 'jevMode'
->
+// The models Jev may pick and its confidence threshold are API-only: the form neither shows nor sends them, so stored
+// values stay as they are.
+type JevSettings = Pick<BoardSummary, 'jevEnabled' | 'jevOnlyLower' | 'jevCombine' | 'jevMode'>
 
 /** The board's "Route with Jev" settings (see docs/JEV.md); greyed out and not saved without a TypeSafe API key. */
 function JevFieldset({
@@ -216,11 +213,6 @@ function JevFieldset({
   onChange: (value: JevSettings) => void
   disabled: boolean
 }) {
-  const models = value.jevModels ?? [...AGENT_MODELS]
-  const toggleModel = (model: AgentModelAlias, checked: boolean) => {
-    const next = AGENT_MODELS.filter((each) => (each === model ? checked : models.includes(each)))
-    if (next.length) onChange({ ...value, jevModels: next.length === AGENT_MODELS.length ? null : next })
-  }
   return (
     <fieldset disabled={disabled} className="grid gap-5 border-t pt-5 disabled:opacity-50">
       <legend className="sr-only">Route with Jev</legend>
@@ -262,86 +254,40 @@ function JevFieldset({
               </SelectContent>
             </Select>
           </div>
-          <div className="grid gap-2">
-            <span className="text-sm font-medium">Models Jev may pick</span>
-            <div className="flex flex-wrap gap-x-4 gap-y-1">
-              {AGENT_MODELS.map((model) => (
-                <label key={model} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={models.includes(model)}
-                    onChange={(event) => toggleModel(model, event.target.checked)}
-                    className="size-4 accent-primary"
-                  />
-                  {model}
-                </label>
-              ))}
-            </div>
+          <div className="grid gap-1">
+            <Label htmlFor="board-settings-jev-combine">When Jev and the similar-tickets suggestion disagree</Label>
+            <Select
+              value={value.jevCombine ?? JEV_DEFAULTS.combine}
+              onValueChange={(combine) =>
+                onChange({ ...value, jevCombine: combine === JEV_DEFAULTS.combine ? null : (combine as JevCombine) })
+              }
+            >
+              <SelectTrigger id="board-settings-jev-combine" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="jev-only">Use Jev only</SelectItem>
+                <SelectItem value="jev-first">Prefer Jev (fall back to similar tickets)</SelectItem>
+                <SelectItem value="higher">Use the higher setting</SelectItem>
+                <SelectItem value="lower">Use the lower setting</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              The similar-tickets suggestion is what similar finished tickets used.
+            </p>
           </div>
-          <details className="rounded-md border p-3 [&>div]:mt-4">
-            <summary className="cursor-pointer text-sm font-medium">Advanced</summary>
-            <div className="grid gap-1">
-              <div className="flex items-center gap-2 text-sm">
-                <Label htmlFor="board-settings-jev-threshold" className="font-normal">
-                  Use its pick from a confidence of
-                </Label>
-                <Input
-                  id="board-settings-jev-threshold"
-                  type="number"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={value.jevThreshold ?? ''}
-                  onChange={(event) => {
-                    const threshold = event.target.value === '' ? null : Number(event.target.value)
-                    onChange({
-                      ...value,
-                      jevThreshold: threshold === null || Number.isNaN(threshold) ? null : threshold,
-                    })
-                  }}
-                  placeholder={String(JEV_DEFAULTS.threshold)}
-                  className="h-7 w-20"
-                />
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Below it, the similar-tickets suggestion or board setting is used.
-              </p>
-            </div>
-            <div className="grid gap-1">
-              <Label htmlFor="board-settings-jev-combine">When Jev and the similar-tickets suggestion disagree</Label>
-              <Select
-                value={value.jevCombine ?? JEV_DEFAULTS.combine}
-                onValueChange={(combine) =>
-                  onChange({ ...value, jevCombine: combine === JEV_DEFAULTS.combine ? null : (combine as JevCombine) })
-                }
-              >
-                <SelectTrigger id="board-settings-jev-combine" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="jev-only">Use Jev only</SelectItem>
-                  <SelectItem value="jev-first">Prefer Jev (fall back to similar tickets)</SelectItem>
-                  <SelectItem value="higher">Use the higher setting</SelectItem>
-                  <SelectItem value="lower">Use the lower setting</SelectItem>
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                The similar-tickets suggestion is what similar finished tickets used.
-              </p>
-            </div>
-            <div className="grid gap-1">
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={value.jevOnlyLower}
-                  onChange={(event) => onChange({ ...value, jevOnlyLower: event.target.checked })}
-                  className="size-4 accent-primary"
-                />
-                Only pick cheaper settings
-              </label>
-              <p className="pl-6 text-xs text-muted-foreground">Never above the board's agent setting.</p>
-            </div>
-          </details>
+          <div className="grid gap-1">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={value.jevOnlyLower}
+                onChange={(event) => onChange({ ...value, jevOnlyLower: event.target.checked })}
+                className="size-4 accent-primary"
+              />
+              Only pick cheaper settings
+            </label>
+            <p className="pl-6 text-xs text-muted-foreground">Never above the board's agent setting.</p>
+          </div>
         </>
       )}
     </fieldset>
@@ -454,8 +400,8 @@ export function BoardSettingsForm({ header, onClose }: { header?: ReactNode; onC
   const hasBacklog = detail.columns.some((column) => column.name.toLowerCase() === 'backlog')
   const hasTypesafeKey = !!useSetup().data?.typesafe.source
   const [jev, setJev] = useState<JevSettings>(() => {
-    const { jevEnabled, jevModels, jevThreshold, jevOnlyLower, jevCombine, jevMode } = detail.board
-    return { jevEnabled, jevModels, jevThreshold, jevOnlyLower, jevCombine, jevMode }
+    const { jevEnabled, jevOnlyLower, jevCombine, jevMode } = detail.board
+    return { jevEnabled, jevOnlyLower, jevCombine, jevMode }
   })
   // The Advanced fields start open when one of them isn't at its default, so a changed setting isn't hidden.
   const [advancedOpen] = useState(() => {

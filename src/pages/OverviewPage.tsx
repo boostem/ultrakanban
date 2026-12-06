@@ -221,12 +221,11 @@ interface SectionProps {
   /** Controls shown next to the title. */
   actions?: ReactNode
   children: ReactNode
-  className?: string
 }
 
-function Section({ title, id, actions, children, className }: SectionProps) {
+function Section({ title, id, actions, children }: SectionProps) {
   return (
-    <section id={id} className={cn('grid scroll-mt-6 grid-cols-1 content-start gap-3', className)}>
+    <section id={id} className="grid scroll-mt-6 grid-cols-1 content-start gap-3">
       <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-medium">{title}</h2>
         {actions && <div className="flex items-center gap-1">{actions}</div>}

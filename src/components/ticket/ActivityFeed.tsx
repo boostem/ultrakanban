@@ -302,9 +302,17 @@ interface CommentComposerProps {
   run: AgentRun | null
 }
 
+/** Half-written comments by ticket, so closing the dialog doesn't lose them (in memory: gone on page reload). */
+const commentDrafts = new Map<string, string>()
+
 function CommentComposer({ ticketId, pullRequest, run }: CommentComposerProps) {
   const { actions } = useBoardContext()
-  const [body, setBody] = useState('')
+  const [body, setBodyState] = useState(() => commentDrafts.get(ticketId) ?? '')
+  const setBody = (value: string) => {
+    setBodyState(value)
+    if (value) commentDrafts.set(ticketId, value)
+    else commentDrafts.delete(ticketId)
+  }
   const [sending, setSending] = useState(false)
   const [onPullRequest, setOnPullRequest] = useState(false)
   // Merged and closed pull requests aren't where review feedback goes any more.
@@ -331,6 +339,8 @@ function CommentComposer({ ticketId, pullRequest, run }: CommentComposerProps) {
         onKeyDown={(event) => {
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void submit()
         }}
+        // With text in the box, the first Escape leaves the box and the next one closes the dialog (see TicketDialog).
+        data-keep-on-escape={body.trim() ? '' : undefined}
         placeholder="Leave a comment… (markdown supported)"
         className="min-h-20 resize-y border-0 bg-transparent! shadow-none focus-visible:ring-0"
       />
@@ -404,7 +414,7 @@ export function ActivityFeed({ ticketId, pullRequest, run, assignee }: ActivityF
         )}
         {run && <LiveRunItem ticketId={ticketId} agent={assignee} run={run} />}
       </ol>
-      <CommentComposer ticketId={ticketId} pullRequest={pullRequest} run={run} />
+      <CommentComposer key={ticketId} ticketId={ticketId} pullRequest={pullRequest} run={run} />
       <AttachmentViewer ticketId={ticketId} attachment={viewing} onClose={() => setViewing(null)} />
     </section>
   )

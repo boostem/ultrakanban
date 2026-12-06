@@ -18,7 +18,7 @@ RUN mkdir -p -m 755 /etc/apt/keyrings \
 
 COPY scripts/agent-loop.sh scripts/agent-board.sh scripts/agent-supervisor.sh /opt/ultrakanban-agent/bin/
 COPY scripts/agent-loop/ /opt/ultrakanban-agent/bin/agent-loop/
-COPY .claude/skills/ultrakanban/SKILL.md /opt/ultrakanban-agent/skill/
+COPY .claude/skills/ultrakanban/SKILL.md .claude/skills/ultrakanban/WORKER.md /opt/ultrakanban-agent/skill/
 COPY deploy/agents-entrypoint.sh /opt/ultrakanban-agent/
 RUN chmod 755 /opt/ultrakanban-agent/bin/*.sh /opt/ultrakanban-agent/agents-entrypoint.sh
 

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useState } from 'react'
 import { useSearchParams } from 'wouter'
+import type { Ticket } from '@shared/domain'
 import { useHotkey } from '@/hooks/use-hotkey'
 import { useViewPrefs } from '@/hooks/use-view-prefs'
 import { Button } from '@/components/ui/button'
@@ -65,6 +66,10 @@ export function BoardView() {
   const epicIds = prefs.filter.epicIds ?? []
   // New tickets go in the epic the board is filtered to, so they don't vanish from view.
   const newTicketEpicId = epicIds.length === 1 ? epicIds[0] : null
+  const isHidden = useCallback(
+    (ticket: Ticket) => filterTickets([ticket], prefs.filter, query, tagsById, prefs.showArchived).length === 0,
+    [prefs.filter, query, tagsById, prefs.showArchived],
+  )
 
   return (
     <>
@@ -113,6 +118,8 @@ export function BoardView() {
             filtered={filtered}
             showArchived={!!prefs.showArchived}
             onOpenTicket={openTicket}
+            newTicketEpicId={newTicketEpicId}
+            isHidden={isHidden}
           />
         </SelectionContext.Provider>
       </main>

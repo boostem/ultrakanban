@@ -1,4 +1,6 @@
 import { type KeyboardEvent, useState } from 'react'
+import { toast } from 'sonner'
+import type { Ticket } from '@shared/domain'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useBoardContext } from './board-context'
@@ -7,10 +9,22 @@ interface QuickAddTicketProps {
   columnId: string
   onClose: () => void
   onCreated: () => void
+  /** The epic new tickets go in: the one the board is filtered to, if exactly one. */
+  epicId?: string | null
+  /** Whether the current search or filters hide a ticket. */
+  isHidden?: (ticket: Ticket) => boolean
+  onOpenTicket?: (ticketId: string) => void
 }
 
 /** Inline title-only ticket creation; stays open for rapid entry. */
-export function QuickAddTicket({ columnId, onClose, onCreated }: QuickAddTicketProps) {
+export function QuickAddTicket({
+  columnId,
+  onClose,
+  onCreated,
+  epicId = null,
+  isHidden,
+  onOpenTicket,
+}: QuickAddTicketProps) {
   const { actions } = useBoardContext()
   const [title, setTitle] = useState('')
 
@@ -18,8 +32,13 @@ export function QuickAddTicket({ columnId, onClose, onCreated }: QuickAddTicketP
     const trimmed = title.trim()
     if (!trimmed) return onClose()
     setTitle('')
-    await actions.createTicket({ title: trimmed, column: columnId })
+    const ticket = await actions.createTicket({ title: trimmed, column: columnId, ...(epicId ? { epic: epicId } : {}) })
     onCreated()
+    if (ticket && isHidden?.(ticket)) {
+      toast(`#${ticket.number} added, but your search or filters hide it`, {
+        action: onOpenTicket && { label: 'Open', onClick: () => onOpenTicket(ticket.id) },
+      })
+    }
   }
 
   const onKeyDown = (event: KeyboardEvent) => {

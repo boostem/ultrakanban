@@ -2,7 +2,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities'
 import { PlusIcon } from 'lucide-react'
 import { useRef, useState } from 'react'
-import type { Column } from '@shared/domain'
+import type { Column, Ticket } from '@shared/domain'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useBoardContext } from './board-context'
@@ -24,6 +24,10 @@ interface BoardColumnProps {
   filtered?: boolean
   showArchived?: boolean
   onOpenTicket: (ticketId: string) => void
+  /** The epic quick-added tickets go in. */
+  newTicketEpicId?: string | null
+  /** Whether the current search or filters hide a ticket. */
+  isHidden?: (ticket: Ticket) => boolean
 }
 
 export function BoardColumn({
@@ -34,6 +38,8 @@ export function BoardColumn({
   filtered,
   showArchived,
   onOpenTicket,
+  newTicketEpicId,
+  isHidden,
 }: BoardColumnProps) {
   const { detail, ticketsById } = useBoardContext()
   const [adding, setAdding] = useState(false)
@@ -81,7 +87,14 @@ export function BoardColumn({
           })}
         </SortableContext>
         {adding ? (
-          <QuickAddTicket columnId={column.id} onClose={() => setAdding(false)} onCreated={scrollToEnd} />
+          <QuickAddTicket
+            columnId={column.id}
+            onClose={() => setAdding(false)}
+            onCreated={scrollToEnd}
+            epicId={newTicketEpicId}
+            isHidden={isHidden}
+            onOpenTicket={onOpenTicket}
+          />
         ) : (
           <Button
             variant="ghost"

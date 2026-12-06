@@ -47,18 +47,19 @@ worked on again."
 # board routed it to when it routes with Jev (kept from the claim, so Jev isn't asked again while the ticket doesn't
 # change), else MODEL and EFFORT.
 use_ticket_worker() {
-  local id=$1 model=${2#-} effort=${3#-} response routed=
-  if [[ -z $model && -z $effort ]]; then
+  # Not named model and effort: use_worker sets those globals, and locals of that name would take its assignments.
+  local id=$1 want_model=${2#-} want_effort=${3#-} response routed=
+  if [[ -z $want_model && -z $want_effort ]]; then
     response=$(post "/tickets/$id/route" '{}')
     if [[ ${response##*$'\n'} == 200 ]]; then
       routed=$(jq -r '.routed // empty | "\(.model)\t\(.effort)"' <<<"${response%$'\n'*}") || routed=
     fi
     if [[ -n $routed ]]; then
-      model=${routed%%$'\t'*}
-      effort=${routed#*$'\t'}
+      want_model=${routed%%$'\t'*}
+      want_effort=${routed#*$'\t'}
     fi
   fi
-  use_worker "$model" "$effort"
+  use_worker "$want_model" "$want_effort"
 }
 
 # Sets the worker for a run only to fix merge conflicts (trigger conflict) or failing CI (trigger ci): the board's

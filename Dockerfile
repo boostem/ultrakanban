@@ -3,7 +3,13 @@ FROM node:22-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
-COPY . .
+# Only what `npm run build` reads (tsc -b and vite), so changes elsewhere (scripts/, docs/, deploy/) reuse this layer.
+# A new root config the build reads must be added here.
+COPY index.html vite.config.ts tsconfig*.json ./
+COPY public ./public
+COPY shared ./shared
+COPY server ./server
+COPY src ./src
 RUN npm run build
 
 # Runtime: Node runs the TypeScript server directly, so only the server's dependencies are installed

@@ -270,8 +270,8 @@ nothing, and the loop leaves tickets it doesn't hold alone, so dragging a Todo t
 away from the agent.
 
 **Checklists.** When a ticket's description has a checklist (`- [ ] step`), each run's prompt lists the steps not
-checked yet, with their indexes, and asks the agent to check each one off on the board as soon as it's done rather than
-all at once before submitting, so the card shows how far it is. A step the agent skipped or found doesn't apply stays
+checked yet, with their indexes, and the skill asks the agent to check each one off on the board as soon as it's done
+rather than all at once before submitting, so the card shows how far it is. A step the agent skipped or found doesn't apply stays
 unchecked, with the reason in its review comment; auto-merge waits until you check it or remove it.
 
 **Stopping a run to redirect it.** A run already going doesn't see a new comment until its next run, and a run can

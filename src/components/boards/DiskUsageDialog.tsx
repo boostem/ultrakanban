@@ -115,7 +115,6 @@ function Attachments({ usage, onClose }: { usage: BoardDiskBreakdown; onClose: (
       <Row label="Screenshots" detail={plural(images.count, 'file')} value={images.bytes} />
       <Row label="Screen recordings" detail={plural(videos.count, 'file')} value={videos.bytes} />
       <Row label="Other files" detail={plural(others.count, 'file')} value={others.bytes} />
-      <Row label="On finished tickets" detail={plural(finished.count, 'file')} value={finished.bytes} />
 
       {tickets.length > 0 && (
         <>
@@ -139,28 +138,36 @@ function Attachments({ usage, onClose }: { usage: BoardDiskBreakdown; onClose: (
         </>
       )}
 
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Select value={String(age)} onValueChange={(value) => setAge(Number(value) as typeof age)}>
-          <SelectTrigger aria-label="Uploaded" size="sm" className="mr-auto">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {AGES.map((days) => (
-              <SelectItem key={days} value={String(days)}>
-                {days ? `Uploaded over ${days} days ago` : 'Any age'}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button variant="destructive" size="sm" disabled={!finished.count} onClick={() => setConfirming(true)}>
-          Delete finished tickets’ attachments
-        </Button>
+      <div className="mt-2 grid gap-2 border-t pt-2">
+        <p className="text-sm">
+          Finished tickets hold {plural(finished.count, 'file')}, {formatBytes(finished.bytes)}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="attachments-cleanup-age" className="text-sm text-muted-foreground">
+            Uploaded
+          </label>
+          <Select value={String(age)} onValueChange={(value) => setAge(Number(value) as typeof age)}>
+            <SelectTrigger id="attachments-cleanup-age" size="sm" className="mr-auto">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {AGES.map((days) => (
+                <SelectItem key={days} value={String(days)}>
+                  {days ? `over ${days} days ago` : 'any time'}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button variant="destructive" size="sm" disabled={!finished.count} onClick={() => setConfirming(true)}>
+            Delete these attachments
+          </Button>
+        </div>
       </div>
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
         title="Delete the attachments of finished tickets?"
-        description={`The screenshots and recordings of the tickets in ${finishedColumns.join(' or ')}${age ? ` uploaded more than ${age} days ago` : ''} will be permanently deleted. Their tickets, comments and pull requests stay.`}
+        description={`Every attachment (screenshots, recordings and other files) of the tickets in ${finishedColumns.join(' or ')}${age ? ` uploaded more than ${age} days ago` : ''} will be permanently deleted. Their tickets, comments and pull requests stay.`}
         confirmLabel="Delete attachments"
         onConfirm={() => void cleanUp()}
       />

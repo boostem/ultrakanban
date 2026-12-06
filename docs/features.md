@@ -64,6 +64,20 @@
 - **Overview**: a dashboard across all boards (`/overview`): which agents are working on what right now, time
   worked, tokens used and tickets completed per agent, activity, work time and token usage per day (by type and by model, e.g. Opus or Haiku), per-board counts
   and a cross-board feed; stale or duplicate agents can be cleared from it
+- **Local repository boards**: work a git repository on the machine instead of GitHub, with local pull requests
+  reviewed and merged on the board's own pull request page ([docs](agents.md#boards-with-a-local-repository))
+- **Setup page logins**: see the agents' GitHub and Claude accounts and log in to either from the Setup page
+  ([docs](agents.md#logins-from-the-setup-page))
+- **Update button**: the header shows how far the board is behind origin; **Update & restart** pulls, rebuilds and
+  restarts it ([docs](running.md#updating))
+- **All agents on/off**: a header switch turns every board's agents off and on at once, or stops one board's
+  ([docs](agents.md#switching-a-boards-agent-on))
+- **Parallel runs**: a board's agent can work up to 8 tickets at once, each in its own worktree
+  ([docs](agents.md#board-agent-settings))
+- **API key and per-model pauses**: optionally go on on an API key once usage runs out; one model's used-up limit
+  pauses only that model's tickets ([docs](agents.md#claude-usage-the-reserve-and-the-api-key))
+- **Disk usage**: the overview shows how much disk each board's agent folder takes, and its build output can be
+  cleared ([docs](agents.md#machine-resources))
 - **Bulk changes**: select several tickets (ctrl/⌘-click, shift-click for a range, or the Select button, which makes
   a tap select on phones) to move, tag, set the priority of or delete them together
 - **Live**: changes made by agents or other tabs show up right away (server-sent events)
@@ -71,11 +85,17 @@
 
 ## Keyboard
 
+Press `?` on a board to see these in the app.
+
 | Key            | Action                                            |
 | -------------- | ------------------------------------------------- |
-| `C`            | New ticket                                        |
 | `/`            | Search                                            |
-| `Enter`        | Open focused ticket                               |
-| `X`            | Select tickets, `Esc` to stop                     |
+| `C`            | New ticket                                        |
+| `X`            | Select tickets                                    |
+| `Esc`          | Stop selecting                                    |
+| Arrow keys     | Move focus between cards                          |
+| `Enter`        | Open the focused card                             |
+| `Shift+←/→`    | Move the focused card a column                    |
+| `?`            | Show the shortcuts                                |
 | `Space`        | Pick up / drop focused ticket, arrow keys to move |
 | `⌘/Ctrl+Enter` | Create ticket / post comment                      |

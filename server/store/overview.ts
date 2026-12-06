@@ -364,7 +364,7 @@ export function getOverview(days: OverviewRange, at = new Date()): Overview {
         : entry.type === 'moved' && key(entry.data.to) === done
           ? 'completed'
           : 'update'
-    return { at: entry.createdAt, kind, actor: entry.actor, boardId: row.board_id }
+    return { at: entry.createdAt, kind }
   })
 
   const lastActivity = sql.all<{ actor: string; at: string }>(

@@ -249,3 +249,14 @@
     }
   }
 }
+
+/* While the bulk action bar is open at the bottom center, lift sonner's bottom toasts above it (BoardView sets the
+   attribute). 600px is sonner's mobile breakpoint, where it uses --mobile-offset-bottom. */
+html[data-bulk-bar] [data-sonner-toaster][data-y-position='bottom'] {
+  bottom: calc(var(--offset-bottom) + 3.5rem) !important;
+}
+@media (max-width: 600px) {
+  html[data-bulk-bar] [data-sonner-toaster][data-y-position='bottom'] {
+    bottom: calc(var(--mobile-offset-bottom) + 3.5rem) !important;
+  }
+}

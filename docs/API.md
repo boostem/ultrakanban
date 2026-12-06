@@ -101,7 +101,7 @@ Boards without a review/done column (see board settings) have no pull request re
 
 - The server checks linked pull requests on GitHub every minute (and right after one is linked), authenticated with
   the token set on the Setup page (see [Setup](#setup)), `GITHUB_TOKEN`/`GH_TOKEN` or the `gh` CLI login, in that order.
-  `GET /api/github` returns `{ "auth": "board" | "env" | "gh" | null }`.
+  Which one is in use is `github.auth` (`"board" | "env" | "gh" | null`) in `GET /api/system/setup`.
 - For an open or draft pull request it also reads the checks of its head commit: check runs (GitHub Actions and other
   GitHub apps; the latest run of each name) and commit statuses (older CI integrations) together, as `checks` and
   `failingChecks` (see `PullRequest`), counting them the way the agent loop does (`scripts/agent-loop/ci.sh`). Why the

@@ -23,7 +23,9 @@ describe('Setup', () => {
     assert.equal(set.status, 200)
     assert.deepEqual(set.body.github, { auth: 'board', login: 'octocat', error: null })
     assert.ok(!JSON.stringify(await setup()).includes('ghp_good'))
-    assert.equal((await call<{ auth: string }>('GET', '/github')).body.auth, 'board')
+    assert.equal((await setup()).github.auth, 'board')
+    const gone = await call<{ error: { code: string } }>('GET', '/github')
+    assert.deepEqual([gone.status, gone.body.error.code], [404, 'not_found'])
 
     assert.equal((await call<SetupStatus>('DELETE', '/system/github-token')).body.github.auth, null)
     github.auth = 'env'

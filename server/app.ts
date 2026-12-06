@@ -28,10 +28,9 @@ export interface AppServices {
 }
 
 export function createApp(services: AppServices) {
-  const { pullRequests, attachmentFiles } = services
+  const { attachmentFiles } = services
   const api = new Hono()
     .get('/', (c) => c.text(apiDocs, 200, { 'Content-Type': 'text/markdown; charset=utf-8' }))
-    .get('/github', async (c) => c.json({ auth: await pullRequests.github.auth() }))
     .route('/boards', boardRoutes(services))
     .route('/columns', columnRoutes(services))
     .route('/tags', tagRoutes)

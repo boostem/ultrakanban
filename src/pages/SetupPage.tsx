@@ -384,7 +384,6 @@ export function SetupPage() {
     const boardWithAgent = boards?.find((board) => board.agentEnabled && (board.githubRepo || board.localRepoPath))
     const setUp = (next: SetupStatus) => {
       queryClient.setQueryData(queryKeys.setup, next)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.github })
     }
 
     content = (

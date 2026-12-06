@@ -5,6 +5,7 @@ import { Link } from 'wouter'
 import { toast } from 'sonner'
 import type { AgentHost, AgentLoginKind, SetupStatus } from '@shared/domain'
 import { AppHeader } from '@/components/app/AppHeader'
+import { ErrorState } from '@/components/common/ErrorState'
 import { CopyButton } from '@/components/common/CopyButton'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -340,7 +341,7 @@ function StartAgents() {
 
 export function SetupPage() {
   const queryClient = useQueryClient()
-  const { data: status, error, dataUpdatedAt } = useSetup()
+  const { data: status, error, dataUpdatedAt, isFetching, refetch } = useSetup()
   const { data: boards } = useBoards()
   const now = useNow(10_000)
 
@@ -356,7 +357,15 @@ export function SetupPage() {
 
   let content: ReactNode = null
   if (error) {
-    content = <p className="text-sm text-muted-foreground">Couldn’t load the setup: {error.message}</p>
+    content = (
+      <ErrorState
+        inline
+        title="Couldn’t load the setup"
+        message={errorMessage(error)}
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+      />
+    )
   } else if (status) {
     const { github, agents } = status
     // The server's time now: it stamped the check-in, and its clock can be off from this browser's (Docker Desktop's

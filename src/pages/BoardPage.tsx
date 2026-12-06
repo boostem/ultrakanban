@@ -5,6 +5,7 @@ import { AppHeader } from '@/components/app/AppHeader'
 import { BoardProvider } from '@/components/board/BoardProvider'
 import { BoardView } from '@/components/board/BoardView'
 import { BoardMenu } from '@/components/boards/BoardMenu'
+import { ErrorState, NOT_FOUND_MESSAGE } from '@/components/common/ErrorState'
 import { Button } from '@/components/ui/button'
 import { useBoard } from '@/hooks/queries'
 import { useStoredState } from '@/hooks/use-stored-state'
@@ -12,7 +13,7 @@ import { ApiError, errorMessage } from '@/lib/api'
 import { storageKeys } from '@/lib/storage'
 
 export function BoardPage({ boardId }: { boardId: string }) {
-  const { data, error, isPending } = useBoard(boardId)
+  const { data, error, isPending, isFetching, refetch } = useBoard(boardId)
   const [, setLastBoard] = useStoredState<string | null>(storageKeys.lastBoard, null)
 
   // Saved when the board loads and when its tab gets focus, not on every refetch: `data` changes with each live
@@ -44,15 +45,16 @@ export function BoardPage({ boardId }: { boardId: string }) {
     return (
       <>
         <AppHeader />
-        <div className="grid flex-1 place-content-center justify-items-center gap-3 p-6 text-center">
-          <h1 className="text-lg font-semibold">{notFound ? 'Board not found' : 'Couldn’t load the board'}</h1>
-          <p className="text-sm text-muted-foreground">
-            {notFound ? (error?.message ?? 'It may have been deleted.') : errorMessage(error)}
-          </p>
+        <ErrorState
+          title={notFound ? 'Board not found' : 'Couldn’t load the board'}
+          message={notFound ? NOT_FOUND_MESSAGE : errorMessage(error)}
+          onRetry={notFound ? undefined : () => void refetch()}
+          retrying={isFetching}
+        >
           <Button asChild variant="outline">
             <Link href="/">Go to boards</Link>
           </Button>
-        </div>
+        </ErrorState>
       </>
     )
   }

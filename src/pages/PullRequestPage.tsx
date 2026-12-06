@@ -10,10 +10,12 @@ import { useEffect } from 'react'
 import { Link } from 'wouter'
 import { localPullRequestUrl, type LocalPullRequestState } from '@shared/domain'
 import { AppHeader } from '@/components/app/AppHeader'
+import { ErrorState, NOT_FOUND_MESSAGE } from '@/components/common/ErrorState'
 import { Conversation } from '@/components/pull-request/Conversation'
 import { FilesChanged } from '@/components/pull-request/FilesChanged'
 import { Button } from '@/components/ui/button'
 import { useLocalPullRequest, useLocalPullRequestDiff } from '@/hooks/queries'
+import { ApiError, errorMessage } from '@/lib/api'
 import { formatDateTime, formatRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -58,7 +60,7 @@ function TabLink({ href, active, children }: { href: string; active: boolean; ch
 
 /** A board's local pull request (see `LocalPullRequest`), laid out like one on GitHub: Conversation and Files changed. */
 export function PullRequestPage({ boardId, number, tab }: { boardId: string; number: number; tab?: string }) {
-  const { data: pullRequest, error, isPending } = useLocalPullRequest(boardId, number)
+  const { data: pullRequest, error, isPending, isFetching, refetch } = useLocalPullRequest(boardId, number)
   const { data: diff } = useLocalPullRequestDiff(boardId, number)
   const url = localPullRequestUrl(boardId, number)
   const files = tab === 'files'
@@ -83,17 +85,21 @@ export function PullRequestPage({ boardId, number, tab }: { boardId: string; num
     )
   }
 
-  if (error || !pullRequest) {
+  if (!pullRequest) {
+    const notFound = error instanceof ApiError && error.status === 404
     return (
       <>
         <AppHeader boardId={boardId} />
-        <div className="grid flex-1 place-content-center justify-items-center gap-3 p-6 text-center">
-          <h1 className="text-lg font-semibold">Pull request not found</h1>
-          <p className="text-sm text-muted-foreground">{error?.message ?? 'It may have been deleted.'}</p>
+        <ErrorState
+          title={notFound ? 'Pull request not found' : 'Couldn’t load the pull request'}
+          message={notFound ? NOT_FOUND_MESSAGE : errorMessage(error)}
+          onRetry={notFound ? undefined : () => void refetch()}
+          retrying={isFetching}
+        >
           <Button asChild variant="outline">
             <Link href={`/b/${boardId}`}>Go to the board</Link>
           </Button>
-        </div>
+        </ErrorState>
       </>
     )
   }

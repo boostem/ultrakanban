@@ -2,20 +2,37 @@ import { UploadIcon } from 'lucide-react'
 import { Link, Redirect } from 'wouter'
 import { AppHeader, Logo } from '@/components/app/AppHeader'
 import { CreateBoardForm } from '@/components/boards/CreateBoardDialog'
+import { ErrorState } from '@/components/common/ErrorState'
 import { Button } from '@/components/ui/button'
 import { useBoards } from '@/hooks/queries'
 import { useBoardTransfer } from '@/hooks/use-board-transfer'
 import { useStoredState } from '@/hooks/use-stored-state'
+import { errorMessage } from '@/lib/api'
 import { storageKeys } from '@/lib/storage'
 
 export function HomePage() {
-  const { data: boards, isPending } = useBoards()
+  const { data: boards, error, isPending, isFetching, refetch } = useBoards()
   const [lastBoard] = useStoredState<string | null>(storageKeys.lastBoard, null)
   const { importBoard } = useBoardTransfer()
 
   if (isPending) return <AppHeader />
 
-  if (boards?.length) {
+  // Only a successful empty list means a first run: a failed request must not invite a duplicate board.
+  if (!boards) {
+    return (
+      <>
+        <AppHeader />
+        <ErrorState
+          title="Couldn’t load your boards"
+          message={errorMessage(error)}
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        />
+      </>
+    )
+  }
+
+  if (boards.length) {
     const target = boards.find((board) => board.id === lastBoard) ?? boards[0]
     return <Redirect to={`/b/${target.id}`} replace />
   }

@@ -27,7 +27,11 @@
 # other accounts' feedback and ticket comments, which carry their actor, still count.
 read -r -d '' TRIAGE <<'JQ'
 def bot: (.user.type // "") == "Bot" or ((.user.login // "") | endswith("[bot]"));
-def feedback: (bot | not) and ((.body // "") | contains($marker) | not);
+# The agent's own replies end with the marker, <!-- ultrakanban:AGENT -->, or with its worker name in it,
+# <!-- ultrakanban:AGENT/MODEL/EFFORT --> (the name runs are given). contains(), not a regex, as names may hold any
+# character; another agent's marker (<!-- ultrakanban:claudette --> for claude) doesn't match.
+def ourmarker: (.body // "") | contains($marker) or contains($marker | rtrimstr(" -->") + "/");
+def feedback: (bot | not) and (ourmarker | not);
 # A short acknowledgement ("thanks", "LGTM", a lone emoji) asks for nothing, so it doesn't start a run. One without
 # words is all punctuation and symbols (emoji, with the marks and joiners they are made of): a short comment in another
 # script, such as "Исправь опечатку", is feedback. On the ticket, a short comment may answer the agent instead ("done"
@@ -79,7 +83,7 @@ def human($w): [
          + "on \(.path):\(.line // .original_line // "?") (\(.html_url)):\n\(.body // "" | clip)")}),
     ($comments | to_entries[] | (.key + 1) as $n | .value
       | select($n > ($w.local | if .pr == $p.url then .seen else 0 end))
-      | select((.author | ours | not) and ((.body // "") | contains($marker) | not) and (ack | not))
+      | select((.author | ours | not) and (ourmarker | not) and (ack | not))
       | "\($p.url)#comment-\(.id)" as $link
       | {key: "l\($n)", text: ((if .path != null
           then "Inline review comment from \(.author) on \(.path):\(.line // "?") (\($link)):\n"

@@ -43,6 +43,8 @@ export function BoardCanvas({
   const activeTicket = dnd.active?.type === 'ticket' ? ticketsById.get(dnd.active.id) : undefined
   const activeColumn = dnd.active?.type === 'column' ? columnsById.get(dnd.active.id) : undefined
   const columnIds = detail.columns.map((column) => column.id)
+  // A card picked up from the done column stays compact while it's dragged.
+  const activeCompact = activeTicket?.columnId === (detail.board.doneColumnId ?? detail.columns.at(-1)?.id)
   const onCardKeyDown = useCardKeyboardNav(columnIds, dnd.grouping, moveTicket)
 
   return (
@@ -72,7 +74,7 @@ export function BoardCanvas({
       </div>
       {createPortal(
         <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.2, 0, 0, 1)' }}>
-          {activeTicket && <TicketCard ticket={activeTicket} overlay />}
+          {activeTicket && <TicketCard ticket={activeTicket} overlay compact={activeCompact} />}
           {activeColumn && (
             <div className="flex h-11 w-72 items-center rounded-xl border bg-muted px-3 text-[13px] font-semibold shadow-xl">
               {activeColumn.name}

@@ -88,5 +88,6 @@ src/
     board/       canvas, columns, cards, drag and drop, toolbar
     ticket/      ticket dialog, rich text editor, pickers, activity
     boards/      board switcher, settings, tags, import/export, agent API
-    ui/          shadcn/ui primitives
+    ui/          shadcn/ui primitives (the shadcn CLI is not a dependency: add one with
+                 `npx shadcn@latest add <name>`, configured by components.json)
 ```

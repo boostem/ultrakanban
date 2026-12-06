@@ -1,12 +1,4 @@
-import {
-  BotIcon,
-  DownloadIcon,
-  HardDriveIcon,
-  MoreHorizontalIcon,
-  SettingsIcon,
-  TagsIcon,
-  Trash2Icon,
-} from 'lucide-react'
+import { DownloadIcon, HardDriveIcon, MoreHorizontalIcon, SettingsIcon, TagsIcon, Trash2Icon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { useLocation } from 'wouter'
@@ -22,11 +14,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useBoardTransfer } from '@/hooks/use-board-transfer'
 import { api, errorMessage } from '@/lib/api'
-import { AgentApiDialog } from './AgentApiDialog'
 import { DiskUsageDialog } from './DiskUsageDialog'
 import { TagManagerDialog } from './TagManagerDialog'
 
-type OpenDialog = 'tags' | 'api' | 'disk' | 'delete' | null
+type OpenDialog = 'tags' | 'disk' | 'delete' | null
 
 export function BoardMenu() {
   const { detail } = useBoardContext()
@@ -65,10 +56,6 @@ export function BoardMenu() {
             <TagsIcon />
             Manage tags
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setDialog('api')}>
-            <BotIcon />
-            Agent API
-          </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setDialog('disk')}>
             <HardDriveIcon />
             Disk usage
@@ -86,7 +73,6 @@ export function BoardMenu() {
       </DropdownMenu>
 
       <TagManagerDialog {...dialogProps('tags')} />
-      <AgentApiDialog {...dialogProps('api')} />
       <DiskUsageDialog {...dialogProps('disk')} />
       <ConfirmDialog
         {...dialogProps('delete')}

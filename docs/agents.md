@@ -3,8 +3,7 @@
 ## Agent API
 
 Full reference: [`docs/API.md`](API.md), also served as markdown at `GET /api` so agents can read it
-themselves. In the app, **Board menu → Agent API** shows ready-to-copy commands and instructions for the
-current board.
+themselves.
 
 Everything is one atomic SQLite transaction, so agents can safely work in parallel. [`docs/API.md`](API.md#examples)
 has ready-to-copy commands to add a ticket, claim the next one, attach screenshots and submit it for review; submitting
@@ -29,9 +28,9 @@ Also: claim/release specific tickets, move to a column/position, comment, edit w
 ### Agents other than Claude Code
 
 Codex, Gemini CLI, opencode or aider on a local model, or any other agent that can send HTTP requests works the board
-the same way: paste it the instructions from **Board menu → Agent API**, or point it at `GET /api` (`SKILL.md` is plain
-markdown and works as its instructions too). It names itself the same way, `<agent>/<model>/<effort>`, with its own
-effort levels, or `default` for a model that has none:
+the same way: paste it the [instructions below](#instructions-to-paste-into-an-agent), or point it at `GET /api`
+(`SKILL.md` is plain markdown and works as its instructions too). It names itself the same way,
+`<agent>/<model>/<effort>`, with its own effort levels, or `default` for a model that has none:
 
 - `codex/gpt-5.1-codex/medium`
 - `gemini/gemini-2.5-pro/default`
@@ -43,6 +42,32 @@ The overview then counts its work and tokens under that model. It can report the
 the overview then shows its tokens but no cost, rather than $0. It can record what each run did and how it ended with
 `POST /tickets/:id/runs` (see [Run records](API.md#run-records)). Model and effort suggestions for new tickets come only
 from the board's own agent's runs, so a model only another agent can run is never suggested to it.
+
+### Instructions to paste into an agent
+
+Copy this into the agent's prompt, after replacing `<server>` with the board's address (e.g. `http://localhost:4317`),
+`<board id>` with the board's id, which is in the board's URL (`<server>/b/<board id>`), and the column names with the
+board's own. It assumes the board has a review column; on a board without one, replace steps 5 to 7 with "comment a
+summary and move the ticket to Done with `POST /tickets/<id>/move {"column":"Done"}`".
+
+```text
+Track your work on the kanban board through its HTTP API at <server>/api (reference: GET <server>/api).
+Board id: <board id>. Send the header "X-Actor: <your name>" on every request.
+Your name is <agent>/<model>/<effort>: the tool you run in, then your exact model and effort level, e.g. claude/claude-opus-5-5/high or codex/gpt-5.1-codex/medium. If your model has no effort levels, use default, e.g. opencode/qwen3-coder:30b/default. Use the same name every time.
+
+1. Claim a ticket: POST /boards/<board id>/tickets/claim-next {"agent":"<your name>","column":"Todo","moveTo":"In progress"}.
+2. Read the ticket and its comments: GET /tickets/<id> and GET /tickets/<id>/activity. Comments may be newer than the description; follow the newest instruction and ask in a comment if they conflict. Before you start the work, post a short plan with a size estimate (S, M or L): POST /tickets/<id>/plan {"agent":"<your name>","estimate":"M","plan":"<markdown>"}. If the returned ticket's "approval" is "pending", stop until a person approves the plan.
+3. Post progress and decisions with POST /tickets/<id>/comments {"body":"<markdown>"}. If the description has a checklist (- [ ] step), check off each step as you finish it with POST /tickets/<id>/checklist/<index> {"checked":true} (0-based, see GET /tickets/<id>/checklist) instead of editing the description.
+4. If the change is visible (UI, styling, charts, CLI output), attach screenshots or a short screen recording to the ticket so reviewers can see the result without running it: POST /tickets/<id>/attachments as multipart/form-data with the file in a field named "file" (curl -F file=@screenshot.png). PNG, JPEG, GIF, WebP, MP4 or WebM are shown inline; other files (logs, archives) are downloads. Up to 25 MB each.
+5. Open a GitHub pull request, then submit for review: POST /tickets/<id>/review {"agent":"<your name>","pullRequest":"<PR URL>","comment":"<what changed and how you verified it>"}. This links the PR and moves the ticket to the review column.
+6. Answer feedback until the PR is merged: re-read GET /tickets/<id>/activity for new ticket comments and check the PR's review comments (gh pr view --comments, gh api repos/<owner>/<repo>/pulls/<n>/comments). Push fixes, reply, and comment on the ticket.
+7. Never move tickets to Done yourself. They move there automatically once the pull request is merged.
+
+Work one ticket at a time, and use a fresh agent per ticket so context stays small.
+```
+
+Every write is atomic: claims can't be double-assigned and stale edits are rejected with `ifVersion`. Columns and tags
+accept ids or names. Ready-to-copy curl commands for these steps are in [`docs/API.md`](API.md#examples).
 
 ## Running agents unattended
 

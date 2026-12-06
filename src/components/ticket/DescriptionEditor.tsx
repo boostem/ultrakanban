@@ -96,7 +96,7 @@ export function DescriptionEditor({
     autofocus: autoFocus ? 'end' : false,
     shouldRerenderOnTransaction: false,
     editorProps: {
-      attributes: { class: 'prose-ticket min-h-28 px-3 py-2.5 text-base outline-none md:text-sm' },
+      attributes: { class: 'prose-ticket min-h-28 wrap-anywhere! px-3 py-2.5 text-base outline-none md:text-sm' },
       handleClick: (_view, _pos, event) => openLinkOnModClick(event),
     },
     onUpdate: ({ editor }) => onChange(editor.getMarkdown()),

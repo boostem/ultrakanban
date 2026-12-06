@@ -16,7 +16,8 @@ RUN mkdir -p -m 755 /etc/apt/keyrings \
   && npm install -g @anthropic-ai/claude-code playwright && npm cache clean --force \
   && playwright install --with-deps chromium && rm -rf /var/lib/apt/lists/*
 
-COPY scripts/agent-loop.sh scripts/agent-board.sh scripts/agent-supervisor.sh /opt/ultrakanban-agent/bin/
+COPY scripts/agent-loop.sh scripts/agent-board.sh scripts/agent-supervisor.sh scripts/app-update.sh \
+  /opt/ultrakanban-agent/bin/
 COPY scripts/agent-loop/ /opt/ultrakanban-agent/bin/agent-loop/
 COPY .claude/skills/ultrakanban/SKILL.md .claude/skills/ultrakanban/WORKER.md /opt/ultrakanban-agent/skill/
 COPY deploy/agents-entrypoint.sh /opt/ultrakanban-agent/

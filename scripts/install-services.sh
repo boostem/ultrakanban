@@ -26,6 +26,7 @@ fi
 mkdir -p "$units" "$home/bin/agent-loop" "$home/skill"
 install -m 755 "$repo/scripts/agent-loop.sh" "$repo/scripts/agent-board.sh" "$repo/scripts/agent-supervisor.sh" \
   "$home/bin/"
+install -m 644 "$repo/scripts/app-update.sh" "$home/bin/" # sourced by agent-supervisor.sh
 install -m 644 "$repo"/scripts/agent-loop/*.sh "$home/bin/agent-loop/"
 install -m 644 "$repo/.claude/skills/ultrakanban/SKILL.md" "$repo/.claude/skills/ultrakanban/WORKER.md" "$home/skill/"
 # Where the copies came from, for agent-supervisor.sh to update them when the default branch moves.

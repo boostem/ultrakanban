@@ -90,8 +90,38 @@ describe('merging all reviewed pull requests', () => {
     assert.deepEqual(byTicket.get(independent)?.overlaps, [containsFirst])
     assert.equal(byTicket.get(draft)?.skip, 'Still a draft')
     assert.equal(byTicket.get(blocked)?.skip, null)
-    assert.match(byTicket.get(blocked)?.warning ?? '', /required reviews or checks/)
+    assert.equal(byTicket.get(blocked)?.warning, 'Branch protection blocks it, e.g. it needs an approving review')
+    assert.equal(byTicket.get(independent)?.warning, null, 'ready to merge')
+    assert.equal(byTicket.get(draft)?.warning, null, 'skipped')
     assert.deepEqual(plan.methods, ['merge', 'squash'])
+  })
+
+  test("the merge plan warns about a pull request in the same words as the ticket's auto-merge wait", async () => {
+    const failing = await inReview(1, { mergeableState: 'blocked' })
+    checkRuns.set(`${REPO}@sha-1`, [
+      {
+        id: 1,
+        name: 'lint',
+        status: 'completed',
+        conclusion: 'failure',
+        detailsUrl: null,
+        output: { title: null, summary: null, annotationsCount: 0 },
+      },
+    ])
+    await call('POST', `/tickets/${failing}/pull-request/sync`)
+    const conflicting = await inReview(2, { mergeable: false, mergeableState: 'dirty' })
+    await call('PATCH', `/boards/${boardId}`, { autoMerge: true })
+    await mergeQueue.autoMergeAll()
+
+    const { body: plan } = await call<MergePlan>('GET', `/boards/${boardId}/merge-plan`)
+    const byTicket = new Map(plan.items.map((item) => [item.ticketId, item]))
+
+    assert.equal((await getTicket(failing)).autoMergeWait?.reason, 'Checks failing: lint')
+    assert.equal(byTicket.get(failing)?.warning, 'Checks failing: lint')
+    assert.equal(byTicket.get(conflicting)?.skip, 'Has conflicts with main')
+    assert.equal(byTicket.get(conflicting)?.warning, null)
+    // Later tests' auto-merge rounds would otherwise merge this board's pull requests too.
+    await call('PATCH', `/boards/${boardId}`, { autoMerge: false })
   })
 
   test('merges in order, retargets stacked pull requests and moves the tickets to done', async () => {

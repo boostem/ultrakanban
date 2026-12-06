@@ -8,19 +8,22 @@ import {
   type TokenUsage,
 } from '../shared/domain.ts'
 import { getOverview, getOverviewActivity } from './store/overview.ts'
-import { addTicket, app, boardId, call, pullRequestStatuses, useBoard } from './test-app.ts'
+import {
+  addTicket,
+  app,
+  boardId,
+  call,
+  getTicket,
+  pullRequestStatuses,
+  useBoard,
+  useWorkflowBoard,
+} from './test-app.ts'
 
 describe('overview', () => {
   const PR = 'https://github.com/acme/app/pull/42'
 
   beforeEach(async () => {
-    const { body } = await call<{ id: string }>('POST', '/boards', {
-      name: 'Workflow',
-      columns: ['Todo', 'In progress', 'Review', 'Done'],
-      reviewColumn: 'Review',
-      doneColumn: 'Done',
-    })
-    useBoard(body.id)
+    await useWorkflowBoard({ columns: ['Todo', 'In progress', 'Review', 'Done'] })
   })
 
   test('overview shows who works on what, for how long, and what got done', async () => {
@@ -97,7 +100,7 @@ describe('overview', () => {
   test("a ticket waits on you while the newest comment is its agent's, until it goes to review", async () => {
     const agent = 'asking-agent'
     const ticket = await addTicket({ title: 'A' })
-    const waitingSince = async () => (await call<Ticket>('GET', `/tickets/${ticket.id}`)).body.waitingSince
+    const waitingSince = async () => (await getTicket(ticket.id)).waitingSince
     const heldWaitingSince = async () =>
       (await call<Overview>('GET', '/overview')).body.agents.find((entry) => entry.name === agent)!.tickets[0]
         .waitingSince
@@ -415,7 +418,7 @@ describe('overview', () => {
     await call('POST', `/tickets/${pricey.id}/usage`, { agent, inputTokens: 10, outputTokens: 5, costUsd: 0.5 })
 
     // Cost stays unknown until a run reports one; runs that don't report one add none.
-    const { body: cheapNow } = await call<Ticket>('GET', `/tickets/${cheap.id}`)
+    const cheapNow = await getTicket(cheap.id)
     assert.deepEqual(cheapNow.usage, { runs: 1, tokens: 3, costUsd: null })
     const { body: listed } = await call<Ticket[]>('GET', `/boards/${boardId}/tickets`)
     assert.deepEqual(listed.find((ticket) => ticket.id === pricey.id)?.usage, { runs: 2, tokens: 1185, costUsd: 1.75 })

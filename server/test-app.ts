@@ -202,6 +202,23 @@ export const useBoard = (id: string) => void (boardId = id)
 export const ticketsIn = async (column: string) =>
   (await call<Ticket[]>('GET', `/boards/${boardId}/tickets?column=${encodeURIComponent(column)}`)).body
 
+/**
+ * Makes the tests that follow work on a new board with a review and a done column: Todo, In progress, Review, Done and
+ * Cancelled unless `settings` says otherwise.
+ */
+export async function useWorkflowBoard(settings: Record<string, unknown> = {}) {
+  const { body } = await call<{ id: string }>('POST', '/boards', {
+    name: 'Workflow',
+    columns: ['Todo', 'In progress', 'Review', 'Done', 'Cancelled'],
+    reviewColumn: 'Review',
+    doneColumn: 'Done',
+    ...settings,
+  })
+  boardId = body.id
+}
+
+export const getTicket = async (id: string) => (await call<Ticket>('GET', `/tickets/${id}`)).body
+
 export const addTicket = async (input: Record<string, unknown>) =>
   (await call<Ticket>('POST', `/boards/${boardId}/tickets`, input)).body
 

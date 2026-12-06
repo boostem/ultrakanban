@@ -2,17 +2,11 @@ import assert from 'node:assert/strict'
 import { beforeEach, describe, test } from 'node:test'
 import type { AgentSettingStats, AgentSuggestion, BoardDetail, Overview, TokenCounts } from '../shared/domain.ts'
 import { cheaperAmong, settingReport, similarity, titleWords } from './store/suggestions.ts'
-import { addTicket, boardId, call, pullRequestStatuses, useBoard } from './test-app.ts'
+import { addTicket, boardId, call, pullRequestStatuses, useWorkflowBoard } from './test-app.ts'
 
 describe('agent suggestions', () => {
   beforeEach(async () => {
-    const { body } = await call<{ id: string }>('POST', '/boards', {
-      name: 'Suggestions',
-      columns: ['Todo', 'In progress', 'Review', 'Done', 'Cancelled'],
-      reviewColumn: 'Review',
-      doneColumn: 'Done',
-    })
-    useBoard(body.id)
+    await useWorkflowBoard()
   })
 
   const columns = { done: 'Done', cancelled: 'Cancelled', open: 'In progress' }

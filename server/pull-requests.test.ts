@@ -10,6 +10,7 @@ import {
   type Ticket,
 } from '../shared/domain.ts'
 import { subscribeWake } from './events.ts'
+import type { GitHubCommitStatus } from './github.ts'
 import { FIX_CONFLICTS_COMMENT } from './store/tickets.ts'
 import {
   addTicket,
@@ -18,24 +19,19 @@ import {
   boardId,
   call,
   checkRuns,
+  commitStatuses,
   github,
   prComments,
   pullRequestStatuses,
   ticketsIn,
-  useBoard,
+  useWorkflowBoard,
 } from './test-app.ts'
 
 describe('pull request workflow', () => {
   const PR = 'https://github.com/acme/app/pull/42'
 
   beforeEach(async () => {
-    const { body } = await call<{ id: string }>('POST', '/boards', {
-      name: 'Workflow',
-      columns: ['Todo', 'In progress', 'Review', 'Done'],
-      reviewColumn: 'Review',
-      doneColumn: 'Done',
-    })
-    useBoard(body.id)
+    await useWorkflowBoard({ columns: ['Todo', 'In progress', 'Review', 'Done'] })
   })
 
   test('done requires a merged pull request unless forced', async () => {
@@ -185,6 +181,33 @@ describe('pull request workflow', () => {
     assert.equal(await sync(), null)
     pullRequestStatuses.clear()
     checkRuns.clear()
+  })
+
+  test('counts the commit statuses of older CI integrations in the checks', async () => {
+    const url = 'https://github.com/acme/app/pull/80'
+    const ticket = await addTicket({ title: 'A', pullRequest: url })
+    const sync = async () => (await call<Ticket>('POST', `/tickets/${ticket.id}/pull-request/sync`)).body.pullRequest
+    const status = (state: GitHubCommitStatus['state'], description: string | null = null) => ({
+      context: 'ci/legacy',
+      state,
+      description,
+      targetUrl: 'https://ci.example.com/build/1',
+    })
+
+    commitStatuses.set('acme/app@head', [status('pending')])
+    assert.equal((await sync())?.checks, 'pending')
+    commitStatuses.set('acme/app@head', [status('failure', 'Tests failed: 3 of 120')])
+    const failed = await sync()
+    assert.equal(failed?.checks, 'failing')
+    assert.deepEqual(failed?.failingChecks, [
+      {
+        name: 'ci/legacy',
+        conclusion: 'failure',
+        url: 'https://ci.example.com/build/1',
+        excerpt: 'Tests failed: 3 of 120',
+      },
+    ])
+    commitStatuses.clear()
   })
 
   test('reads why every failing check failed while each failed because of billing', async () => {

@@ -8,11 +8,10 @@ import {
   type BoardDiskBreakdown,
   type BoardSummary,
   MAX_ATTACHMENT_BYTES,
-  type Ticket,
 } from '../shared/domain.ts'
 import { sql, transaction } from './db.ts'
 import { createAttachment } from './store/attachments.ts'
-import { addTicket, app, attachmentDir, attachmentFiles, boardId, call } from './test-app.ts'
+import { addTicket, app, attachmentDir, attachmentFiles, boardId, call, getTicket } from './test-app.ts'
 
 describe('attachments', () => {
   const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
@@ -41,7 +40,7 @@ describe('attachments', () => {
     const served = await app.request(attachment.url)
     const { body: listed } = await call<Attachment[]>('GET', `/tickets/${ticket.id}/attachments`)
     const { body: activity } = await call<Activity[]>('GET', `/tickets/${ticket.id}/activity`)
-    const { body: updated } = await call<Ticket>('GET', `/tickets/${ticket.id}`)
+    const updated = await getTicket(ticket.id)
 
     assert.equal(status, 201)
     assert.equal(attachment.filename, 'screenshot.png')

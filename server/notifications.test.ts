@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, describe, test } from 'node:test'
 import { type ApiErrorBody, type BoardDetail, type BoardSummary } from '../shared/domain.ts'
 import { type Notification, sendNotification } from './notifications.ts'
-import { addTicket, boardId, call, mergeQueue, notifications, pulls, useBoard } from './test-app.ts'
+import { addTicket, boardId, call, mergeQueue, notifications, pulls, useWorkflowBoard } from './test-app.ts'
 
 describe('notifications', () => {
   const TARGET = 'https://ntfy.sh/my-board'
@@ -11,14 +11,7 @@ describe('notifications', () => {
   const kinds = () => sent().map(({ kind, ticketNumber }) => `${kind} #${ticketNumber}`)
 
   beforeEach(async () => {
-    const { body } = await call<{ id: string }>('POST', '/boards', {
-      name: 'Notifying',
-      columns: ['Todo', 'Doing', 'Review', 'Done'],
-      reviewColumn: 'Review',
-      doneColumn: 'Done',
-      notifyUrl: TARGET,
-    })
-    useBoard(body.id)
+    await useWorkflowBoard({ columns: ['Todo', 'Doing', 'Review', 'Done'], notifyUrl: TARGET })
   })
 
   test('the target is a board setting', async () => {

@@ -2,19 +2,13 @@ import assert from 'node:assert/strict'
 import { beforeEach, describe, test } from 'node:test'
 import type { BoardDetail, Epic, Ticket } from '../shared/domain.ts'
 import type { BoardExport } from '../shared/schemas.ts'
-import { addTicket, boardId, call, pullRequestStatuses, useBoard } from './test-app.ts'
+import { addTicket, boardId, call, getTicket, pullRequestStatuses, useWorkflowBoard } from './test-app.ts'
 
 describe('epics', () => {
   const PR = 'https://github.com/acme/app/pull/8'
 
   beforeEach(async () => {
-    const { body } = await call<{ id: string }>('POST', '/boards', {
-      name: 'Epics',
-      columns: ['Todo', 'In progress', 'Review', 'Done', 'Cancelled'],
-      reviewColumn: 'Review',
-      doneColumn: 'Done',
-    })
-    useBoard(body.id)
+    await useWorkflowBoard()
   })
 
   const addEpic = async (input: Record<string, unknown>) =>
@@ -45,7 +39,7 @@ describe('epics', () => {
 
     assert.equal((await call('DELETE', `/epics/${epic.id}`)).status, 204)
     assert.equal((await call('GET', `/epics/${epic.id}`)).status, 404)
-    assert.equal((await call<Ticket>('GET', `/tickets/${ticket.id}`)).body.epicId, null)
+    assert.equal((await getTicket(ticket.id)).epicId, null)
   })
 
   test('puts tickets in epics by id or title, creating unknown ones, and filters by them', async () => {

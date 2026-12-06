@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, mock, test } from 'node:test'
-import { AGENT_EFFORTS, type Ticket } from '../shared/domain.ts'
+import { AGENT_EFFORTS } from '../shared/domain.ts'
 import type { JevAnswer } from './jev.ts'
 import { DESCRIPTION_LIMIT, routeTicket, routingState, type TicketRoute } from './jev-routing.ts'
-import { addTicket, boardId, call, jev } from './test-app.ts'
+import { addTicket, boardId, call, getTicket, jev } from './test-app.ts'
 
 describe('routing a ticket with Jev', () => {
   beforeEach(() => {
@@ -16,8 +16,6 @@ describe('routing a ticket with Jev', () => {
     delete process.env.TYPESAFE_API_KEY
     mock.restoreAll()
   })
-
-  const getTicket = async (id: string) => (await call<Ticket>('GET', `/tickets/${id}`)).body
 
   /** Jev's answers: `model` and `effort` picks with their probabilities, and how fully specified the ticket is. */
   function answers(

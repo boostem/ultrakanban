@@ -17,7 +17,7 @@ import type {
 } from '../shared/domain.ts'
 import { subscribeWake } from './events.ts'
 import { checkLocalConflicts } from './routes/local-pull-requests.ts'
-import { addTicket, boardId, call, ticketsIn, useBoard } from './test-app.ts'
+import { addTicket, boardId, call, getTicket, ticketsIn, useBoard, useWorkflowBoard } from './test-app.ts'
 
 const IDENTITY = {
   GIT_AUTHOR_NAME: 'Tester',
@@ -75,14 +75,7 @@ describe('local pull requests', () => {
     git(root, 'clone', '-q', repo, 'work')
     work = join(root, 'work')
 
-    const { body } = await call<{ id: string }>('POST', '/boards', {
-      name: 'Local',
-      columns: ['Todo', 'In progress', 'Review', 'Done'],
-      reviewColumn: 'Review',
-      doneColumn: 'Done',
-      localRepoPath: repo,
-    })
-    useBoard(body.id)
+    await useWorkflowBoard({ columns: ['Todo', 'In progress', 'Review', 'Done'], localRepoPath: repo })
     ticket = await addTicket({ title: 'Add a feature', column: 'In progress', assignee: 'claude/opus/high' })
   })
 
@@ -100,7 +93,7 @@ describe('local pull requests', () => {
       "the title is the ticket's and the base the default branch, unless given",
     )
 
-    const { body: linked } = await call<Ticket>('GET', `/tickets/${ticket.id}`)
+    const linked = await getTicket(ticket.id)
     assert.deepEqual(
       linked.pullRequest && [linked.pullRequest.url, linked.pullRequest.repo, linked.pullRequest.number],
       [body.url, 'local/App', 1],
@@ -176,13 +169,13 @@ describe('local pull requests', () => {
     assert.deepEqual([status, body.error.code], [409, 'pull_request_exists'])
     assert.match(body.error.message, /#1 is open for this ticket already, from "feature"/)
     assert.equal((body.error.details as { pullRequest: LocalPullRequest }).pullRequest.number, 1)
-    assert.equal((await call<Ticket>('GET', `/tickets/${ticket.id}`)).body.pullRequest?.url, `/b/${boardId}/pr/1`)
+    assert.equal((await getTicket(ticket.id)).pullRequest?.url, `/b/${boardId}/pr/1`)
 
     // Once it is closed, another can be opened, and the ticket links that one.
     await call('POST', pr('/1/close'))
     const again = await open({ head: 'again' })
     assert.deepEqual([again.status, again.body.number], [201, 2])
-    assert.equal((await call<Ticket>('GET', `/tickets/${ticket.id}`)).body.pullRequest?.url, again.body.url)
+    assert.equal((await getTicket(ticket.id)).pullRequest?.url, again.body.url)
   })
 
   test('the base is the branch HEAD is on when left out, also with a tag named like it', async () => {
@@ -382,7 +375,7 @@ describe('local pull requests', () => {
     assert.equal(readFileSync(join(repo, 'src/main.ts'), 'utf8'), lines(20, { 5: 'five' }), 'the worktree follows')
     assert.equal(git(repo, 'status', '--porcelain'), '')
 
-    const { body: merged } = await call<Ticket>('GET', `/tickets/${ticket.id}`)
+    const merged = await getTicket(ticket.id)
     assert.equal(merged.pullRequest?.state, 'merged')
     const { body: columns } = await call<{ columns: { id: string; name: string }[] }>('GET', `/boards/${boardId}`)
     assert.equal(columns.columns.find((column) => column.id === merged.columnId)?.name, 'Done')
@@ -419,7 +412,7 @@ describe('local pull requests', () => {
     assert.equal(git(repo, 'rev-parse', 'main'), before)
     assert.equal(git(repo, 'status', '--porcelain'), '')
     assert.equal((await call<LocalPullRequestDetail>('GET', pr('/1'))).body.state, 'open')
-    assert.equal((await call<Ticket>('GET', `/tickets/${ticket.id}`)).body.pullRequest?.conflicts, true)
+    assert.equal((await getTicket(ticket.id)).pullRequest?.conflicts, true)
   })
 
   test('conflicts with the base show on the pull request, its diff and its ticket until a rebase resolves them', async () => {
@@ -430,9 +423,9 @@ describe('local pull requests', () => {
 
     // The base moves on: the next check finds the conflict, and records it on the ticket.
     const conflicting = commit(repo, 'Conflicting', { 'src/main.ts': lines(20, { 5: 'ours' }) })
-    assert.equal((await call<Ticket>('GET', `/tickets/${ticket.id}`)).body.pullRequest?.conflicts, false)
+    assert.equal((await getTicket(ticket.id)).pullRequest?.conflicts, false)
     await checkLocalConflicts()
-    assert.equal((await call<Ticket>('GET', `/tickets/${ticket.id}`)).body.pullRequest?.conflicts, true)
+    assert.equal((await getTicket(ticket.id)).pullRequest?.conflicts, true)
     const { body: detail } = await call<LocalPullRequestDetail>('GET', pr('/1'))
     assert.deepEqual(detail.mergeability, { baseSha: conflicting, headSha, conflicts: ['src/main.ts'] })
     const { body: diff } = await call<LocalPullRequestDiff>('GET', pr('/1/diff'))
@@ -449,7 +442,7 @@ describe('local pull requests', () => {
     git(work, 'push', '-q', '--force', 'origin', 'feature')
     const { body: resolved } = await call<LocalPullRequestDetail>('GET', pr('/1'))
     assert.deepEqual(resolved.mergeability, { baseSha: conflicting, headSha: rebased, conflicts: [] })
-    assert.equal((await call<Ticket>('GET', `/tickets/${ticket.id}`)).body.pullRequest?.conflicts, false)
+    assert.equal((await getTicket(ticket.id)).pullRequest?.conflicts, false)
     assert.equal((await call<LocalPullRequestDetail>('POST', pr('/1/merge'))).status, 200)
     assert.equal((await call<LocalPullRequestDetail>('GET', pr('/1'))).body.mergeability, null)
   })
@@ -518,7 +511,7 @@ describe('local pull requests', () => {
     const { status, body } = await call<LocalPullRequestDetail>('POST', pr('/1/close'), undefined, 'reviewer')
     assert.equal(status, 200)
     assert.deepEqual([body.state, body.closedBy, body.headSha, body.mergeSha], ['closed', 'reviewer', headSha, null])
-    const { body: closed } = await call<Ticket>('GET', `/tickets/${ticket.id}`)
+    const closed = await getTicket(ticket.id)
     assert.equal(closed.pullRequest?.state, 'closed')
     assert.equal(closed.columnId, ticket.columnId)
     assert.equal(git(repo, 'ls-tree', '--name-only', 'main', 'a.txt'), '')

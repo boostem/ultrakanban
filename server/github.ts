@@ -223,6 +223,17 @@ export function createGitHubClient(storedToken: () => string | null = () => null
     return (await response.json()) as T
   }
 
+  /** GETs up to 3 pages of 100 items, stopping after a short page. */
+  async function listPages<R, T>(path: string, pick: (page: R) => T[]): Promise<T[]> {
+    const items: T[] = []
+    for (let page = 1; page <= 3; page++) {
+      const batch = pick(await request<R>('GET', `${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`))
+      items.push(...batch)
+      if (batch.length < 100) break
+    }
+    return items
+  }
+
   let login: Promise<string> | undefined
   const getLogin = () =>
     (login ??= request<{ login: string }>('GET', '/user').then(
@@ -282,29 +293,22 @@ export function createGitHubClient(storedToken: () => string | null = () => null
     },
 
     async listCheckRuns(repo, sha) {
-      const runs: GitHubCheckRun[] = []
-      for (let page = 1; page <= 3; page++) {
-        const batch = await request<{ check_runs: CheckRunResponse[] }>(
-          'GET',
-          `/repos/${repo}/commits/${sha}/check-runs?filter=latest&per_page=100&page=${page}`,
-        )
-        runs.push(
-          ...batch.check_runs.map((run) => ({
-            id: run.id,
-            name: run.name,
-            status: run.status,
-            conclusion: run.conclusion,
-            detailsUrl: run.details_url ?? run.html_url,
-            output: {
-              title: run.output?.title ?? null,
-              summary: run.output?.summary ?? null,
-              annotationsCount: run.output?.annotations_count ?? 0,
-            },
-          })),
-        )
-        if (batch.check_runs.length < 100) break
-      }
-      return runs
+      const runs = await listPages(
+        `/repos/${repo}/commits/${sha}/check-runs?filter=latest`,
+        (page: { check_runs: CheckRunResponse[] }) => page.check_runs,
+      )
+      return runs.map((run) => ({
+        id: run.id,
+        name: run.name,
+        status: run.status,
+        conclusion: run.conclusion,
+        detailsUrl: run.details_url ?? run.html_url,
+        output: {
+          title: run.output?.title ?? null,
+          summary: run.output?.summary ?? null,
+          annotationsCount: run.output?.annotations_count ?? 0,
+        },
+      }))
     },
 
     async listCommitStatuses(repo, sha) {
@@ -347,16 +351,8 @@ export function createGitHubClient(storedToken: () => string | null = () => null
     getPullRequest,
 
     async listPullRequestFiles(repo, number) {
-      const files: string[] = []
-      for (let page = 1; page <= 3; page++) {
-        const batch = await request<{ filename: string }[]>(
-          'GET',
-          `/repos/${repo}/pulls/${number}/files?per_page=100&page=${page}`,
-        )
-        files.push(...batch.map((file) => file.filename))
-        if (batch.length < 100) break
-      }
-      return files
+      const files = await listPages(`/repos/${repo}/pulls/${number}/files`, (page: { filename: string }[]) => page)
+      return files.map((file) => file.filename)
     },
 
     async containsCommit(repo, head, base) {
@@ -379,16 +375,11 @@ export function createGitHubClient(storedToken: () => string | null = () => null
     },
 
     async listPullRequestsInto(repo, base) {
-      const numbers: number[] = []
-      for (let page = 1; page <= 3; page++) {
-        const batch = await request<{ number: number }[]>(
-          'GET',
-          `/repos/${repo}/pulls?state=open&base=${encodeURIComponent(base)}&per_page=100&page=${page}`,
-        )
-        numbers.push(...batch.map((pullRequest) => pullRequest.number))
-        if (batch.length < 100) break
-      }
-      return numbers
+      const pullRequests = await listPages(
+        `/repos/${repo}/pulls?state=open&base=${encodeURIComponent(base)}`,
+        (page: { number: number }[]) => page,
+      )
+      return pullRequests.map((pullRequest) => pullRequest.number)
     },
 
     defaultBranch: async (repo) => (await request<{ default_branch: string }>('GET', `/repos/${repo}`)).default_branch,

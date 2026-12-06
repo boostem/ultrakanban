@@ -20,6 +20,13 @@ export const badRequest = (message: string, details?: unknown) => new HttpError(
 export const notFound = (entity: string, ref: string | number) =>
   new HttpError(404, 'not_found', `${entity} "${ref}" not found`)
 
+export const notSignedInToGitHub = () =>
+  new HttpError(
+    400,
+    'github_unauthenticated',
+    'Not signed in to GitHub. Add a GitHub token on the Setup page (/setup), or set GITHUB_TOKEN',
+  )
+
 export const conflict = (code: string, message: string, details?: unknown) => new HttpError(409, code, message, details)
 
 /** GitHub turning a request down (name taken, no access, missing scope) is the caller's to fix; anything else isn't. */

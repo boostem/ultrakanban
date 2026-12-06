@@ -163,8 +163,8 @@ app), or one ticket's (the merge button on its card). Agents should not: merging
   GitHub's `mergeable_state` may then be `unstable` or `blocked`; when branch protection still refuses the merge (it
   requires those checks or a review, and the token can't bypass it), that shows as "Merging failed: …". The `ready`
   notification follows the same rule.
-- Merged tickets move to the done column right away. Merging needs a GitHub token with write access (`400` without
-  one).
+- Merged tickets move to the done column right away. Merging needs a GitHub token with write access (`400
+github_unauthenticated` without one).
 - **Deleting branches:** with the board's `deleteMergedBranches` on, the server deletes a pull request's branch on
   GitHub once it finds the pull request merged, whether the board merged it or someone did on GitHub. It first moves
   the open pull requests based on that branch to the merged pull request's base, so they stay open. It keeps the

@@ -12,7 +12,7 @@ import {
 import { parseChecklist } from '../shared/checklist.ts'
 import { failsOnlyForBilling } from './checks.ts'
 import { newId, now } from './db.ts'
-import { badRequest, conflict, HttpError } from './errors.ts'
+import { badRequest, conflict, HttpError, notSignedInToGitHub } from './errors.ts'
 import type { GitHubPullRequest } from './github.ts'
 import type { Notifier } from './notifications.ts'
 import type { PullRequestSync } from './pull-request-sync.ts'
@@ -258,9 +258,7 @@ export function createMergeQueue(
     if (!tickets) throw badRequest('This board has no review column; choose one in the board settings')
     // Local pull requests are only listed, to merge on their page, so a board with only those needs no token.
     const onGitHub = tickets.some((ticket) => !parseLocalPullRequestUrl(ticket.pullRequest!.url))
-    if (onGitHub && !(await github.auth())) {
-      throw badRequest('Merging needs a GitHub token: add one on the Setup page (/setup), or set GITHUB_TOKEN')
-    }
+    if (onGitHub && !(await github.auth())) throw notSignedInToGitHub()
     const entries = await Promise.all(tickets.map(describe))
 
     const pairs = entries

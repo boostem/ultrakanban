@@ -21,18 +21,22 @@ export function Logo() {
   )
 }
 
+/** Icon-only squares below lg, icon and label from lg up. */
+const navLink = 'w-7 px-0 lg:w-auto lg:px-2.5'
+
 function OverviewLink() {
   const [active] = useRoute('/overview/:tab?')
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button asChild variant="ghost" size="icon-sm" className={cn(active && 'bg-muted')}>
+        <Button asChild variant="ghost" size="sm" className={cn(navLink, active && 'bg-muted')}>
           <Link href="/overview" aria-label="Overview" aria-current={active ? 'page' : undefined}>
             <ChartColumnIcon />
+            <span className="hidden lg:inline">Overview</span>
           </Link>
         </Button>
       </TooltipTrigger>
-      <TooltipContent>Overview of all boards</TooltipContent>
+      <TooltipContent className="lg:hidden">Overview of all boards</TooltipContent>
     </Tooltip>
   )
 }
@@ -47,14 +51,20 @@ function SetupLink() {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button asChild variant="ghost" size="icon-sm" className={cn('relative', active && 'bg-muted')}>
+        <Button asChild variant="ghost" size="sm" className={cn(navLink, active && 'bg-muted')}>
           <Link href="/setup" aria-label="Setup" aria-current={active ? 'page' : undefined}>
-            <SettingsIcon />
-            {missing && <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />}
+            <span className="relative flex">
+              <SettingsIcon />
+              {missing && <span className="absolute -top-1 -right-1 size-2 rounded-full bg-primary" />}
+            </span>
+            <span className="hidden lg:inline">Setup</span>
           </Link>
         </Button>
       </TooltipTrigger>
-      <TooltipContent>{missing ? 'Finish the setup: GitHub and Claude logins' : 'Setup'}</TooltipContent>
+      {/* The missing-setup hint explains the dot, so it stays at every width. */}
+      <TooltipContent className={cn(!missing && 'lg:hidden')}>
+        {missing ? 'Finish the setup: GitHub and Claude logins' : 'Setup'}
+      </TooltipContent>
     </Tooltip>
   )
 }

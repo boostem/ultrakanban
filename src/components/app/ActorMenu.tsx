@@ -12,7 +12,7 @@ export function ActorMenu() {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={`Signed in as ${actor}`}>
+        <Button variant="ghost" size="icon-sm" aria-label={`Your name: ${actor}`}>
           <UserAvatar name={actor} size="xs" />
         </Button>
       </PopoverTrigger>

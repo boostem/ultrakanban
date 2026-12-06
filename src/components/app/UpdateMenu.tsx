@@ -10,7 +10,7 @@ import { queryKeys, useAppUpdate } from '@/hooks/queries'
 import { useBusyAction } from '@/hooks/use-busy-action'
 import { useNow } from '@/hooks/use-now'
 import { api } from '@/lib/api'
-import { formatRelative } from '@/lib/format'
+import { formatRelative, plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 /** The updater checks in every 30 seconds; after this long without it, nothing would act on a request soon. */
@@ -75,7 +75,7 @@ export function UpdateMenu() {
       : reload
         ? 'Updated: reload to use the new version'
         : behind > 0
-          ? `Update available: ${behind} new commit${behind === 1 ? '' : 's'}`
+          ? `Update available: ${plural(behind, 'new commit')}`
           : stale
             ? 'Rebuild available'
             : 'ultrakanban is up to date'
@@ -112,9 +112,9 @@ export function UpdateMenu() {
           {update.version && <p className="truncate font-mono text-xs text-muted-foreground">{update.version}</p>}
           {update.behind !== null && (
             <p className="text-xs text-muted-foreground">
-              {behind > 0 ? `${behind} new commit${behind === 1 ? '' : 's'} to update to.` : 'Up to date.'}
+              {behind > 0 ? `${plural(behind, 'new commit')} to update to.` : 'Up to date.'}
               {ahead > 0 &&
-                ` The checkout has ${ahead} commit${ahead === 1 ? '' : 's'} of its own, which the update keeps on a backup branch.`}
+                ` The checkout has ${plural(ahead, 'commit')} of its own, which the update keeps on a backup branch.`}
             </p>
           )}
           {stale && !reload && (

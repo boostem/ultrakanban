@@ -5,6 +5,7 @@ import { ColorDot } from '@/components/common/TagChip'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useBoardContext } from './board-context'
+import { plural } from '@/lib/format'
 
 const DELETE_TICKETS = '__delete'
 
@@ -25,11 +26,7 @@ export function DeleteColumnDialog({ column, ticketCount, open, onOpenChange }: 
       open={open}
       onOpenChange={onOpenChange}
       title={`Delete “${column.name}”?`}
-      description={
-        ticketCount
-          ? `This column contains ${ticketCount} ticket${ticketCount === 1 ? '' : 's'}.`
-          : 'This column is empty.'
-      }
+      description={ticketCount ? `This column contains ${plural(ticketCount, 'ticket')}.` : 'This column is empty.'}
       confirmLabel="Delete column"
       onConfirm={() => actions.deleteColumn(column.id, target === DELETE_TICKETS ? undefined : target)}
     >

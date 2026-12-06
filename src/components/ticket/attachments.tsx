@@ -16,10 +16,11 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { useTicketAttachments } from '@/hooks/queries'
 import { copyWithToast } from '@/lib/clipboard'
 import { pickFiles } from '@/lib/files'
-import { formatBytes, formatDateTime, formatRelative } from '@/lib/format'
+import { formatBytes } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useBoardContext } from '../board/board-context'
 import type { AttachmentUploads } from './use-attachment-uploads'
+import { RelativeTime } from '@/components/common/RelativeTime'
 
 const ARCHIVE = /\.(7z|zip|rar|tar|tgz|gz|bz2|xz|zst)$/i
 
@@ -100,8 +101,7 @@ export function AttachmentViewer({ ticketId, attachment, onClose }: AttachmentVi
               <div className="min-w-0 flex-1">
                 <DialogTitle className="truncate text-sm">{attachment.filename}</DialogTitle>
                 <DialogDescription className="text-xs">
-                  {formatBytes(attachment.size)} · {attachment.actor} ·{' '}
-                  <span title={formatDateTime(attachment.createdAt)}>{formatRelative(attachment.createdAt)}</span>
+                  {formatBytes(attachment.size)} · {attachment.actor} · <RelativeTime iso={attachment.createdAt} />
                 </DialogDescription>
               </div>
               <Button variant="ghost" size="sm" onClick={() => copyMarkdown(attachment)}>

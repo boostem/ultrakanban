@@ -1,4 +1,5 @@
 import { addDays, differenceInCalendarDays, startOfDay } from 'date-fns'
+import { joinList } from './format'
 import {
   addUsage,
   type BoardDiskUsage,
@@ -306,9 +307,6 @@ export interface ActivityGroup {
   events: OverviewActivity[]
 }
 
-const joinWords = (words: string[]) =>
-  words.length < 3 ? words.join(' and ') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
-
 /**
  * Who an actor acts for: an agent's runs (`claude/opus/high`) and its loop (`claude-loop`) act for the agent (`claude`),
  * as `ours` in scripts/agent-loop/board.sh; anyone else for themselves.
@@ -363,7 +361,7 @@ function describeGroup(events: OverviewActivity[]): Pick<ActivityGroup, 'actor' 
 
   const rest = events.filter((event) => event.type !== 'moved')
   if (!rest.length) return { actor: moved!.actor, verb: activityVerb(moved!), column: null, also: [] }
-  return { actor: newest(rest)!.actor, verb: joinWords([...new Set(rest.map(activityVerb))]), column, also: [] }
+  return { actor: newest(rest)!.actor, verb: joinList([...new Set(rest.map(activityVerb))]), column, also: [] }
 }
 
 /**

@@ -33,7 +33,15 @@ import { queryKeys, useClaudeUsage, useOverview, useOverviewActivity, useSetup }
 import { useNow } from '@/hooks/use-now'
 import { useStoredState } from '@/hooks/use-stored-state'
 import { api, errorMessage } from '@/lib/api'
-import { formatBytes, formatCost, formatDateTime, formatDuration, formatModel, formatTokens } from '@/lib/format'
+import {
+  formatBytes,
+  formatCost,
+  formatDateTime,
+  formatDuration,
+  formatModel,
+  formatTokens,
+  plural,
+} from '@/lib/format'
 import {
   costPerCompletedTicket,
   dailyActivity,
@@ -175,8 +183,6 @@ function StatRow({ children, three }: { children: ReactNode; three?: boolean }) 
   )
 }
 
-const runs = (count: number) => `${count} ${count === 1 ? 'run' : 'runs'}`
-
 /** Each model's tokens, cost and runs over the range, most tokens first. */
 function ModelTotals({ usage }: { usage: UsageTotals }) {
   const total = totalTokens(usage)
@@ -188,7 +194,7 @@ function ModelTotals({ usage }: { usage: UsageTotals }) {
           <li key={entry.model} className="flex items-baseline gap-2" title={entry.model}>
             <span className="min-w-0 flex-1 truncate">{formatModel(entry.model)}</span>
             <span className="text-muted-foreground tabular-nums">
-              {runs(entry.runs)}
+              {plural(entry.runs, 'run')}
               {entry.costUsd !== null && `, ${formatCost(entry.costUsd)}`}
             </span>
             <span className="w-12 text-right font-medium tabular-nums" title={`${tokens.toLocaleString()} tokens`}>
@@ -203,8 +209,6 @@ function ModelTotals({ usage }: { usage: UsageTotals }) {
     </ul>
   )
 }
-
-const tickets = (count: number) => `${count} ${count === 1 ? 'ticket' : 'tickets'}`
 
 function formatMedian(values: number[]) {
   const value = median(values)
@@ -387,7 +391,7 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
             <Stat
               label="Spent"
               value={planCost === null ? '—' : formatCost(planCost)}
-              detail={`Estimated, ${runs(usage.runs)}`}
+              detail={`Estimated, ${plural(usage.runs, 'run')}`}
               more={apiKeyCost > 0 && `+ ${formatCost(apiKeyCost)} billed to the API key`}
               target="usage"
             />
@@ -469,13 +473,17 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
             <Stat
               label="Tokens used"
               value={formatTokens(totalTokens(usage))}
-              detail={planCost === null ? runs(usage.runs) : `${formatCost(planCost)} estimated, ${runs(usage.runs)}`}
+              detail={
+                planCost === null
+                  ? plural(usage.runs, 'run')
+                  : `${formatCost(planCost)} estimated, ${plural(usage.runs, 'run')}`
+              }
               more={apiKeyCost > 0 && `${formatCost(apiKeyCost)} billed to the API key`}
             />
             <Stat
               label="Per completed ticket"
               value={completedCost ? formatCost(completedCost.costUsd) : '—'}
-              detail={completedCost ? `Estimated, ${tickets(completedCost.tickets)}` : 'None reported a cost'}
+              detail={completedCost ? `Estimated, ${plural(completedCost.tickets, 'ticket')}` : 'None reported a cost'}
             />
           </StatRow>
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -543,7 +551,7 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
                 <Stat
                   label="On Opus"
                   value={formatCost(saving.total.opusUsd)}
-                  detail={`The same tokens, ${runs(saving.total.runs)}`}
+                  detail={`The same tokens, ${plural(saving.total.runs, 'run')}`}
                 />
                 <Stat
                   label="Spent"
@@ -564,7 +572,7 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
                   <Stat
                     label="Saved by Jev"
                     value={formatCost(saved(saving.bySource.jev))}
-                    detail={`${runs(saving.bySource.jev.runs)}, its requests taken off`}
+                    detail={`${plural(saving.bySource.jev.runs, 'run')}, its requests taken off`}
                   />
                 )}
               </StatRow>
@@ -588,7 +596,7 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
                   changes how many tokens a run uses, not what they cost, and lower efforts use fewer, so the real
                   savings are likely bigger.
                   {saving.unpriced > 0 &&
-                    ` ${runs(saving.unpriced)} that reported no cost ${saving.unpriced === 1 ? 'is' : 'are'} left out.`}
+                    ` ${plural(saving.unpriced, 'run')} that reported no cost ${saving.unpriced === 1 ? 'is' : 'are'} left out.`}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Finished and per finished ticket count all boards since routing was recorded, whatever the range: the
@@ -596,7 +604,7 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
                   {routingVerdict(overview.routing)} Tickets worked at another setting than a source picked count at the
                   board’s average for its pick.
                   {overview.routing.jev.calls > 0 &&
-                    ` Jev was asked ${overview.routing.jev.calls} ${overview.routing.jev.calls === 1 ? 'time' : 'times'}, for ${formatCost(
+                    ` Jev was asked ${plural(overview.routing.jev.calls, 'time')}, for ${formatCost(
                       overview.routing.jev.costUsd,
                     )} in all.`}
                 </p>
@@ -618,19 +626,19 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
             <Stat
               label="Median cycle time"
               value={formatMedian(cycleTimes)}
-              detail={`Over ${tickets(cycleTimes.length)}`}
+              detail={`Over ${plural(cycleTimes.length, 'ticket')}`}
             />
             <Stat
               label="Median review wait"
               value={formatMedian(reviewTimes)}
-              detail={`Over ${tickets(reviewTimes.length)}`}
+              detail={`Over ${plural(reviewTimes.length, 'ticket')}`}
             />
             <Stat label="Backlog" value={backlog} detail={`${created} new, ${completed} done`} />
           </StatRow>
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <ColumnChart
               title="Activity"
-              description={`Board events per day, across ${totals.boards} ${totals.boards === 1 ? 'board' : 'boards'}`}
+              description={`Board events per day, across ${plural(totals.boards, 'board')}`}
               series={[...ACTIVITY_SERIES]}
               columns={daily.map((day, i) => ({
                 ...columns[i],

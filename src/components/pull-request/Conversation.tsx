@@ -10,8 +10,8 @@ import { UserAvatar } from '@/components/common/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { queryKeys } from '@/hooks/queries'
 import { api, errorMessage } from '@/lib/api'
-import { formatDateTime, formatRelative } from '@/lib/format'
 import { CommentForm } from './CommentForm'
+import { RelativeTime } from '@/components/common/RelativeTime'
 
 /** A comment as GitHub shows one: who, when, and its markdown in a box. */
 export function CommentCard({
@@ -34,10 +34,7 @@ export function CommentCard({
         <div className="flex flex-wrap items-center gap-x-1.5 border-b bg-muted/50 px-3 py-2 text-sm">
           <span className="font-medium">{author}</span>
           <span className="text-muted-foreground">
-            commented{' '}
-            <time dateTime={createdAt} title={formatDateTime(createdAt)}>
-              {formatRelative(createdAt)}
-            </time>
+            commented <RelativeTime iso={createdAt} />
           </span>
           {children}
         </div>
@@ -101,10 +98,10 @@ function MergeBox({ pullRequest, filesUrl }: { pullRequest: LocalPullRequestDeta
           <span className="font-medium">{pullRequest.closedBy ?? 'Someone'}</span> {merged ? 'merged' : 'closed'} this
           pull request
           {pullRequest.closedAt && (
-            <time dateTime={pullRequest.closedAt} title={formatDateTime(pullRequest.closedAt)}>
+            <>
               {' '}
-              {formatRelative(pullRequest.closedAt)}
-            </time>
+              <RelativeTime iso={pullRequest.closedAt} />
+            </>
           )}
           {pullRequest.mergeSha && (
             <>

@@ -21,11 +21,7 @@ import { useNow } from '@/hooks/use-now'
 import { agentsSwitchState } from '@/lib/agents-switch'
 import { api } from '@/lib/api'
 import type { AgentServices } from '@shared/domain'
-import { formatRelative } from '@/lib/format'
-
-const boards = (count: number) => `${count} board${count === 1 ? '' : 's'}`
-const list = (names: string[]) =>
-  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+import { formatRelative, joinList, plural } from '@/lib/format'
 
 /**
  * Every board's agents at once: green while each board whose agent is on has its loop running and claiming tickets, a
@@ -63,7 +59,7 @@ export function AgentsSwitch({ boardId }: { boardId?: string }) {
       status = 'Agents are switched off. Click to start them.'
       break
     case 'missing':
-      status = `Agents aren’t running on ${list(state.boards)}. The supervisor starts them again after a wait; click to start them now.`
+      status = `Agents aren’t running on ${joinList(state.boards)}. The supervisor starts them again after a wait; click to start them now.`
       break
     case 'failing':
       status = `Agents are running, but can’t take any ticket: ${state.boards
@@ -74,8 +70,8 @@ export function AgentsSwitch({ boardId }: { boardId?: string }) {
       status = !state.boards
         ? 'Agents are on, but no board has its agent switched on. Click to switch them off.'
         : board
-          ? `Agents are running on ${boards(state.boards)}. Click to stop the agent on ${board.name}, or all of them.`
-          : `Agents are running on ${boards(state.boards)}. Click to stop them.`
+          ? `Agents are running on ${plural(state.boards, 'board')}. Click to stop the agent on ${board.name}, or all of them.`
+          : `Agents are running on ${plural(state.boards, 'board')}. Click to stop them.`
   }
 
   const send = async (request: () => Promise<AgentServices>) => {
@@ -188,7 +184,7 @@ export function AgentsSwitch({ boardId }: { boardId?: string }) {
           open={confirming}
           onOpenChange={setConfirming}
           title="Start the stopped agents now?"
-          description={`The agent loop of ${list(state.boards)} isn't running, and the supervisor starts it again after a wait. This starts it now instead. If it keeps stopping, its log says why: journalctl --user -u 'ultrakanban-agent@*'`}
+          description={`The agent loop of ${joinList(state.boards)} isn't running, and the supervisor starts it again after a wait. This starts it now instead. If it keeps stopping, its log says why: journalctl --user -u 'ultrakanban-agent@*'`}
           confirmLabel="Start now"
           confirmVariant="default"
           onConfirm={() => switchTo(false)}
@@ -198,7 +194,7 @@ export function AgentsSwitch({ boardId }: { boardId?: string }) {
           open={confirming}
           onOpenChange={setConfirming}
           title="Start the agents?"
-          description={`This starts the agent loop of every board whose agent is on (${boards(services.wanted.length)}), and the containers their runs use. They claim tickets and use your Claude plan right away.`}
+          description={`This starts the agent loop of every board whose agent is on (${plural(services.wanted.length, 'board')}), and the containers their runs use. They claim tickets and use your Claude plan right away.`}
           confirmLabel="Start agents"
           confirmVariant="default"
           onConfirm={() => switchTo(false)}

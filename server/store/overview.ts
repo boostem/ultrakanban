@@ -474,7 +474,9 @@ export function getOverview(days: OverviewRange, at = new Date()): Overview {
   })
   const deletedBoards = [...agentDisk].filter(([id]) => !boardNames.has(id)).map(([, disk]) => disk)
 
-  const recent = sql.all<FeedRow>(`${FEED_QUERY} ORDER BY a.id DESC LIMIT ?`, RECENT_LIMIT).map(toOverviewActivity)
+  const recent = sql
+    .all<FeedRow>(`${FEED_QUERY} ORDER BY a.id DESC LIMIT ?`, RECENT_LIMIT)
+    .map((row) => shortenBody(toOverviewActivity(row)))
 
   const sum = (values: Iterable<number>) => [...values].reduce((total, value) => total + value, 0)
   return {

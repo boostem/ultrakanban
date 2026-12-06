@@ -1,5 +1,5 @@
 import { KeyboardIcon, ListChecksIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
@@ -75,6 +75,8 @@ interface BoardToolbarProps {
   /** Whether clicks select tickets, for bulk actions. */
   selecting: boolean
   onSelectingChange: (selecting: boolean) => void
+  /** The epics strip: inline after Select on wide screens, on a line of its own below them on narrow ones. */
+  children?: ReactNode
 }
 
 export function BoardToolbar({
@@ -89,6 +91,7 @@ export function BoardToolbar({
   canCreate,
   selecting,
   onSelectingChange,
+  children,
 }: BoardToolbarProps) {
   const { detail } = useBoardContext()
   const searchRef = useRef<HTMLInputElement>(null)
@@ -97,7 +100,7 @@ export function BoardToolbar({
   useHotkey('x', () => onSelectingChange(!selecting))
 
   return (
-    <div className="flex items-center gap-2 border-b px-4 py-2">
+    <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
       <InputGroup className="h-7 max-w-64 min-w-0 flex-1">
         <InputGroupAddon>
           <SearchIcon />
@@ -145,6 +148,7 @@ export function BoardToolbar({
         <span className="hidden sm:inline">Select</span>
       </Button>
       {detail.epics.length === 0 && <NewEpicButton />}
+      {children}
       <span className="ml-auto hidden text-xs text-muted-foreground tabular-nums md:inline">
         {visibleCount === totalCount ? `${totalCount} tickets` : `${visibleCount} of ${totalCount} tickets`}
       </span>

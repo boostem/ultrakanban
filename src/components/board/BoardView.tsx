@@ -93,13 +93,14 @@ export function BoardView() {
         canCreate={detail.columns.length > 0}
         selecting={selecting}
         onSelectingChange={(on) => (on ? setSelectMode(true) : clearSelection())}
-      />
-      {detail.epics.length > 0 && (
-        <EpicBar
-          selected={epicIds}
-          onSelectedChange={(selected) => setPrefs({ ...prefs, filter: { ...prefs.filter, epicIds: selected } })}
-        />
-      )}
+      >
+        {detail.epics.length > 0 && (
+          <EpicBar
+            selected={epicIds}
+            onSelectedChange={(selected) => setPrefs({ ...prefs, filter: { ...prefs.filter, epicIds: selected } })}
+          />
+        )}
+      </BoardToolbar>
       {/* Leaves room for the bulk action bar, so it doesn't cover the last tickets. */}
       <main className={cn('min-h-0 flex-1', selecting && 'pb-14')}>
         {detail.columns.length === 0 && (

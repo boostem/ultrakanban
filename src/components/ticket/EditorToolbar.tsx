@@ -3,6 +3,7 @@ import { useEditorState } from '@tiptap/react'
 import {
   BoldIcon,
   CodeIcon,
+  ExternalLinkIcon,
   Heading2Icon,
   ItalicIcon,
   LinkIcon,
@@ -197,6 +198,18 @@ function LinkButton({ editor }: { editor: Editor }) {
           <Button type="submit" size="sm">
             {href ? 'Update' : 'Add'}
           </Button>
+          {href && (
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Open link"
+              title="Open link"
+              onClick={() => window.open(href, '_blank', 'noopener,noreferrer')}
+            >
+              <ExternalLinkIcon />
+            </Button>
+          )}
         </form>
       </PopoverContent>
     </Popover>

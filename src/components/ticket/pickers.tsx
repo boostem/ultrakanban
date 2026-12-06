@@ -1,12 +1,4 @@
-import {
-  CalendarIcon,
-  CheckIcon,
-  CircleOffIcon,
-  FileTextIcon,
-  LayersIcon,
-  PlusIcon,
-  UserRoundXIcon,
-} from 'lucide-react'
+import { CheckIcon, CircleOffIcon, FileTextIcon, LayersIcon, PlusIcon, UserRoundXIcon } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
 import {
   AGENT_DEFAULTS,
@@ -20,9 +12,7 @@ import {
 import { ColorDot } from '@/components/common/TagChip'
 import { PriorityIcon } from '@/components/common/PriorityIcon'
 import { UserAvatar } from '@/components/common/UserAvatar'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Calendar } from '@/components/ui/calendar'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import {
   DropdownMenu,
@@ -37,15 +27,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useActor } from '@/hooks/use-actor'
 import { swatch } from '@/lib/colors'
-import {
-  autoMergeLabel,
-  boardDockerLabel,
-  dockerLabel,
-  formatModel,
-  parseISODate,
-  toISODate,
-  ultracodeLabel,
-} from '@/lib/format'
+import { autoMergeLabel, boardDockerLabel, dockerLabel, formatModel, ultracodeLabel } from '@/lib/format'
 import { PRIORITIES_DESC, PRIORITY_LABELS } from '@/lib/priority'
 import { cn } from '@/lib/utils'
 import { useBoardContext } from '../board/board-context'
@@ -353,38 +335,6 @@ export function AssigneePicker({ value, onChange, children }: PickerProps<string
             </CommandGroup>
           </CommandList>
         </Command>
-      </PopoverContent>
-    </Popover>
-  )
-}
-
-export function DueDatePicker({ value, onChange, children }: PickerProps<string | null>) {
-  const [open, setOpen] = useState(false)
-  const select = (next: string | null) => {
-    onChange(next)
-    setOpen(false)
-  }
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-0">
-        <Calendar
-          mode="single"
-          selected={value ? parseISODate(value) : undefined}
-          defaultMonth={value ? parseISODate(value) : undefined}
-          onSelect={(date) => select(date ? toISODate(date) : null)}
-        />
-        <div className="flex gap-1 border-t p-2">
-          <Button size="sm" variant="ghost" onClick={() => select(toISODate(new Date()))}>
-            <CalendarIcon />
-            Today
-          </Button>
-          {value && (
-            <Button size="sm" variant="ghost" className="ml-auto text-muted-foreground" onClick={() => select(null)}>
-              Clear
-            </Button>
-          )}
-        </div>
       </PopoverContent>
     </Popover>
   )

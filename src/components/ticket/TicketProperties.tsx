@@ -1,5 +1,4 @@
 import {
-  CalendarIcon,
   ContainerIcon,
   CpuIcon,
   GaugeIcon,
@@ -19,16 +18,7 @@ import { ColorDot, TagChip } from '@/components/common/TagChip'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { outsideAgent, outsideAgentNote } from '@/lib/board-view'
-import {
-  agentOptionsLabel,
-  COST_NOTE,
-  dueState,
-  formatCost,
-  formatDueDate,
-  formatModel,
-  formatTokens,
-  plural,
-} from '@/lib/format'
+import { agentOptionsLabel, COST_NOTE, formatCost, formatModel, formatTokens, plural } from '@/lib/format'
 import { PRIORITY_LABELS } from '@/lib/priority'
 import { cn } from '@/lib/utils'
 import { useBoardContext } from '../board/board-context'
@@ -36,7 +26,6 @@ import {
   AssigneePicker,
   AgentOptionsPicker,
   ColumnPicker,
-  DueDatePicker,
   EffortPicker,
   EpicPicker,
   ModelPicker,
@@ -156,23 +145,6 @@ export function TicketProperties({ ticket }: { ticket: Ticket }) {
 
       <Property label="Pull request">
         <PullRequestField ticket={ticket} />
-      </Property>
-
-      <Property label="Due date">
-        <DueDatePicker value={ticket.dueDate} onChange={(dueDate) => actions.updateTicket(ticket.id, { dueDate })}>
-          <Button
-            variant="ghost"
-            size="sm"
-            className={cn(
-              triggerClass,
-              !ticket.dueDate && 'text-muted-foreground',
-              ticket.dueDate && dueState(ticket.dueDate) === 'overdue' && 'text-red-600 dark:text-red-400',
-            )}
-          >
-            <CalendarIcon />
-            {ticket.dueDate ? formatDueDate(ticket.dueDate) : 'No due date'}
-          </Button>
-        </DueDatePicker>
       </Property>
 
       {showAgentGroup && (

@@ -1,4 +1,4 @@
-import { CalendarIcon, CpuIcon, FileTextIcon, GaugeIcon, LayersIcon, TagIcon, UserRoundIcon } from 'lucide-react'
+import { CpuIcon, FileTextIcon, GaugeIcon, LayersIcon, TagIcon, UserRoundIcon } from 'lucide-react'
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { AGENT_DEFAULTS, type AgentEffort, isClaudeModel, type Priority, TICKET_TEMPLATES } from '@shared/domain'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
-import { formatDueDate, formatModel } from '@/lib/format'
+import { formatModel } from '@/lib/format'
 import { modKey } from '@/lib/keys'
 import { PRIORITY_LABELS } from '@/lib/priority'
 import { useBoardContext } from '../board/board-context'
@@ -25,7 +25,6 @@ import { DescriptionEditor } from './DescriptionEditor'
 import {
   AssigneePicker,
   ColumnPicker,
-  DueDatePicker,
   EffortPicker,
   EpicPicker,
   ModelPicker,
@@ -127,7 +126,6 @@ function CreateTicketForm({ initialEpicId, onDirtyChange, onDone, onCreated }: C
   const [columnId, setColumnId] = useState(detail.columns[0]?.id ?? '')
   const [priority, setPriority] = useState<Priority>('none')
   const [assignee, setAssignee] = useState<string | null>(null)
-  const [dueDate, setDueDate] = useState<string | null>(null)
   const [tagIds, setTagIds] = useState<string[]>([])
   const [epicId, setEpicId] = useState<string | null>(initialEpicId)
   const [agentEffort, setAgentEffort] = useState<AgentEffort | null>(null)
@@ -169,7 +167,6 @@ function CreateTicketForm({ initialEpicId, onDirtyChange, onDone, onCreated }: C
       column: columnId,
       priority,
       assignee,
-      dueDate,
       tags: tagIds,
       epic: epicId,
       agentEffort,
@@ -229,12 +226,6 @@ function CreateTicketForm({ initialEpicId, onDirtyChange, onDone, onCreated }: C
               {assignee ?? 'Assignee'}
             </Button>
           </AssigneePicker>
-          <DueDatePicker value={dueDate} onChange={setDueDate}>
-            <Button type="button" variant="outline" size="sm">
-              <CalendarIcon />
-              {dueDate ? formatDueDate(dueDate) : 'Due date'}
-            </Button>
-          </DueDatePicker>
           <TagPicker value={tagIds} onChange={setTagIds}>
             <Button type="button" variant="outline" size="sm" className="h-auto min-h-7 flex-wrap">
               {tagIds.length ? (

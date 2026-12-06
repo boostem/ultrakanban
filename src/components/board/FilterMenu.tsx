@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ArchiveIcon, CircleOffIcon, LayersIcon, ListFilterIcon, UserRoundXIcon, XIcon } from 'lucide-react'
 import { IconButton } from '@/components/common/IconButton'
 import { PriorityIcon } from '@/components/common/PriorityIcon'
@@ -28,13 +29,50 @@ const toggle = <T,>(values: T[], value: T) =>
 /** Keeps the menu open so several values can be toggled in a row. */
 const keepOpen = (event: Event) => event.preventDefault()
 
-/** A submenu's row, with how many of its values are selected. */
-function FacetTrigger({ label, count }: { label: string; count: number }) {
+interface FilterOption<T> {
+  value: T
+  label: ReactNode
+}
+
+/** One filter's submenu: its row, with how many of its values are selected, and a checkbox per value. */
+function FilterSubmenu<T>({
+  label,
+  options,
+  selected,
+  onChange,
+  className = 'max-h-80 w-48 overflow-y-auto',
+  empty,
+}: {
+  label: string
+  options: FilterOption<T>[]
+  selected: T[]
+  onChange: (next: T[]) => void
+  className?: string
+  /** Shown instead of the options when there are none. */
+  empty?: string
+}) {
   return (
-    <DropdownMenuSubTrigger>
-      {label}
-      {count > 0 && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{count}</span>}
-    </DropdownMenuSubTrigger>
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        {label}
+        {selected.length > 0 && (
+          <span className="ml-auto text-xs text-muted-foreground tabular-nums">{selected.length}</span>
+        )}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className={className}>
+        {options.length === 0 && empty && <div className="px-2 py-1.5 text-sm text-muted-foreground">{empty}</div>}
+        {options.map((option) => (
+          <DropdownMenuCheckboxItem
+            key={String(option.value)}
+            checked={selected.includes(option.value)}
+            onSelect={keepOpen}
+            onCheckedChange={() => onChange(toggle(selected, option.value))}
+          >
+            {option.label}
+          </DropdownMenuCheckboxItem>
+        ))}
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   )
 }
 
@@ -51,10 +89,10 @@ export function FilterMenu({ filter, onChange, archivedCount, showArchived, onSh
   const { detail, assignees, ticketsById } = useBoardContext()
   const models = modelsOf([...ticketsById.values()])
   const count = activeFilterCount(filter)
-  const epicIds = filter.epicIds ?? []
-  const modelFilter = filter.models ?? []
-  const effortFilter = filter.efforts ?? []
-  const estimateFilter = filter.estimates ?? []
+  const set =
+    <K extends keyof TicketFilter>(key: K) =>
+    (values: TicketFilter[K]) =>
+      onChange({ ...filter, [key]: values })
 
   return (
     <div className="flex items-center">
@@ -71,132 +109,110 @@ export function FilterMenu({ filter, onChange, archivedCount, showArchived, onSh
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-48">
-          <DropdownMenuSub>
-            <FacetTrigger label="Priority" count={filter.priorities.length} />
-            <DropdownMenuSubContent className="w-44">
-              {PRIORITIES_DESC.map((priority) => (
-                <DropdownMenuCheckboxItem
-                  key={priority}
-                  checked={filter.priorities.includes(priority)}
-                  onSelect={keepOpen}
-                  onCheckedChange={() => onChange({ ...filter, priorities: toggle(filter.priorities, priority) })}
-                >
+          <FilterSubmenu
+            label="Priority"
+            className="w-44"
+            options={PRIORITIES_DESC.map((priority) => ({
+              value: priority,
+              label: (
+                <>
                   <PriorityIcon priority={priority} />
                   {PRIORITY_LABELS[priority]}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          <DropdownMenuSub>
-            <FacetTrigger label="Tags" count={filter.tagIds.length} />
-            <DropdownMenuSubContent className="max-h-80 w-48 overflow-y-auto">
-              {detail.tags.length === 0 && <div className="px-2 py-1.5 text-sm text-muted-foreground">No tags</div>}
-              {detail.tags.map((tag) => (
-                <DropdownMenuCheckboxItem
-                  key={tag.id}
-                  checked={filter.tagIds.includes(tag.id)}
-                  onSelect={keepOpen}
-                  onCheckedChange={() => onChange({ ...filter, tagIds: toggle(filter.tagIds, tag.id) })}
-                >
+                </>
+              ),
+            }))}
+            selected={filter.priorities}
+            onChange={set('priorities')}
+          />
+          <FilterSubmenu
+            label="Tags"
+            empty="No tags"
+            options={detail.tags.map((tag) => ({
+              value: tag.id,
+              label: (
+                <>
                   <ColorDot color={tag.color} />
                   <span className="truncate">{tag.name}</span>
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          <DropdownMenuSub>
-            <FacetTrigger label="Epic" count={epicIds.length} />
-            <DropdownMenuSubContent className="max-h-80 w-52 overflow-y-auto">
-              <DropdownMenuCheckboxItem
-                checked={epicIds.includes(null)}
-                onSelect={keepOpen}
-                onCheckedChange={() => onChange({ ...filter, epicIds: toggle(epicIds, null) })}
-              >
-                <CircleOffIcon className="text-muted-foreground" />
-                No epic
-              </DropdownMenuCheckboxItem>
-              {detail.epics.map((epic) => (
-                <DropdownMenuCheckboxItem
-                  key={epic.id}
-                  checked={epicIds.includes(epic.id)}
-                  onSelect={keepOpen}
-                  onCheckedChange={() => onChange({ ...filter, epicIds: toggle(epicIds, epic.id) })}
-                >
-                  <LayersIcon style={swatch(epic.color)} className="text-(--swatch)" />
-                  <span className="truncate">{epic.title}</span>
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          <DropdownMenuSub>
-            <FacetTrigger label="Assignee" count={filter.assignees.length} />
-            <DropdownMenuSubContent className="max-h-80 w-48 overflow-y-auto">
-              <DropdownMenuCheckboxItem
-                checked={filter.assignees.includes(null)}
-                onSelect={keepOpen}
-                onCheckedChange={() => onChange({ ...filter, assignees: toggle(filter.assignees, null) })}
-              >
-                <UserRoundXIcon className="text-muted-foreground" />
-                Unassigned
-              </DropdownMenuCheckboxItem>
-              {assignees.map((name) => (
-                <DropdownMenuCheckboxItem
-                  key={name}
-                  checked={filter.assignees.includes(name)}
-                  onSelect={keepOpen}
-                  onCheckedChange={() => onChange({ ...filter, assignees: toggle(filter.assignees, name) })}
-                >
-                  <UserAvatar name={name} size="xs" />
-                  <span className="truncate">{name}</span>
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          <DropdownMenuSub>
-            <FacetTrigger label="Model" count={modelFilter.length} />
-            <DropdownMenuSubContent className="max-h-80 w-48 overflow-y-auto">
-              {[null, ...models].map((model) => (
-                <DropdownMenuCheckboxItem
-                  key={model ?? 'default'}
-                  checked={modelFilter.includes(model)}
-                  onSelect={keepOpen}
-                  onCheckedChange={() => onChange({ ...filter, models: toggle(modelFilter, model) })}
-                >
-                  <span className="truncate">{model === null ? 'Board default' : formatModel(model)}</span>
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          <DropdownMenuSub>
-            <FacetTrigger label="Effort" count={effortFilter.length} />
-            <DropdownMenuSubContent className="w-44">
-              {[null, ...AGENT_EFFORTS].map((effort) => (
-                <DropdownMenuCheckboxItem
-                  key={effort ?? 'default'}
-                  checked={effortFilter.includes(effort)}
-                  onSelect={keepOpen}
-                  onCheckedChange={() => onChange({ ...filter, efforts: toggle(effortFilter, effort) })}
-                >
-                  {effort ?? 'Board default'}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          <DropdownMenuSub>
-            <FacetTrigger label="Estimate" count={estimateFilter.length} />
-            <DropdownMenuSubContent className="w-44">
-              {[null, ...TICKET_SIZES].map((size) => (
-                <DropdownMenuCheckboxItem
-                  key={size ?? 'none'}
-                  checked={estimateFilter.includes(size)}
-                  onSelect={keepOpen}
-                  onCheckedChange={() => onChange({ ...filter, estimates: toggle(estimateFilter, size) })}
-                >
-                  {size ?? 'No estimate'}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
+                </>
+              ),
+            }))}
+            selected={filter.tagIds}
+            onChange={set('tagIds')}
+          />
+          <FilterSubmenu
+            label="Epic"
+            className="max-h-80 w-52 overflow-y-auto"
+            options={[
+              {
+                value: null,
+                label: (
+                  <>
+                    <CircleOffIcon className="text-muted-foreground" />
+                    No epic
+                  </>
+                ),
+              },
+              ...detail.epics.map((epic) => ({
+                value: epic.id,
+                label: (
+                  <>
+                    <LayersIcon style={swatch(epic.color)} className="text-(--swatch)" />
+                    <span className="truncate">{epic.title}</span>
+                  </>
+                ),
+              })),
+            ]}
+            selected={filter.epicIds}
+            onChange={set('epicIds')}
+          />
+          <FilterSubmenu
+            label="Assignee"
+            options={[
+              {
+                value: null,
+                label: (
+                  <>
+                    <UserRoundXIcon className="text-muted-foreground" />
+                    Unassigned
+                  </>
+                ),
+              },
+              ...assignees.map((name) => ({
+                value: name,
+                label: (
+                  <>
+                    <UserAvatar name={name} size="xs" />
+                    <span className="truncate">{name}</span>
+                  </>
+                ),
+              })),
+            ]}
+            selected={filter.assignees}
+            onChange={set('assignees')}
+          />
+          <FilterSubmenu
+            label="Model"
+            options={[null, ...models].map((model) => ({
+              value: model,
+              label: <span className="truncate">{model === null ? 'Board default' : formatModel(model)}</span>,
+            }))}
+            selected={filter.models}
+            onChange={set('models')}
+          />
+          <FilterSubmenu
+            label="Effort"
+            className="w-44"
+            options={[null, ...AGENT_EFFORTS].map((effort) => ({ value: effort, label: effort ?? 'Board default' }))}
+            selected={filter.efforts}
+            onChange={set('efforts')}
+          />
+          <FilterSubmenu
+            label="Estimate"
+            className="w-44"
+            options={[null, ...TICKET_SIZES].map((size) => ({ value: size, label: size ?? 'No estimate' }))}
+            selected={filter.estimates}
+            onChange={set('estimates')}
+          />
           {archivedCount > 0 && (
             <>
               <DropdownMenuSeparator />

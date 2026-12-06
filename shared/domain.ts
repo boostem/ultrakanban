@@ -168,8 +168,8 @@ export function agentWorkerName(board: Pick<BoardSummary, 'agentName' | 'agentMo
 
 /**
  * Whether a name is the board's agent's: its own (`agentName`), its loop's (`<agent>-loop`) or one of its workers'
- * (`<agent>/<model>/<effort>`), as scripts/agent-loop.sh's `ours` tells. Tickets anyone else holds aren't the loop's to
- * work: an agent or a person works them on their own, e.g. through the API.
+ * (`<agent>/<model>/<effort>`), as scripts/agent-loop/board.sh's `ours` tells. Tickets anyone else holds aren't the
+ * loop's to work: an agent or a person works them on their own, e.g. through the API.
  */
 export function isBoardAgent(board: Pick<BoardSummary, 'agentName'>, name: string) {
   const agent = board.agentName ?? AGENT_DEFAULTS.name
@@ -614,8 +614,8 @@ export interface BoardSummary {
    */
   agentAllSkills: boolean
   /**
-   * Whether the agent runs Claude in a Docker container (see scripts/agent-loop/Dockerfile) instead of directly on the
-   * machine. A ticket can override it with its own `agentDocker`.
+   * Whether the agent runs Claude in a Docker container (built from the DOCKERFILE in scripts/agent-loop/run.sh)
+   * instead of directly on the machine. A ticket can override it with its own `agentDocker`.
    */
   agentDocker: boolean
   /**
@@ -1656,9 +1656,6 @@ export interface ClaudeUsageReserve {
    */
   usageCredits: boolean
 }
-
-/** What an agent run on the API key may spend when the setting doesn't say (`AgentApiKey.runBudgetUsd`), in dollars. */
-export const DEFAULT_API_KEY_RUN_BUDGET_USD = 5
 
 /**
  * What agents do once Claude usage runs out, one setting for the whole Claude account like the usage reserve: wait

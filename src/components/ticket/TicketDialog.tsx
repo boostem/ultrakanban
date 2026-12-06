@@ -1,4 +1,5 @@
 import {
+  BanIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -11,6 +12,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Link } from 'wouter'
+import { openBlockers } from '@shared/blockers'
 import type { Ticket } from '@shared/domain'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { PriorityIcon } from '@/components/common/PriorityIcon'
@@ -89,7 +91,11 @@ export function TicketDialog({ ticketId, onClose }: TicketDialogProps) {
 }
 
 function TicketDetail({ ticket, onClose }: { ticket: Ticket; onClose: () => void }) {
-  const { actions, columnsById, ticketsById } = useBoardContext()
+  const { actions, columnsById, detail, ticketsById } = useBoardContext()
+  // Same as the card: the tickets it waits for that aren't done yet, which is why the agent leaves it alone.
+  const blockers = openBlockers(ticket, detail.tickets, detail.board.doneColumnId ?? detail.columns.at(-1)?.id).flatMap(
+    (number) => detail.tickets.find((other) => other.number === number) ?? [],
+  )
   const parent = ticket.parentId ? ticketsById.get(ticket.parentId) : undefined
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -139,9 +145,28 @@ function TicketDetail({ ticket, onClose }: { ticket: Ticket; onClose: () => void
             <span className="truncate">{column.name}</span>
           </span>
         )}
-        {/* On a phone the waiting badge and run status take a second row, so they don't run under the buttons. */}
+        {/* On a phone the waiting and blocked badges and run status take a second row, so they don't run under the buttons. */}
         <div className="order-last flex min-w-0 basis-full items-center gap-3.5 empty:hidden sm:order-none sm:ml-2 sm:basis-auto">
           <WaitingBadge ticket={ticket} className="text-xs [&_svg]:size-3.5" />
+          {blockers.length > 0 && (
+            <span
+              className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400 [&_svg]:size-3.5"
+              title="Waits for these tickets to be done; the agent won't take it until then"
+            >
+              <BanIcon />
+              <span>
+                Blocked by{' '}
+                {blockers.map((blocker, index) => (
+                  <span key={blocker.id}>
+                    {index > 0 && ', '}
+                    <Link href={ticketHref(blocker)} className="hover:underline">
+                      {ticketRef(blocker.number)}
+                    </Link>
+                  </span>
+                ))}
+              </span>
+            </span>
+          )}
           {ticket.run && <RunStatus ticket={ticket} className="mt-0 text-xs" />}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-0.5">

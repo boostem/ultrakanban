@@ -111,7 +111,7 @@ function TicketDetail({ ticket, onClose }: { ticket: Ticket; onClose: () => void
 
   return (
     <>
-      <header className="flex h-12 shrink-0 items-center gap-1.5 border-b pr-2 pl-4 text-sm">
+      <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 border-b py-2 pr-2 pl-4 text-sm sm:h-12 sm:flex-nowrap sm:py-0">
         {parent && (
           <>
             <Link
@@ -132,8 +132,11 @@ function TicketDetail({ ticket, onClose }: { ticket: Ticket; onClose: () => void
             <span className="truncate">{column.name}</span>
           </span>
         )}
-        <WaitingBadge ticket={ticket} className="ml-2 text-xs [&_svg]:size-3.5" />
-        {ticket.run && <RunStatus ticket={ticket} className="mt-0 ml-2 text-xs" />}
+        {/* On a phone the waiting badge and run status take a second row, so they don't run under the buttons. */}
+        <div className="order-last flex min-w-0 basis-full items-center gap-3.5 empty:hidden sm:order-none sm:ml-2 sm:basis-auto">
+          <WaitingBadge ticket={ticket} className="text-xs [&_svg]:size-3.5" />
+          {ticket.run && <RunStatus ticket={ticket} className="mt-0 text-xs" />}
+        </div>
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <Button variant="ghost" size="icon-sm" aria-label="Copy link" onClick={copyLink}>
             {copied ? <CheckIcon /> : <LinkIcon />}

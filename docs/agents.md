@@ -540,14 +540,14 @@ the skill.
 
 ### Boards with a local repository
 
-A board can work on a git repository on the machine instead of one on GitHub: in its settings, turn on **Local
-repository** and give the repository's path (absolute, or starting with `~/`; `localRepoPath` in the API), then switch
-on **Run the agent on this board**. The supervisor starts its loop as for a GitHub board, and the board's clone is made
-with `git clone <path>` (`~/` is the agents' home directory) rather than `gh repo clone`, worktrees and all. The local
-repository is the clone's `origin`: the loop fetches from it before every run, and the agents push their branches to it,
-so they show up there, and you review and merge them on the board. Changing the path makes a new clone. The default
-branch the runs start from is the one the repository had checked out when the clone was made. With Docker runs on, the
-repository is mounted in each run's container too.
+A board can work on a git repository on the machine instead of one on GitHub: in its settings, set **Repository** to
+**Local folder** and give the repository's path (absolute, or starting with `~/`; `localRepoPath` in the API), then
+switch on **Run the agent on this board**. The supervisor starts its loop as for a GitHub board, and the board's clone
+is made with `git clone <path>` (`~/` is the agents' home directory) rather than `gh repo clone`, worktrees and all. The
+local repository is the clone's `origin`: the loop fetches from it before every run, and the agents push their branches
+to it, so they show up there, and you review and merge them on the board. Changing the path makes a new clone. The
+default branch the runs start from is the one the repository had checked out when the clone was made. With Docker runs
+on, the repository is mounted in each run's container too.
 
 Nothing on such a board goes to GitHub: the loop reads no GitHub pull requests, reviews or CI checks, and each run's
 prompt tells the agent not to use `gh` and how to work local pull requests instead (the skill has them too, under
@@ -570,8 +570,8 @@ prompt tells the agent not to use `gh` and how to work local pull requests inste
    is off, and the ticket's pull request shows them. The loop starts a run to fix them like it does for a GitHub pull
    request's: the agent rebases its branch onto the base, resolves the conflicts and force-pushes. Local pull requests
    have no CI checks. They are not merged automatically, and Merge all leaves them out, so Board settings hides the
-   board's merge settings (auto-merge, ignoring billing failures, deleting merged branches) while Local repository is on;
-   their values are kept for when the board goes back to GitHub.
+   board's merge settings (auto-merge, ignoring billing failures, deleting merged branches) while Repository is set to
+   Local folder; their values are kept for when the board goes back to GitHub.
 4. **Closing.** A local pull request closed without merging moves its ticket from the review column to `Cancelled`, as
    a GitHub one does.
 

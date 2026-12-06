@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { CirclePauseIcon } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
-import { toast } from 'sonner'
 import { Link } from 'wouter'
 import {
   CLAUDE_USAGE_FRESH_MINUTES,
@@ -15,7 +14,8 @@ import type { SetAgentApiKeyInput, SetUsageReserveInput } from '@shared/schemas'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { queryKeys } from '@/hooks/queries'
-import { api, errorMessage } from '@/lib/api'
+import { useBusyAction } from '@/hooks/use-busy-action'
+import { api } from '@/lib/api'
 import { formatCost, formatDateTime, formatDuration, formatMoney, formatRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -263,7 +263,7 @@ function ReserveReached({ usage, action }: { usage: ClaudeUsageData; action?: Re
  */
 function UsageReserve({ usage, now }: { usage: ClaudeUsageData; now: number }) {
   const queryClient = useQueryClient()
-  const [saving, setSaving] = useState(false)
+  const [saving, run] = useBusyAction()
   const { reserve, reserveReached, reportedAt, limitsAt, credits } = usage
   const set = reserve.week !== null || reserve.session !== null
   const creditsOn = credits.some((credit) => credit.kind === 'usage' && credit.enabled)
@@ -285,14 +285,9 @@ function UsageReserve({ usage, now }: { usage: ClaudeUsageData; now: number }) {
     'Tickets they hold still get runs for their feedback.'
 
   const change = async (input: SetUsageReserveInput) => {
-    setSaving(true)
-    try {
+    await run(async () => {
       queryClient.setQueryData(queryKeys.claudeUsage, await api.setUsageReserve(input))
-    } catch (error) {
-      toast.error(errorMessage(error))
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
   return (
@@ -406,19 +401,14 @@ function DollarInput({
  */
 function ApiKeySetting({ usage }: { usage: ClaudeUsageData }) {
   const queryClient = useQueryClient()
-  const [saving, setSaving] = useState(false)
+  const [saving, run] = useBusyAction()
   const { enabled, available, runBudgetUsd, monthlyBudgetUsd, spentThisMonthUsd } = usage.apiKey
   const capReached = monthlyBudgetUsd !== null && spentThisMonthUsd >= monthlyBudgetUsd
 
   const change = async (input: SetAgentApiKeyInput) => {
-    setSaving(true)
-    try {
+    await run(async () => {
       queryClient.setQueryData(queryKeys.claudeUsage, await api.setAgentApiKey(input))
-    } catch (error) {
-      toast.error(errorMessage(error))
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
   let note: string

@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import type { Ticket } from '@shared/domain'
 import type { BoardActions } from '@/hooks/use-board-actions'
 import { useDebouncedCallback } from '@/hooks/use-debounced-callback'
-import { copyText } from '@/lib/clipboard'
+import { copyWithToast } from '@/lib/clipboard'
 
 /** Retries after conflicts that only changed other fields (priority, tags…), before giving up. */
 const MAX_RETRIES = 3
@@ -14,16 +14,7 @@ const SAVED_SHOWN_MS = 2000
 export type SaveStatus = 'saving' | 'saved' | null
 
 /** Copies the person's text, saying whether that worked. */
-const copyMine = async (text: string) => {
-  try {
-    await copyText(text)
-  } catch {
-    toast.error('Couldn’t copy your text to the clipboard')
-    return false
-  }
-  toast.success('Your text is copied')
-  return true
-}
+const copyMine = (text: string) => copyWithToast(text, 'Your text is copied')
 
 /**
  * Saves a ticket's description as the person types, with `ifVersion`, so it can't silently overwrite changes made

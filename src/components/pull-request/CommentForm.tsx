@@ -1,11 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
-import { toast } from 'sonner'
 import type { DiffSide } from '@shared/domain'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { queryKeys } from '@/hooks/queries'
-import { api, errorMessage } from '@/lib/api'
+import { useBusyAction } from '@/hooks/use-busy-action'
+import { api } from '@/lib/api'
 
 interface CommentFormProps {
   boardId: string
@@ -20,22 +20,17 @@ interface CommentFormProps {
 export function CommentForm({ boardId, number, inline, onDone, autoFocus }: CommentFormProps) {
   const queryClient = useQueryClient()
   const [body, setBody] = useState('')
-  const [sending, setSending] = useState(false)
+  const [sending, run] = useBusyAction()
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault()
     if (!body.trim() || sending) return
-    setSending(true)
-    try {
+    await run(async () => {
       await api.commentOnLocalPullRequest(boardId, number, { body, ...inline })
       setBody('')
       await queryClient.invalidateQueries({ queryKey: queryKeys.localPullRequest(boardId, number) })
       onDone?.()
-    } catch (error) {
-      toast.error(errorMessage(error))
-    } finally {
-      setSending(false)
-    }
+    })
   }
 
   return (

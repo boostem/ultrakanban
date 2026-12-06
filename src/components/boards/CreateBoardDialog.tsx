@@ -1,6 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
-import { toast } from 'sonner'
 import { useLocation } from 'wouter'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -8,7 +7,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { queryKeys } from '@/hooks/queries'
-import { api, errorMessage } from '@/lib/api'
+import { useBusyAction } from '@/hooks/use-busy-action'
+import { api } from '@/lib/api'
 
 const TEMPLATES = {
   simple: { label: 'Simple', columns: ['Todo', 'In progress', 'Done'] },
@@ -26,25 +26,20 @@ export function CreateBoardForm({ onCreated }: { onCreated?: () => void }) {
   const queryClient = useQueryClient()
   const [, navigate] = useLocation()
   const [template, setTemplate] = useState<TemplateKey>('software')
-  const [saving, setSaving] = useState(false)
+  const [saving, run] = useBusyAction()
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const name = String(new FormData(event.currentTarget).get('name') ?? '').trim()
     if (!name) return
-    setSaving(true)
-    try {
+    await run(async () => {
       const selected: { columns: readonly string[]; workflow?: { reviewColumn: string; doneColumn: string } } =
         TEMPLATES[template]
       const board = await api.createBoard({ name, columns: [...selected.columns], ...selected.workflow })
       await queryClient.invalidateQueries({ queryKey: queryKeys.boards })
       onCreated?.()
       navigate(`/b/${board.id}`)
-    } catch (error) {
-      toast.error(errorMessage(error))
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
   return (

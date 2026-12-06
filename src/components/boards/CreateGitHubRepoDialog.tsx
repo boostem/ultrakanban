@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, useState } from 'react'
+import type { FormEvent } from 'react'
 import { toast } from 'sonner'
 import { useBoardContext } from '@/components/board/board-context'
 import { Button } from '@/components/ui/button'
@@ -14,7 +14,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { queryKeys } from '@/hooks/queries'
-import { api, errorMessage } from '@/lib/api'
+import { useBusyAction } from '@/hooks/use-busy-action'
+import { api } from '@/lib/api'
 
 /** A repository name suggested from the board's name, e.g. "Product roadmap" → "product-roadmap". */
 const repoName = (boardName: string) =>
@@ -58,7 +59,7 @@ export function CreateGitHubRepoDialog({
 function CreateGitHubRepoForm({ onClose, onCreated }: { onClose: () => void; onCreated: (repo: string) => void }) {
   const { detail } = useBoardContext()
   const queryClient = useQueryClient()
-  const [saving, setSaving] = useState(false)
+  const [saving, run] = useBusyAction()
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -68,8 +69,7 @@ function CreateGitHubRepoForm({ onClose, onCreated }: { onClose: () => void; onC
     const text = (field: string) => String(data.get(field) ?? '').trim() || undefined
     const name = text('name')
     if (!name) return
-    setSaving(true)
-    try {
+    await run(async () => {
       const board = await api.createGitHubRepo(detail.board.id, {
         owner: text('owner'),
         name,
@@ -82,11 +82,7 @@ function CreateGitHubRepoForm({ onClose, onCreated }: { onClose: () => void; onC
       ])
       toast.success(`Created ${board.githubRepo} and linked it to this board`)
       onCreated(board.githubRepo ?? '')
-    } catch (error) {
-      toast.error(errorMessage(error))
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
   return (

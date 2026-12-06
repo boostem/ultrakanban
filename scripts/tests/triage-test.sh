@@ -10,7 +10,7 @@ fail=0
 # request comments json]; the ticket is in review unless inreview=false.
 run() {
   local got
-  got=$(jq -cs --arg agent me --arg loop loop --arg marker '<!-- m -->' --arg working 'In progress' \
+  got=$(jq -cs --arg agent me --arg loop loop --arg marker '<!-- ultrakanban:me -->' --arg working 'In progress' \
     --argjson inreview "${inreview:-true}" --arg ghlogin "${ghlogin:-}" --argjson now 1000 --argjson retry 60 \
     --argjson max 3 --argjson maxci 3 --argjson maxconflict 3 "$TRIAGE" <<<"$3 null null $4 $5 $6 ${8:-[]} ${7:-{\}}" |
     jq -r '.fingerprint')
@@ -49,6 +49,18 @@ l() { echo "[{\"id\":\"a\",\"author\":\"$1\",\"body\":\"$2\"}]"; }
 run "local PR comment real" "l1" "[]" "[]" "[]" "[]" "{}" "$(l bob 'Please rename it')"
 run "local PR comment thanks" "" "[]" "[]" "[]" "[]" "{}" "$(l bob 'Thanks!')"
 run "local PR comment by the agent" "" "[]" "[]" "[]" "[]" "{}" "$(l me/opus/high 'Renamed it as asked')"
+# The agent's own replies end with its marker or its worker name's; another agent's marker is feedback.
+for mk in 'ultrakanban:me' 'ultrakanban:me/opus/high'; do
+  run "PR comment with <!-- $mk -->" "" "[]" "$(i "Renamed it\\n\\n<!-- $mk -->")" "[]" "[]"
+  run "review with <!-- $mk -->" "" "[]" "[]" "$(r COMMENTED "Renamed it\\n\\n<!-- $mk -->")" "[]"
+  run "inline comment with <!-- $mk -->" "" "[]" "[]" "[]" "$(i "Renamed it\\n\\n<!-- $mk -->")"
+  run "local PR comment with <!-- $mk -->" "" "[]" "[]" "[]" "[]" "{}" "$(l bob "Renamed it\\n\\n<!-- $mk -->")"
+done
+run "PR comment with another agent's marker" "i3" "[]" "$(i 'Rename it\n\n<!-- ultrakanban:mette -->')" "[]" "[]"
+run "inline comment with another agent's worker marker" "c3" "[]" "[]" "[]" \
+  "$(i 'Rename it\n\n<!-- ultrakanban:mette/opus/high -->')"
+run "local PR comment with another agent's marker" "l1" "[]" "[]" "[]" "[]" "{}" \
+  "$(l bob 'Rename it\n\n<!-- ultrakanban:mette -->')"
 
 # The agent's runs: one from 2026-01-01T10:00:00Z to 10:10:00Z.
 runs='{"runs":[[1767261600,1767262200]]}'
@@ -68,7 +80,7 @@ ghlogin=agent-account run "review from another account during a run" "r2" "[]" "
 run "ticket comment during a run" "t1" "$(c 'Use the other endpoint instead' | sed 's/"id"/"createdAt":"2026-01-01T10:05:00Z","id"/')" "[]" "[]" "[]" "$runs"
 # triage <pull request json> <local pull request comments json> <state json> <jq filter for the result>
 triage() {
-  jq -cs --arg agent me --arg loop loop --arg marker '<!-- m -->' --arg working 'In progress' --argjson inreview true \
+  jq -cs --arg agent me --arg loop loop --arg marker '<!-- ultrakanban:me -->' --arg working 'In progress' --argjson inreview true \
     --arg ghlogin "" \
     --argjson now 1000 --argjson retry 60 --argjson max 3 --argjson maxci 3 --argjson maxconflict 3 "$TRIAGE" \
     <<<"[] $1 null [] [] [] $2 $3" | jq -c "$4"

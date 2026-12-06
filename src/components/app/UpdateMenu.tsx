@@ -1,15 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { CircleArrowUpIcon, Loader2Icon } from 'lucide-react'
 import { useState } from 'react'
-import { toast } from 'sonner'
 import type { AppUpdate } from '@shared/domain'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { queryKeys, useAppUpdate } from '@/hooks/queries'
+import { useBusyAction } from '@/hooks/use-busy-action'
 import { useNow } from '@/hooks/use-now'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { formatRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -56,7 +56,7 @@ export function UpdateMenu() {
   const { data: update } = useAppUpdate()
   const now = useNow()
   const [confirming, setConfirming] = useState(false)
-  const [sending, setSending] = useState(false)
+  const [sending, run] = useBusyAction()
   if (!update?.updaterSeenAt) return null
 
   const busy = update.state === 'requested' || update.state === 'running'
@@ -81,14 +81,9 @@ export function UpdateMenu() {
             : 'ultrakanban is up to date'
 
   const send = async (request: () => Promise<AppUpdate>) => {
-    setSending(true)
-    try {
+    await run(async () => {
       queryClient.setQueryData(queryKeys.appUpdate, await request())
-    } catch (error) {
-      toast.error(errorMessage(error))
-    } finally {
-      setSending(false)
-    }
+    })
   }
 
   return (

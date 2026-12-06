@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { CircleAlertIcon, CircleCheckIcon, CircleDashedIcon, ExternalLinkIcon, Loader2Icon } from 'lucide-react'
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { Link } from 'wouter'
-import { toast } from 'sonner'
 import type { AgentHost, AgentLoginKind, SetupStatus } from '@shared/domain'
 import { AppHeader } from '@/components/app/AppHeader'
 import { ErrorState } from '@/components/common/ErrorState'
@@ -10,6 +9,7 @@ import { CopyButton } from '@/components/common/CopyButton'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { queryKeys, useBoards, useSetup } from '@/hooks/queries'
+import { useBusyAction } from '@/hooks/use-busy-action'
 import { useNow } from '@/hooks/use-now'
 import { api, errorMessage } from '@/lib/api'
 import { formatRelative } from '@/lib/format'
@@ -70,21 +70,16 @@ function Command({ children }: { children: string }) {
 
 function GitHubTokenForm({ status, onChange }: { status: SetupStatus; onChange: (status: SetupStatus) => void }) {
   const [token, setToken] = useState('')
-  const [saving, setSaving] = useState(false)
+  const [saving, run] = useBusyAction()
   const [open, setOpen] = useState(!status.github.login)
 
   const save = async (request: Promise<SetupStatus>) => {
-    setSaving(true)
-    try {
+    await run(async () => {
       const next = await request
       onChange(next)
       setToken('')
       setOpen(!next.github.login)
-    } catch (error) {
-      toast.error(errorMessage(error))
-    } finally {
-      setSaving(false)
-    }
+    })
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -135,22 +130,17 @@ function GitHubTokenForm({ status, onChange }: { status: SetupStatus; onChange: 
 
 function TypesafeKeyForm({ status, onChange }: { status: SetupStatus; onChange: (status: SetupStatus) => void }) {
   const [key, setKey] = useState('')
-  const [saving, setSaving] = useState(false)
+  const [saving, run] = useBusyAction()
   const { source } = status.typesafe
   const [open, setOpen] = useState(!source)
 
   const save = async (request: Promise<SetupStatus>) => {
-    setSaving(true)
-    try {
+    await run(async () => {
       const next = await request
       onChange(next)
       setKey('')
       setOpen(!next.typesafe.source)
-    } catch (error) {
-      toast.error(errorMessage(error))
-    } finally {
-      setSaving(false)
-    }
+    })
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -221,24 +211,18 @@ function AgentLogin({
 }) {
   const queryClient = useQueryClient()
   const [code, setCode] = useState('')
-  const [sending, setSending] = useState(false)
+  const [sending, run] = useBusyAction()
   const login = agents.login?.kind === kind ? agents.login : null
   const running = login && (login.state === 'requested' || login.state === 'waiting' || login.state === 'checking')
   const name = kind === 'github' ? 'GitHub' : 'Claude'
 
-  const send = async (request: Promise<AgentHost>) => {
-    setSending(true)
-    try {
+  /** Resolves true once the request went through, undefined (after a toast) if it failed. */
+  const send = (request: Promise<AgentHost>) =>
+    run(async () => {
       const host = await request
       queryClient.setQueryData<SetupStatus>(queryKeys.setup, (status) => status && { ...status, agents: host })
       return true
-    } catch (error) {
-      toast.error(errorMessage(error))
-      return false
-    } finally {
-      setSending(false)
-    }
-  }
+    })
   const submitCode = async (event: FormEvent) => {
     event.preventDefault()
     if (code.trim() && (await send(api.sendAgentLoginCode(code.trim())))) setCode('')

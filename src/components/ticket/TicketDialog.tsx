@@ -29,7 +29,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { copyText } from '@/lib/clipboard'
+import { copyWithToast } from '@/lib/clipboard'
 import { formatDateTime, formatRelative, ticketRef } from '@/lib/format'
 import { ticketHref } from '@/lib/overview'
 import { PRIORITY_LABELS } from '@/lib/priority'
@@ -106,19 +106,8 @@ function TicketDetail({ ticket, onClose }: { ticket: Ticket; onClose: () => void
   const uploads = useAttachmentUploads(ticket.id)
   const description = useDescriptionSaver(ticket, actions)
 
-  const copy = async (text: string, message: string) => {
-    try {
-      await copyText(text)
-    } catch {
-      toast.error("Couldn't copy to the clipboard")
-      return false
-    }
-    toast.success(message)
-    return true
-  }
-
   const copyLink = async () => {
-    if (!(await copy(window.location.href, 'Link copied'))) return
+    if (!(await copyWithToast(window.location.href, 'Link copied'))) return
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
@@ -181,8 +170,10 @@ function TicketDetail({ ticket, onClose }: { ticket: Ticket; onClose: () => void
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
-              <DropdownMenuItem onSelect={() => copy(ticket.id, 'Ticket ID copied')}>Copy ticket ID</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => copy(ticket.description, 'Markdown copied')}>
+              <DropdownMenuItem onSelect={() => copyWithToast(ticket.id, 'Ticket ID copied')}>
+                Copy ticket ID
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => copyWithToast(ticket.description, 'Markdown copied')}>
                 Copy as markdown
               </DropdownMenuItem>
               <DropdownMenuSeparator />

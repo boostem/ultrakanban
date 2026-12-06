@@ -16,9 +16,10 @@ import {
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { queryKeys, useAgentServices, useBoards } from '@/hooks/queries'
+import { useBusyAction } from '@/hooks/use-busy-action'
 import { useNow } from '@/hooks/use-now'
 import { agentsSwitchState } from '@/lib/agents-switch'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import type { AgentServices } from '@shared/domain'
 import { formatRelative } from '@/lib/format'
 
@@ -40,7 +41,7 @@ export function AgentsSwitch({ boardId }: { boardId?: string }) {
   const { data: boardList } = useBoards()
   const now = useNow()
   const [confirming, setConfirming] = useState(false)
-  const [sending, setSending] = useState(false)
+  const [sending, run] = useBusyAction()
   if (!services?.reportedAt) return null
 
   // The server's time now: it stamped the report, and its clock can be off from this browser's (see the Setup page).
@@ -78,14 +79,9 @@ export function AgentsSwitch({ boardId }: { boardId?: string }) {
   }
 
   const send = async (request: () => Promise<AgentServices>) => {
-    setSending(true)
-    try {
+    await run(async () => {
       queryClient.setQueryData(queryKeys.agentServices, await request())
-    } catch (error) {
-      toast.error(errorMessage(error))
-    } finally {
-      setSending(false)
-    }
+    })
   }
   const switchTo = (paused: boolean) => send(() => api.setAgentsPaused(paused))
   // The supervisor stops the loop of a board whose agent is switched off, as it does every loop when they are paused.

@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useGitHubStatus, useSetup } from '@/hooks/queries'
 import type { BoardPatch } from '@/lib/board-updates'
+import { MERGE_METHOD_LABELS } from '@/lib/pull-request'
 import { cn } from '@/lib/utils'
 import {
   AGENT_DEFAULTS,
@@ -25,6 +26,8 @@ import {
   JEV_DEFAULTS,
   type JevCombine,
   type JevMode,
+  MERGE_METHODS,
+  type MergeMethod,
   TICKET_SIZES,
   type TicketSize,
 } from '@shared/domain'
@@ -529,6 +532,7 @@ export function BoardSettingsForm({ header, onClose }: { header?: ReactNode; onC
     const archiveDays = Number(text('archiveDoneDays'))
     const maxTurns = Number(text('agentMaxTurns'))
     const approvalSize = String(data.get('approvalSize') ?? NONE)
+    const mergeMethod = String(data.get('mergeMethod') ?? NONE)
     // Left alone without a key, as the settings aren't shown then.
     const jevPatch: BoardPatch = hasTypesafeKey ? jev : {}
     // Leaves only once saved: a refused patch (shown in a toast) keeps the page with every edit in it.
@@ -558,6 +562,7 @@ export function BoardSettingsForm({ header, onClose }: { header?: ReactNode; onC
         ? {}
         : {
             autoMerge: data.get('autoMerge') === 'on',
+            mergeMethod: mergeMethod === NONE ? null : (mergeMethod as MergeMethod),
             ignoreBillingFailures: data.get('ignoreBillingFailures') === 'on',
             deleteMergedBranches: data.get('deleteMergedBranches') === 'on',
           }),
@@ -729,6 +734,26 @@ export function BoardSettingsForm({ header, onClose }: { header?: ReactNode; onC
                   <Hint>Local pull requests are merged from their page on the board.</Hint>
                 ) : (
                   <>
+                    <div className="grid gap-2">
+                      <Label htmlFor="board-settings-merge-method">Merge method</Label>
+                      <Select name="mergeMethod" defaultValue={detail.board.mergeMethod ?? NONE}>
+                        <SelectTrigger id="board-settings-merge-method" className="w-full sm:w-72">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NONE}>First one the repository allows</SelectItem>
+                          {MERGE_METHODS.map((method) => (
+                            <SelectItem key={method} value={method}>
+                              {MERGE_METHOD_LABELS[method]}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Hint>
+                        For auto-merge, Merge all and the merge button on cards. A method the repository doesn't allow
+                        falls back to the first one it does.
+                      </Hint>
+                    </div>
                     <CheckboxField
                       name="autoMerge"
                       label="Merge ready pull requests automatically"

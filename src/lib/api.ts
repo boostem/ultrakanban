@@ -155,7 +155,7 @@ export const api = {
   approvePlan: (ticketId: string) => request<Ticket>('POST', `/tickets/${ticketId}/approve`),
   stopRun: (ticketId: string) => request<Ticket>('POST', `/tickets/${ticketId}/stop`),
   syncPullRequest: (ticketId: string) => request<Ticket>('POST', `/tickets/${ticketId}/pull-request/sync`),
-  mergeTicket: (ticketId: string, method: MergeMethod) =>
+  mergeTicket: (ticketId: string, method?: MergeMethod) =>
     request<Ticket>('POST', `/tickets/${ticketId}/merge`, { method }),
   fixConflicts: (boardId: string) => request<{ tickets: Ticket[] }>('POST', `/boards/${boardId}/fix-conflicts`),
   githubStatus: () => request<{ auth: SetupStatus['github']['auth'] }>('GET', '/github'),

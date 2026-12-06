@@ -237,7 +237,13 @@ export function createMergeQueue(
    */
   async function plan(boardId: string, focus?: string): Promise<MergePlan> {
     const { items, methods } = await planEntries(boardId, focus)
-    return { items, methods }
+    return { items, methods, method: boardMethod(boardId, methods) }
+  }
+
+  /** The board's merge method if `allowed` has it, otherwise the first one allowed. */
+  function boardMethod(boardId: string, allowed: readonly MergeMethod[]): MergeMethod {
+    const preferred = getBoard(boardId).mergeMethod
+    return preferred && allowed.includes(preferred) ? preferred : (allowed[0] ?? 'merge')
   }
 
   /**
@@ -468,7 +474,7 @@ export function createMergeQueue(
       if (!ready.size) return null
       const run = newRun(
         boardId,
-        methods[0] ?? 'merge',
+        boardMethod(boardId, methods),
         AUTO_MERGE_ACTOR,
         items.filter((item) => ready.has(item.ticketId)),
       )
@@ -559,10 +565,10 @@ export function createMergeQueue(
     latest: (boardId: string) => runs.get(boardId) ?? null,
 
     /** Plans the merges now and starts merging in the background; follow along with `latest`. */
-    start: (boardId: string, method: MergeMethod, actor: string) =>
+    start: (boardId: string, method: MergeMethod | undefined, actor: string) =>
       exclusive(boardId, async () => {
-        const { items } = await plan(boardId)
-        const run = newRun(boardId, method, actor, items)
+        const { items, method: planned } = await plan(boardId)
+        const run = newRun(boardId, method ?? planned, actor, items)
         void execute(run)
         return run
       }),
@@ -570,7 +576,8 @@ export function createMergeQueue(
     /**
      * Merges one ticket's pull request now, as a run of its own so it never overlaps "merge all". Refuses one that
      * builds on another pull request still in review: merging it first would merge the other's changes with it.
-     * Uses `method` if the repository allows it, otherwise the first method it does. Returns the updated ticket.
+     * Uses `method` if the repository allows it, otherwise the board's `mergeMethod` if allowed, otherwise the first method
+     * it does. Returns the updated ticket.
      */
     mergeTicket: (ticketId: string, method: MergeMethod | undefined, actor: string) => {
       const { boardId } = getTicket(ticketId)
@@ -585,7 +592,7 @@ export function createMergeQueue(
         if (item.skip) throw conflict('cannot_merge', item.skip)
 
         const allowed = await github.mergeMethods(item.repo).catch(() => [...MERGE_METHODS])
-        const chosen = method && allowed.includes(method) ? method : (allowed[0] ?? 'merge')
+        const chosen = method && allowed.includes(method) ? method : boardMethod(boardId, allowed)
         const run = newRun(boardId, chosen, actor, [item])
         await execute(run)
         const [step] = run.steps

@@ -599,6 +599,10 @@ export const MIGRATIONS = [
   -- The update's merge option was removed (it always moves to origin's default branch).
   ALTER TABLE app_update DROP COLUMN merge;
   `,
+  `
+  -- How the board merges pull requests ('merge', 'squash' or 'rebase'); NULL takes the first one the repository allows.
+  ALTER TABLE boards ADD COLUMN merge_method TEXT;
+  `,
 ]
 
 export const databasePath = process.env.ULTRAKANBAN_DB ?? 'data/ultrakanban.db'

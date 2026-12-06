@@ -7,6 +7,7 @@ import {
   JEV_DEFAULTS,
   type JevCombine,
   type JevMode,
+  type MergeMethod,
   type TicketSize,
 } from '../../shared/domain.ts'
 import type { CreateBoardInput, UpdateBoardInput } from '../../shared/schemas.ts'
@@ -41,6 +42,7 @@ interface BoardRow {
   agent_all_skills: number
   agent_docker: number
   auto_merge: number
+  merge_method: MergeMethod | null
   ignore_billing_failures: number
   delete_merged_branches: number
   archive_done_days: number | null
@@ -99,6 +101,7 @@ const toBoard = (row: BoardRow): BoardSummary => ({
   agentAllSkills: row.agent_all_skills === 1,
   agentDocker: row.agent_docker === 1,
   autoMerge: row.auto_merge === 1,
+  mergeMethod: row.merge_method,
   ignoreBillingFailures: row.ignore_billing_failures === 1,
   deleteMergedBranches: row.delete_merged_branches === 1,
   archiveDoneDays: row.archive_done_days,
@@ -190,6 +193,7 @@ export function updateBoard(id: string, input: UpdateBoardInput): BoardSummary {
     agent_all_skills: flag(input.agentAllSkills),
     agent_docker: flag(input.agentDocker),
     auto_merge: flag(input.autoMerge),
+    merge_method: input.mergeMethod,
     ignore_billing_failures: flag(input.ignoreBillingFailures),
     delete_merged_branches: flag(input.deleteMergedBranches),
     archive_done_days: input.archiveDoneDays,

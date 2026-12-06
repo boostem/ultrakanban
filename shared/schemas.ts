@@ -118,6 +118,7 @@ const boardSettings = {
   agentAllSkills: z.boolean().optional(),
   agentDocker: z.boolean().optional(),
   autoMerge: z.boolean().optional(),
+  mergeMethod: z.enum(MERGE_METHODS).nullable().optional(),
   ignoreBillingFailures: z.boolean().optional(),
   deleteMergedBranches: z.boolean().optional(),
   archiveDoneDays: archiveDoneDays.optional(),
@@ -345,7 +346,7 @@ export const claimNextSchema = z.object({
   skipModels: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
 })
 
-export const mergeRunSchema = z.object({ method: z.enum(MERGE_METHODS) })
+export const mergeRunSchema = z.object({ method: z.enum(MERGE_METHODS).optional() })
 
 export const mergeTicketSchema = z.object({ method: z.enum(MERGE_METHODS).optional() })
 
@@ -665,6 +666,7 @@ export const BOARD_EXPORT_SETTINGS = [
   'agentAllSkills',
   'agentDocker',
   'autoMerge',
+  'mergeMethod',
   'ignoreBillingFailures',
   'deleteMergedBranches',
   'archiveDoneDays',

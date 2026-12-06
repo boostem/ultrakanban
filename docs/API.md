@@ -126,7 +126,7 @@ app), or one ticket's (the merge button on its card). Agents should not: merging
 | Method | Path                          | Body                                           | Returns                                                           |
 | ------ | ----------------------------- | ---------------------------------------------- | ----------------------------------------------------------------- |
 | GET    | `/boards/:boardId/merge-plan` |                                                | `MergePlan`                                                       |
-| POST   | `/boards/:boardId/merge-run`  | `{ method: "merge" \| "squash" \| "rebase" }`  | `202 MergeRun`                                                    |
+| POST   | `/boards/:boardId/merge-run`  | `{ method?: "merge" \| "squash" \| "rebase" }` | `202 MergeRun`                                                    |
 | GET    | `/boards/:boardId/merge-run`  |                                                | the board's latest `MergeRun` since the server started, or `null` |
 | POST   | `/tickets/:ticketId/merge`    | `{ method?: "merge" \| "squash" \| "rebase" }` | the merged `Ticket`                                               |
 
@@ -145,12 +145,17 @@ app), or one ticket's (the merge button on its card). Agents should not: merging
 - **One ticket:** `POST /tickets/:ticketId/merge` merges a ticket in the review column on its own, as a one-step
   `MergeRun` (so it never overlaps "merge all"). It is refused with `409 cannot_merge` if the pull request is a draft,
   has conflicts, or builds on another pull request still in review (merge that one first), and fails with
-  `502 github_error` if GitHub refuses the merge. `method` falls back to one the repository allows.
+  `502 github_error` if GitHub refuses the merge.
+- **Merge method:** the board's `mergeMethod` (**Board settings > Pull requests > Merging**) is how its pull
+  requests are merged: by auto-merge, "merge all" and one ticket at a time. When it is `null`, or a repository doesn't
+  allow it, the first method every repository allows is taken instead (merge commit, then squash, then rebase). The
+  `method` of `POST /tickets/:ticketId/merge` and `POST /boards/:boardId/merge-run` overrides it for that merge; for one
+  ticket it too falls back to one the repository allows. `MergePlan.method` is the method a run would take.
 - **Auto-merge:** with the board's `autoMerge` on, the server merges the pull requests in the review column that are
   ready, each time it syncs pull requests with GitHub (`GITHUB_SYNC_INTERVAL`): open, not a draft, no conflicts,
   GitHub's `mergeable_state` `clean` (every check passed, nothing blocking), every checklist item of the ticket
   checked, and building only on pull requests that are ready too. It runs as a `MergeRun` by `auto-merge`, in the
-  same order as "merge all", with the first merge method every repository allows, and only when a run has anything
+  same order as "merge all", with the board's merge method (see Merge method), and only when a run has anything
   to merge and no other run is going. Each round also records why each pull request in review isn't merged yet, as
   the ticket's `autoMergeWait` (shown on its card and in its pull request field): "Still a draft", "Merge
   conflicts", "2 checklist items unchecked", "Waiting for checks", "Checks failing: lint, test", "Branch protection
@@ -180,6 +185,7 @@ app), or one ticket's (the merge button on its card). Agents should not: merging
 interface MergePlan {
   items: MergePlanItem[] // in merge order
   methods: ('merge' | 'squash' | 'rebase')[] // allowed by every repository in the plan
+  method: 'merge' | 'squash' | 'rebase' // the board's mergeMethod if all allow it, otherwise the first of methods
 }
 
 interface MergePlanItem {
@@ -482,6 +488,7 @@ interface BoardSummary {
   agentAllSkills: boolean // its runs load every skill, not only the ultrakanban skill
   agentDocker: boolean // its runs go in Docker containers rather than directly on the machine
   autoMerge: boolean // the server merges pull requests in review once they are ready (see Pull request workflow)
+  mergeMethod: 'merge' | 'squash' | 'rebase' | null // how its pull requests are merged (first one allowed when null; see Pull request workflow)
   ignoreBillingFailures: boolean // auto-merge ignores checks that failed only because of billing (see Pull request workflow)
   deleteMergedBranches: boolean // the server deletes pull requests' branches once they are merged (see Pull request workflow)
   archiveDoneDays: number | null // days in the done column after which tickets are archived, 1-3650 (never when null)
@@ -543,6 +550,7 @@ only and `null` on `reviewColumn` and `doneColumn` is `PATCH` only):
   agentAllSkills?: boolean
   agentDocker?: boolean
   autoMerge?: boolean
+  mergeMethod?: 'merge' | 'squash' | 'rebase' | null
   ignoreBillingFailures?: boolean
   deleteMergedBranches?: boolean
   archiveDoneDays?: number | null
@@ -641,7 +649,7 @@ links to the ticket when the server's `ULTRAKANBAN_URL` is set, otherwise to its
 ```
 
 `settings` has the board's settings (`BOARD_EXPORT_SETTINGS`): `githubRepo`, `localRepoPath`, the `agent*` settings,
-`autoMerge`, `ignoreBillingFailures`, `deleteMergedBranches`, `archiveDoneDays`, `approvalSize` and the `jev*` settings.
+`autoMerge`, `mergeMethod`, `ignoreBillingFailures`, `deleteMergedBranches`, `archiveDoneDays`, `approvalSize` and the `jev*` settings.
 `notifyUrl` is left out, as it can carry a token. Importing applies them all except `agentEnabled`, `autoMerge` and
 `jevEnabled`, which stay off so an imported board never starts agents, merges or routes by itself until someone
 switches them on. Exports made before `settings` existed still import, with the default settings. Attachments and

@@ -9,7 +9,7 @@ import {
   TriangleAlertIcon,
 } from 'lucide-react'
 import { useState } from 'react'
-import type { MergeMethod, MergePlanItem, MergeRun, MergeRunStep, MergeStepStatus } from '@shared/domain'
+import type { MergePlanItem, MergeRun, MergeRunStep, MergeStepStatus } from '@shared/domain'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -19,13 +19,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { queryKeys, useMergePlan, useMergeRun } from '@/hooks/queries'
-import { useStoredState } from '@/hooks/use-stored-state'
 import { api, errorMessage } from '@/lib/api'
 import { ticketRef } from '@/lib/format'
 import { MERGE_METHOD_LABELS, pullRequestName } from '@/lib/pull-request'
-import { storageKeys } from '@/lib/storage'
 import { cn } from '@/lib/utils'
 import { useBoardContext } from './board-context'
 
@@ -143,13 +140,12 @@ function MergeAll({ onClose }: { onClose: () => void }) {
   const [startedRunId, setStartedRunId] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [storedMethod, setMethod] = useStoredState<MergeMethod>(storageKeys.mergeMethod, 'merge')
 
   const { data: run, isSuccess: runLoaded } = useMergeRun(boardId, true)
   const following = run && (run.status === 'running' || run.id === startedRunId) ? run : null
   const plan = useMergePlan(boardId, runLoaded && !following)
-  const methods = plan.data?.methods ?? []
-  const method = methods.includes(storedMethod) ? storedMethod : methods[0]
+  // The board's merge method, or the first every repository allows when they don't all allow it.
+  const method = plan.data?.method
   const mergeable = plan.data?.items.filter((item) => !item.skip).length ?? 0
 
   const start = async () => {
@@ -206,20 +202,7 @@ function MergeAll({ onClose }: { onClose: () => void }) {
           </>
         ) : (
           <>
-            {methods.length > 0 && (
-              <Select value={method} onValueChange={(value) => setMethod(value as MergeMethod)}>
-                <SelectTrigger aria-label="Merge method" className="sm:mr-auto">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {methods.map((option) => (
-                    <SelectItem key={option} value={option}>
-                      {MERGE_METHOD_LABELS[option]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
+            {method && <p className="text-sm text-muted-foreground sm:mr-auto">{MERGE_METHOD_LABELS[method]}</p>}
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>

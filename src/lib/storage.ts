@@ -43,7 +43,6 @@ export const storageKeys = {
   /** Labels of the series a chart's legend turned off. */
   chartHidden: (chart: string) => `ultrakanban:chart-hidden:${chart}`,
   lastBoard: 'ultrakanban:last-board',
-  mergeMethod: 'ultrakanban:merge-method',
   overviewIdleAgents: 'ultrakanban:overview-idle-agents',
   overviewRange: 'ultrakanban:overview-range',
   theme: 'ultrakanban:theme',

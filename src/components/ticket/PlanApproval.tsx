@@ -17,7 +17,7 @@ export function PlanApproval({ ticket }: { ticket: Ticket }) {
   if (ticket.approval !== 'pending') return null
   const plan = activity.findLast((entry) => entry.type === 'plan')
 
-  // The run uses the ticket's own model and effort, else Jev's pick, else the board's default (docs/JEV.md item 5).
+  // The run uses the ticket's own model and effort, else Jev's pick, else the board's default (docs/API.md#routing).
   const jev = ticket.agentModel || ticket.agentEffort ? null : ticket.jevPick
   const model = ticket.agentModel ?? jev?.model ?? detail.board.agentModel ?? AGENT_DEFAULTS.model
   const effort = ticket.agentEffort ?? jev?.effort ?? detail.board.agentEffort ?? AGENT_DEFAULTS.effort

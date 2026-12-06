@@ -21,6 +21,9 @@
 - **Per-ticket model and effort**: each ticket can set its own model (`fable`, `opus`, `sonnet`, `haiku` or a full name) and
   effort for the agent, with ticket templates and one "Suggested" chip: the cheapest setting that finished similar
   tickets, or Jev's pick on a board that routes with Jev (chosen by the board's rule, both in its tooltip)
+- **Routing with Jev**: optionally, per board, Jev (TypeSafe AI) picks the model and effort for tickets that don't set
+  their own when they are claimed, for about $0.0001 a ticket; try it in dry run first and compare on the overview
+  ([docs/JEV.md](JEV.md))
 - **Plans and approval**: agents post a short plan with a size estimate (S, M or L) when they start a ticket;
   optionally, per board, tickets estimated at a given size or larger wait for you to approve the plan on the ticket
   before the agent spends more tokens on them

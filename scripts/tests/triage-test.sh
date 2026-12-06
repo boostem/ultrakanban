@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Tests the TRIAGE jq program with sample input: bash scripts/agent-loop/triage-test.sh
+# Tests the TRIAGE jq program with sample input: bash scripts/tests/triage-test.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-# shellcheck source=triage.sh
-source "$here/triage.sh"
+# shellcheck source=../agent-loop/triage.sh
+source "$here/../agent-loop/triage.sh"
 
 fail=0
 # run <name> <expected item keys> <activity json> <issue json> <reviews json> <inline json> [state json] [local pull

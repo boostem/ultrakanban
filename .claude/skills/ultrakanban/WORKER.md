@@ -5,7 +5,8 @@ description: Work one ticket from an ultrakanban board - plan, checklist, review
 
 # Working a ticket from an ultrakanban board
 
-The board is an HTTP API (`$KANBAN`, board `$BOARD`; full reference: `GET $KANBAN/api`). Send
+The board is an HTTP API (`$KANBAN`, board `$BOARD`; full reference: `GET $KANBAN/api`, about 120 KB: list its
+headings with `curl -s $KANBAN/api | grep -n '^#'` and print only the section you need with `sed -n`). Send
 `-H "X-Actor: $ME"` on every write, where `$ME` is the name you were given (`<agent>/<model>/<effort>`). Use that exact
 name as `agent`. Your ticket is already claimed and in progress. Work only that one.
 

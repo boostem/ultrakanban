@@ -103,7 +103,7 @@ export function TicketCard({ ticket, overlay, selecting, selected }: TicketCardP
           ) : (
             <CircleIcon className="size-3.5 shrink-0 text-muted-foreground/60" aria-label="Not selected" />
           ))}
-        <PriorityIcon priority={ticket.priority} className="size-3.5" />
+        {ticket.priority !== 'none' && <PriorityIcon priority={ticket.priority} className="size-3.5" />}
         <span className="font-mono text-[11px] text-muted-foreground">{ticketRef(ticket.number)}</span>
         {parent && (
           <span

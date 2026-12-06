@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Redirect, Route, Switch } from 'wouter'
 import { ThemeProvider } from '@/components/app/ThemeProvider'
@@ -6,9 +7,11 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useLiveUpdates } from '@/hooks/use-live-updates'
 import { BoardPage } from '@/pages/BoardPage'
 import { HomePage } from '@/pages/HomePage'
-import { OverviewPage } from '@/pages/OverviewPage'
-import { PullRequestPage } from '@/pages/PullRequestPage'
-import { SetupPage } from '@/pages/SetupPage'
+
+// Pages off the board's path load on first visit, keeping them (and react-markdown) out of the board's bundle.
+const OverviewPage = lazy(() => import('@/pages/OverviewPage').then((m) => ({ default: m.OverviewPage })))
+const PullRequestPage = lazy(() => import('@/pages/PullRequestPage').then((m) => ({ default: m.PullRequestPage })))
+const SetupPage = lazy(() => import('@/pages/SetupPage').then((m) => ({ default: m.SetupPage })))
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: true } },
@@ -18,24 +21,26 @@ function Routes() {
   useLiveUpdates()
   return (
     <div className="flex h-dvh flex-col overflow-x-hidden">
-      <Switch>
-        <Route path="/" component={HomePage} />
-        {/* Savings was merged into Routing. */}
-        <Route path="/overview/savings">
-          <Redirect to="/overview/routing" replace />
-        </Route>
-        <Route path="/overview/:tab?">{({ tab }) => <OverviewPage tab={tab} />}</Route>
-        <Route path="/setup" component={SetupPage} />
-        <Route path="/b/:boardId/pr/:number/:tab?">
-          {({ boardId, number, tab }) => (
-            <PullRequestPage key={`${boardId}/${number}`} boardId={boardId} number={Number(number)} tab={tab} />
-          )}
-        </Route>
-        <Route path="/b/:boardId">{({ boardId }) => <BoardPage key={boardId} boardId={boardId} />}</Route>
-        <Route>
-          <HomePage />
-        </Route>
-      </Switch>
+      <Suspense fallback={null}>
+        <Switch>
+          <Route path="/" component={HomePage} />
+          {/* Savings was merged into Routing. */}
+          <Route path="/overview/savings">
+            <Redirect to="/overview/routing" replace />
+          </Route>
+          <Route path="/overview/:tab?">{({ tab }) => <OverviewPage tab={tab} />}</Route>
+          <Route path="/setup" component={SetupPage} />
+          <Route path="/b/:boardId/pr/:number/:tab?">
+            {({ boardId, number, tab }) => (
+              <PullRequestPage key={`${boardId}/${number}`} boardId={boardId} number={Number(number)} tab={tab} />
+            )}
+          </Route>
+          <Route path="/b/:boardId">{({ boardId }) => <BoardPage key={boardId} boardId={boardId} />}</Route>
+          <Route>
+            <HomePage />
+          </Route>
+        </Switch>
+      </Suspense>
     </div>
   )
 }

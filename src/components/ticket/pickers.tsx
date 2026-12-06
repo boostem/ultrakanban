@@ -37,7 +37,15 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useActor } from '@/hooks/use-actor'
 import { swatch } from '@/lib/colors'
-import { autoMergeLabel, boardDockerLabel, dockerLabel, parseISODate, toISODate, ultracodeLabel } from '@/lib/format'
+import {
+  autoMergeLabel,
+  boardDockerLabel,
+  dockerLabel,
+  formatModel,
+  parseISODate,
+  toISODate,
+  ultracodeLabel,
+} from '@/lib/format'
 import { PRIORITIES_DESC, PRIORITY_LABELS } from '@/lib/priority'
 import { cn } from '@/lib/utils'
 import { useBoardContext } from '../board/board-context'
@@ -151,11 +159,11 @@ export function ModelPicker({ value, onChange, children }: PickerProps<string | 
           onValueChange={(next) => onChange(next === BOARD_MODEL ? null : next)}
         >
           <DropdownMenuRadioItem value={BOARD_MODEL}>
-            Board default ({detail.board.agentModel ?? AGENT_DEFAULTS.model})
+            Board default ({formatModel(detail.board.agentModel ?? AGENT_DEFAULTS.model)})
           </DropdownMenuRadioItem>
           {models.map((model) => (
             <DropdownMenuRadioItem key={model} value={model}>
-              {model}
+              {formatModel(model)}
               {model in AGENT_MODEL_HINTS && (
                 <span className="ml-2 text-xs text-muted-foreground">
                   {AGENT_MODEL_HINTS[model as keyof typeof AGENT_MODEL_HINTS]}

@@ -19,7 +19,15 @@ import { ColorDot, TagChip } from '@/components/common/TagChip'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { outsideAgent, outsideAgentNote } from '@/lib/board-view'
-import { agentOptionsLabel, COST_NOTE, dueState, formatCost, formatDueDate, formatTokens } from '@/lib/format'
+import {
+  agentOptionsLabel,
+  COST_NOTE,
+  dueState,
+  formatCost,
+  formatDueDate,
+  formatModel,
+  formatTokens,
+} from '@/lib/format'
 import { PRIORITY_LABELS } from '@/lib/priority'
 import { cn } from '@/lib/utils'
 import { useBoardContext } from '../board/board-context'
@@ -181,7 +189,9 @@ export function TicketProperties({ ticket }: { ticket: Ticket }) {
               className={cn(triggerClass, !ticket.agentModel && 'text-muted-foreground')}
             >
               <CpuIcon />
-              {ticket.agentModel ?? `Board default (${detail.board.agentModel ?? AGENT_DEFAULTS.model})`}
+              {ticket.agentModel
+                ? formatModel(ticket.agentModel)
+                : `Board default (${formatModel(detail.board.agentModel ?? AGENT_DEFAULTS.model)})`}
             </Button>
           </ModelPicker>
         </Property>

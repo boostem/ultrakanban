@@ -14,10 +14,11 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useBoardTransfer } from '@/hooks/use-board-transfer'
 import { api, errorMessage } from '@/lib/api'
+import { BoardSettingsDialog } from './BoardSettingsDialog'
 import { DiskUsageDialog } from './DiskUsageDialog'
 import { TagManagerDialog } from './TagManagerDialog'
 
-type OpenDialog = 'tags' | 'disk' | 'delete' | null
+type OpenDialog = 'settings' | 'tags' | 'disk' | 'delete' | null
 
 export function BoardMenu() {
   const { detail } = useBoardContext()
@@ -48,7 +49,7 @@ export function BoardMenu() {
           </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-52">
-          <DropdownMenuItem onSelect={() => navigate(`/b/${detail.board.id}/settings`)}>
+          <DropdownMenuItem onSelect={() => setDialog('settings')}>
             <SettingsIcon />
             Board settings
           </DropdownMenuItem>
@@ -72,6 +73,7 @@ export function BoardMenu() {
         </DropdownMenuContent>
       </DropdownMenu>
 
+      <BoardSettingsDialog {...dialogProps('settings')} />
       <TagManagerDialog {...dialogProps('tags')} />
       <DiskUsageDialog {...dialogProps('disk')} />
       <ConfirmDialog

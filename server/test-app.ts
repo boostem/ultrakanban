@@ -177,8 +177,9 @@ const notifier = createNotifier(
   '',
 )
 export const mergeQueue = createMergeQueue(pullRequests, { pollMs: 0, notifier })
+export const attachmentFiles = createAttachmentFiles(attachmentDir)
 export const app = createApp({
-  attachmentFiles: createAttachmentFiles(attachmentDir),
+  attachmentFiles,
   pullRequests,
   mergeQueue,
   notifier,

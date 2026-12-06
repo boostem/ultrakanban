@@ -10,8 +10,9 @@ import {
   MAX_ATTACHMENT_BYTES,
   type Ticket,
 } from '../shared/domain.ts'
-import { sql } from './db.ts'
-import { addTicket, app, attachmentDir, boardId, call } from './test-app.ts'
+import { sql, transaction } from './db.ts'
+import { createAttachment } from './store/attachments.ts'
+import { addTicket, app, attachmentDir, attachmentFiles, boardId, call } from './test-app.ts'
 
 describe('attachments', () => {
   const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
@@ -92,20 +93,61 @@ describe('attachments', () => {
     assert.equal(byPerson.body.size, MAX_ATTACHMENT_BYTES + 1)
   })
 
-  test('removes files when the attachment or its ticket is deleted', async () => {
+  test('removes files when the attachment, its ticket, column or board is deleted', async () => {
+    const stored = () => readdirSync(attachmentDir)
     const ticket = await addTicket({ title: 'A' })
     const first = (await upload(ticket.id, PNG, 'one.png')).body
     const second = (await upload(ticket.id, PNG, 'two.png')).body
 
     await call('DELETE', `/attachments/${first.id}`)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    assert.ok(!readdirSync(attachmentDir).includes(first.id))
-    assert.ok(readdirSync(attachmentDir).includes(second.id))
+    assert.ok(!stored().includes(first.id))
+    assert.ok(stored().includes(second.id))
 
     await call('DELETE', `/tickets/${ticket.id}`)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    assert.ok(!readdirSync(attachmentDir).includes(second.id))
+    assert.ok(!stored().includes(second.id))
     assert.equal((await app.request(second.url)).status, 404)
+
+    const inColumn = await addTicket({ title: 'B' })
+    const third = (await upload(inColumn.id, PNG, 'three.png')).body
+    assert.equal((await call('DELETE', `/columns/${inColumn.columnId}?deleteTickets=true`)).status, 204)
+    assert.ok(!stored().includes(third.id))
+
+    const onBoard = await addTicket({ title: 'C' })
+    const fourth = (await upload(onBoard.id, PNG, 'four.png')).body
+    assert.equal((await call('DELETE', `/boards/${boardId}`)).status, 204)
+    assert.ok(!stored().includes(fourth.id))
+  })
+
+  test('removes the files of tickets deleted in bulk', async () => {
+    const [kept, deleted] = [await addTicket({ title: 'Kept' }), await addTicket({ title: 'Deleted' })]
+    const keptFile = (await upload(kept.id, PNG, 'kept.png')).body
+    const deletedFile = (await upload(deleted.id, PNG, 'deleted.png')).body
+
+    const res = await call('POST', `/boards/${boardId}/tickets/bulk`, { tickets: [deleted.id], delete: true })
+
+    assert.equal(res.status, 200)
+    assert.ok(!readdirSync(attachmentDir).includes(deletedFile.id))
+    assert.ok(readdirSync(attachmentDir).includes(keptFile.id))
+  })
+
+  test('keeps an upload whose row is not committed yet when a delete sweeps files', async () => {
+    const ticket = await addTicket({ title: 'A' })
+    const other = await addTicket({ title: 'Other' })
+    await upload(other.id, PNG, 'other.png')
+    const id = 'uploading-1'
+
+    const attachment = await attachmentFiles.store(id, PNG, async () => {
+      // The file is on disk but its row isn't: deleting a ticket sweeps the directory right now.
+      assert.equal((await call('DELETE', `/tickets/${other.id}`)).status, 204)
+      assert.ok(readdirSync(attachmentDir).includes(id))
+      return transaction(() =>
+        createAttachment(ticket.id, { id, filename: 'late.png', contentType: 'image/png', size: PNG.length }, 'me'),
+      )
+    })
+
+    const served = await app.request(attachment.url)
+    assert.equal(served.status, 200)
+    assert.deepEqual(new Uint8Array(await served.arrayBuffer()), PNG)
   })
 
   test('breaks down disk usage and deletes the attachments of finished tickets', async () => {

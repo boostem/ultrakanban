@@ -39,7 +39,7 @@ pullRequests.start(syncIntervalMs)
 void checkLocalConflicts()
 setInterval(() => void checkLocalConflicts(), syncIntervalMs).unref()
 mergeQueue.startAutoMerge(syncIntervalMs)
-void attachmentFiles.sweep(listAttachmentIds())
+void attachmentFiles.sweep(listAttachmentIds)
 
 // In development the app is served by Vite; serving a previous build here would run stale code.
 const serveClient = process.env.NODE_ENV === 'production'

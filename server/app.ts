@@ -8,7 +8,6 @@ import type { MergeQueue } from './merge-queue.ts'
 import type { Notifier } from './notifications.ts'
 import type { PullRequestSync } from './pull-request-sync.ts'
 import { attachmentRoutes } from './routes/attachments.ts'
-import { listAttachmentIds } from './store/attachments.ts'
 import { boardRoutes } from './routes/boards.ts'
 import { columnRoutes } from './routes/columns.ts'
 import { localPullRequestRoutes } from './routes/local-pull-requests.ts'
@@ -31,15 +30,10 @@ export interface AppServices {
 export function createApp(services: AppServices) {
   const { pullRequests, attachmentFiles } = services
   const api = new Hono()
-    // Deleting tickets, columns or boards cascades to attachment rows; remove their files afterwards.
-    .use(async (c, next) => {
-      await next()
-      if (c.req.method === 'DELETE' && c.res.ok) void attachmentFiles.sweep(listAttachmentIds())
-    })
     .get('/', (c) => c.text(apiDocs, 200, { 'Content-Type': 'text/markdown; charset=utf-8' }))
     .get('/github', async (c) => c.json({ auth: await pullRequests.github.auth() }))
     .route('/boards', boardRoutes(services))
-    .route('/columns', columnRoutes)
+    .route('/columns', columnRoutes(services))
     .route('/tags', tagRoutes)
     .route('/epics', epicRoutes)
     .route('/tickets', ticketRoutes(services))

@@ -21,7 +21,9 @@ export const attachmentRoutes = (files: AttachmentFiles) =>
         'X-Content-Type-Options': 'nosniff',
       })
     })
-    .delete('/:attachmentId', (c) => {
-      transaction(() => deleteAttachment(c.req.param('attachmentId')))
+    .delete('/:attachmentId', async (c) => {
+      const id = c.req.param('attachmentId')
+      transaction(() => deleteAttachment(id))
+      await files.remove(id)
       return c.body(null, 204)
     })

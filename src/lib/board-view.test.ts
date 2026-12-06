@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import type { Ticket } from '@shared/domain'
-import { activeFilterCount, DEFAULT_VIEW, filterTickets, outsideAgent } from './board-view.ts'
+import { activeFilterCount, DEFAULT_VIEW, filterTickets, normalizeViewPrefs, outsideAgent } from './board-view.ts'
 
 const ticket = (over: Partial<Ticket>) =>
   ({ archived: false, title: 't', description: '', tagIds: [], number: 1, assignee: null, ...over }) as Ticket
@@ -22,6 +22,24 @@ describe('model, effort and estimate filters', () => {
   })
   test('counts', () => {
     assert.equal(activeFilterCount({ ...DEFAULT_VIEW.filter, models: ['a'], efforts: ['low'], estimates: ['S'] }), 3)
+  })
+})
+
+describe('normalizeViewPrefs', () => {
+  test('fills in filters missing from older saved preferences', () => {
+    const old = { sort: 'manual', filter: { priorities: [], tagIds: ['t'], assignees: [] } } as never
+    const prefs = normalizeViewPrefs(old)
+    assert.deepEqual(prefs.filter, { ...DEFAULT_VIEW.filter, tagIds: ['t'] })
+    assert.equal(activeFilterCount(prefs.filter), 1)
+    assert.deepEqual(filterTickets([ticket({ tagIds: ['t'] })], prefs.filter, '', new Map()).length, 1)
+  })
+  test('keeps what was saved', () => {
+    const saved = {
+      sort: 'priority' as const,
+      showArchived: true,
+      filter: { ...DEFAULT_VIEW.filter, models: ['opus'] },
+    }
+    assert.deepEqual(normalizeViewPrefs(saved), saved)
   })
 })
 

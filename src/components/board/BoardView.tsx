@@ -71,7 +71,7 @@ export function BoardView() {
   const closeTicket = useCallback(() => setSearchParams({}, { replace: true }), [setSearchParams])
 
   const filtered = activeFilterCount(prefs.filter) > 0 || deferredQuery.trim() !== ''
-  const epicIds = prefs.filter.epicIds ?? []
+  const epicIds = prefs.filter.epicIds
   // New tickets go in the epic the board is filtered to, so they don't vanish from view.
   const newTicketEpicId = epicIds.length === 1 ? epicIds[0] : null
   const isHidden = useCallback(

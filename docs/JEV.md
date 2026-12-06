@@ -26,5 +26,10 @@ switched on for each board on its own. Check TypeSafe's terms before you do.
    Overview.
 4. If Jev does better, switch the mode to **On**.
 
+Board settings also has the rule for when Jev and the similar-tickets suggestion disagree and **Only pick cheaper
+settings**. The models Jev may pick (`jevModels`, all by default) and the confidence from which its pick is used
+(`jevThreshold`, 0.7 by default) are API-only: set them with `PATCH /api/boards/:boardId` (see [API.md](API.md#boards)). Saving
+Board settings leaves them as they are.
+
 The order in which the ticket's own setting, Jev's pick, the suggestion and the board's default win is in
 [API.md](API.md#routing).

@@ -5,6 +5,7 @@ import { Markdown } from '@tiptap/markdown'
 import { EditorContent, Extension, InputRule, useEditor } from '@tiptap/react'
 import { StarterKit } from '@tiptap/starter-kit'
 import { useEffect, useRef } from 'react'
+import { modKey } from '@/lib/keys'
 import { cn } from '@/lib/utils'
 import { CodeBlockWithCopy } from './code-block'
 import { EditorToolbar } from './EditorToolbar'
@@ -28,8 +29,7 @@ const ChecklistShortcut = Extension.create({
   },
 })
 
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
-const linkTitle = `${isMac ? '⌘' : 'Ctrl'}+click to open`
+const linkTitle = `${modKey}+click to open`
 
 /** Opens the clicked link in a new tab on Ctrl/Cmd-click; a plain click keeps placing the caret. */
 function openLinkOnModClick(event: MouseEvent) {

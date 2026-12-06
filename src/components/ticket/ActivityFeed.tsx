@@ -23,6 +23,7 @@ import { useStoredState } from '@/hooks/use-stored-state'
 import { formatDateTime, formatRelative, formatRunOutcome, formatRunTotals } from '@/lib/format'
 import { pullRequestName } from '@/lib/pull-request'
 import { storageKeys } from '@/lib/storage'
+import { modKey } from '@/lib/keys'
 import { cn } from '@/lib/utils'
 import { useBoardContext } from '../board/board-context'
 import { AttachmentViewer } from './attachments'
@@ -368,7 +369,7 @@ function CommentComposer({ ticketId, pullRequest, run }: CommentComposerProps) {
           </label>
         )}
         <span className="hidden text-xs text-muted-foreground sm:inline">
-          <Kbd>⌘</Kbd> <Kbd>↵</Kbd>
+          <Kbd>{modKey}</Kbd> <Kbd>↵</Kbd> to send
         </span>
         {canStopRun && (
           <Button

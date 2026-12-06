@@ -11,7 +11,7 @@ import { queryKeys } from '@/hooks/queries'
 import { api, errorMessage } from '@/lib/api'
 
 const TEMPLATES = {
-  simple: { label: 'Simple', columns: ['To do', 'In progress', 'Done'] },
+  simple: { label: 'Simple', columns: ['Todo', 'In progress', 'Done'] },
   software: {
     label: 'Software',
     columns: ['Backlog', 'Todo', 'In progress', 'Review', 'Done'],

@@ -40,7 +40,7 @@ function EpicProgress({ epic }: { epic: Epic }) {
 }
 
 /**
- * The board's epics, above its columns: each with its progress. Clicking one shows only its tickets; its menu edits or
+ * The board's epics, in the toolbar above its columns: each with its progress. Clicking one shows only its tickets; its menu edits or
  * deletes it. Done epics are tucked away in a menu at the end.
  */
 export function EpicBar({ selected, onSelectedChange }: EpicBarProps) {
@@ -55,7 +55,10 @@ export function EpicBar({ selected, onSelectedChange }: EpicBarProps) {
   const select = (epicId: string) => onSelectedChange(only(epicId) ? [] : [epicId])
 
   return (
-    <div className="flex items-center gap-1.5 overflow-x-auto border-b px-4 py-1.5" aria-label="Epics">
+    <div
+      className="order-last flex basis-full items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:thin] lg:order-none lg:-my-0.5 lg:min-w-0 lg:flex-1 lg:basis-0"
+      aria-label="Epics"
+    >
       <span className="flex shrink-0 items-center gap-1 pr-1 text-xs text-muted-foreground">
         <LayersIcon className="size-3.5" />
         Epics

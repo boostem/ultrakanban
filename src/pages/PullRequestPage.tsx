@@ -1,4 +1,5 @@
 import {
+  ArrowLeftIcon,
   FileDiffIcon,
   GitMergeIcon,
   GitPullRequestClosedIcon,
@@ -13,8 +14,7 @@ import { AppHeader } from '@/components/app/AppHeader'
 import { ErrorState, NOT_FOUND_MESSAGE } from '@/components/common/ErrorState'
 import { Conversation } from '@/components/pull-request/Conversation'
 import { FilesChanged } from '@/components/pull-request/FilesChanged'
-import { Button } from '@/components/ui/button'
-import { useLocalPullRequest, useLocalPullRequestDiff } from '@/hooks/queries'
+import { useBoards, useLocalPullRequest, useLocalPullRequestDiff } from '@/hooks/queries'
 import { ApiError, errorMessage } from '@/lib/api'
 import { formatDateTime, formatRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -58,6 +58,41 @@ function TabLink({ href, active, children }: { href: string; active: boolean; ch
   )
 }
 
+/** The header's crumb after the board switcher: `/ Pull request #n`, the first thing to truncate on a narrow screen. */
+function Crumb({ number }: { number: number }) {
+  return (
+    <>
+      <span className="shrink-0 text-muted-foreground/40" aria-hidden>
+        /
+      </span>
+      <span className="min-w-10 shrink-[100] truncate px-1 text-sm font-medium sm:px-2" aria-current="page">
+        <abbr title="Pull request" className="no-underline sm:hidden">
+          PR
+        </abbr>
+        <span className="max-sm:hidden">Pull request</span> #{number}
+      </span>
+    </>
+  )
+}
+
+/** A small link back to the pull request's board, named after it. */
+function BoardLink({ boardId, className }: { boardId: string; className?: string }) {
+  const { data: boards } = useBoards()
+  const name = boards?.find((board) => board.id === boardId)?.name
+  return (
+    <Link
+      href={`/b/${boardId}`}
+      className={cn(
+        'flex w-fit max-w-full items-center gap-1 text-sm text-muted-foreground hover:text-foreground hover:underline',
+        className,
+      )}
+    >
+      <ArrowLeftIcon className="size-4 shrink-0" aria-hidden />
+      <span className="truncate">{name ?? 'Back to the board'}</span>
+    </Link>
+  )
+}
+
 /** A board's local pull request (see `LocalPullRequest`), laid out like one on GitHub: Conversation and Files changed. */
 export function PullRequestPage({ boardId, number, tab }: { boardId: string; number: number; tab?: string }) {
   const { data: pullRequest, error, isPending, isFetching, refetch } = useLocalPullRequest(boardId, number)
@@ -79,7 +114,9 @@ export function PullRequestPage({ boardId, number, tab }: { boardId: string; num
   if (isPending) {
     return (
       <>
-        <AppHeader boardId={boardId} />
+        <AppHeader boardId={boardId}>
+          <Crumb number={number} />
+        </AppHeader>
         <p className="py-8 text-center text-sm text-muted-foreground">Loading the pull request…</p>
       </>
     )
@@ -89,16 +126,16 @@ export function PullRequestPage({ boardId, number, tab }: { boardId: string; num
     const notFound = error instanceof ApiError && error.status === 404
     return (
       <>
-        <AppHeader boardId={boardId} />
+        <AppHeader boardId={boardId}>
+          <Crumb number={number} />
+        </AppHeader>
         <ErrorState
           title={notFound ? 'Pull request not found' : 'Couldn’t load the pull request'}
           message={notFound ? NOT_FOUND_MESSAGE : errorMessage(error)}
           onRetry={notFound ? undefined : () => void refetch()}
           retrying={isFetching}
         >
-          <Button asChild variant="outline">
-            <Link href={`/b/${boardId}`}>Go to the board</Link>
-          </Button>
+          <BoardLink boardId={boardId} />
         </ErrorState>
       </>
     )
@@ -106,10 +143,13 @@ export function PullRequestPage({ boardId, number, tab }: { boardId: string; num
 
   return (
     <>
-      <AppHeader boardId={boardId} />
+      <AppHeader boardId={boardId}>
+        <Crumb number={number} />
+      </AppHeader>
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto grid max-w-5xl gap-4 px-4 py-6">
           <header className="grid gap-2">
+            <BoardLink boardId={boardId} />
             <h1 className="text-2xl font-semibold break-words">
               {pullRequest.title} <span className="font-normal text-muted-foreground">#{pullRequest.number}</span>
             </h1>

@@ -99,12 +99,8 @@ const jevThreshold = z.number().min(0).max(1).nullable()
 /** Skips the merged-pull-request requirement of the board's done column. Meant for humans, not agents. */
 const force = z.boolean().optional()
 
-export const createBoardSchema = z.object({
-  name,
-  description: z.string().max(5000).optional(),
-  columns: z.array(name).max(50).optional(),
-  reviewColumn: ref.optional(),
-  doneColumn: ref.optional(),
+/** The board's settings: everything but its name, description and columns, the same on create and update. */
+const boardSettings = {
   githubRepo: githubRepo.optional(),
   localRepoPath: localRepoPath.optional(),
   agentEnabled: z.boolean().optional(),
@@ -133,6 +129,15 @@ export const createBoardSchema = z.object({
   jevOnlyLower: z.boolean().optional(),
   jevCombine: z.enum(JEV_COMBINES).nullable().optional(),
   jevMode: z.enum(JEV_MODES).nullable().optional(),
+}
+
+export const createBoardSchema = z.object({
+  name,
+  description: z.string().max(5000).optional(),
+  columns: z.array(name).max(50).optional(),
+  reviewColumn: ref.optional(),
+  doneColumn: ref.optional(),
+  ...boardSettings,
 })
 
 export const updateBoardSchema = z.object({
@@ -140,34 +145,7 @@ export const updateBoardSchema = z.object({
   description: z.string().max(5000).optional(),
   reviewColumn: ref.nullable().optional(),
   doneColumn: ref.nullable().optional(),
-  githubRepo: githubRepo.optional(),
-  localRepoPath: localRepoPath.optional(),
-  agentEnabled: z.boolean().optional(),
-  agentName: agentName.optional(),
-  agentModel: agentModel.optional(),
-  agentEffort: agentEffort.optional(),
-  agentConcurrency: agentConcurrency.optional(),
-  agentMaxTurns: agentMaxTurns.optional(),
-  agentConflictConcurrency: agentConflictConcurrency.optional(),
-  agentConflictModel: agentModel.optional(),
-  agentConflictEffort: agentEffort.optional(),
-  agentCiModel: agentModel.optional(),
-  agentCiEffort: agentEffort.optional(),
-  agentBacklog: z.boolean().optional(),
-  agentAllSkills: z.boolean().optional(),
-  agentDocker: z.boolean().optional(),
-  autoMerge: z.boolean().optional(),
-  ignoreBillingFailures: z.boolean().optional(),
-  deleteMergedBranches: z.boolean().optional(),
-  archiveDoneDays: archiveDoneDays.optional(),
-  approvalSize: ticketSize.nullable().optional(),
-  notifyUrl: notifyUrl.optional(),
-  jevEnabled: z.boolean().optional(),
-  jevModels: jevModels.optional(),
-  jevThreshold: jevThreshold.optional(),
-  jevOnlyLower: z.boolean().optional(),
-  jevCombine: z.enum(JEV_COMBINES).nullable().optional(),
-  jevMode: z.enum(JEV_MODES).nullable().optional(),
+  ...boardSettings,
 })
 
 /** Creates a repository on GitHub and links it to the board. */
@@ -194,11 +172,7 @@ export const createColumnSchema = z.object({
   position: position.optional(),
 })
 
-export const updateColumnSchema = z.object({
-  name: name.optional(),
-  color: color.optional(),
-  wipLimit: wipLimit.optional(),
-})
+export const updateColumnSchema = createColumnSchema.omit({ position: true }).partial()
 
 export const moveColumnSchema = z.object({ position })
 
@@ -209,7 +183,7 @@ export const deleteColumnSchema = z.object({
 
 export const createTagSchema = z.object({ name, color: color.optional() })
 
-export const updateTagSchema = z.object({ name: name.optional(), color: color.optional() })
+export const updateTagSchema = createTagSchema.partial()
 
 const epicDescription = z.string().max(100_000)
 
@@ -219,11 +193,7 @@ export const createEpicSchema = z.object({
   color: color.optional(),
 })
 
-export const updateEpicSchema = z.object({
-  title: name.optional(),
-  description: epicDescription.optional(),
-  color: color.optional(),
-})
+export const updateEpicSchema = createEpicSchema.partial()
 
 export const createTicketSchema = z.object({
   title: name,

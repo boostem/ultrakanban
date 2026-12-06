@@ -147,79 +147,17 @@ export function getBoardDetail(id: string, { archived = false } = {}): BoardDeta
 export function createBoard(input: CreateBoardInput): BoardSummary {
   const id = newId()
   const timestamp = now()
+  const { name, description, columns = [], ...settings } = input
   sql.run(
     'INSERT INTO boards (id, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
     id,
-    input.name,
-    input.description ?? '',
+    name,
+    description ?? '',
     timestamp,
     timestamp,
   )
-  for (const name of input.columns ?? []) createColumn(id, { name })
-  const {
-    reviewColumn,
-    doneColumn,
-    githubRepo,
-    localRepoPath,
-    agentEnabled,
-    agentName,
-    agentModel,
-    agentEffort,
-    agentConcurrency,
-    agentMaxTurns,
-    agentConflictConcurrency,
-    agentConflictModel,
-    agentConflictEffort,
-    agentCiModel,
-    agentCiEffort,
-    agentBacklog,
-    agentAllSkills,
-    agentDocker,
-    autoMerge,
-    ignoreBillingFailures,
-    deleteMergedBranches,
-    archiveDoneDays,
-    approvalSize,
-    notifyUrl,
-    jevEnabled,
-    jevModels,
-    jevThreshold,
-    jevOnlyLower,
-    jevCombine,
-    jevMode,
-  } = input
-  return updateBoard(id, {
-    reviewColumn,
-    doneColumn,
-    githubRepo,
-    localRepoPath,
-    agentEnabled,
-    agentName,
-    agentModel,
-    agentEffort,
-    agentConcurrency,
-    agentMaxTurns,
-    agentConflictConcurrency,
-    agentConflictModel,
-    agentConflictEffort,
-    agentCiModel,
-    agentCiEffort,
-    agentBacklog,
-    agentAllSkills,
-    agentDocker,
-    autoMerge,
-    ignoreBillingFailures,
-    deleteMergedBranches,
-    archiveDoneDays,
-    approvalSize,
-    notifyUrl,
-    jevEnabled,
-    jevModels,
-    jevThreshold,
-    jevOnlyLower,
-    jevCombine,
-    jevMode,
-  })
+  for (const column of columns) createColumn(id, { name: column })
+  return updateBoard(id, settings)
 }
 
 export function updateBoard(id: string, input: UpdateBoardInput): BoardSummary {
@@ -229,6 +167,7 @@ export function updateBoard(id: string, input: UpdateBoardInput): BoardSummary {
   touchBoard(id)
   if (input.jevEnabled && !typesafeKey()) throw badRequest('Set a TypeSafe API key before routing with Jev')
   const columnId = (ref: string | null | undefined) => (ref ? resolveColumn(id, ref).id : ref)
+  const flag = (value?: boolean) => (value === undefined ? undefined : Number(value))
   updateRow('boards', id, {
     name: input.name,
     description: input.description,
@@ -237,7 +176,7 @@ export function updateBoard(id: string, input: UpdateBoardInput): BoardSummary {
     // A board has a GitHub repository or a local one, not both: setting one clears the other.
     github_repo: input.localRepoPath ? null : input.githubRepo,
     local_repo_path: input.githubRepo ? null : input.localRepoPath,
-    agent_enabled: input.agentEnabled === undefined ? undefined : Number(input.agentEnabled),
+    agent_enabled: flag(input.agentEnabled),
     agent_name: input.agentName,
     agent_model: input.agentModel,
     agent_effort: input.agentEffort,
@@ -248,20 +187,19 @@ export function updateBoard(id: string, input: UpdateBoardInput): BoardSummary {
     agent_conflict_effort: input.agentConflictEffort,
     agent_ci_model: input.agentCiModel,
     agent_ci_effort: input.agentCiEffort,
-    agent_backlog: input.agentBacklog === undefined ? undefined : Number(input.agentBacklog),
-    agent_all_skills: input.agentAllSkills === undefined ? undefined : Number(input.agentAllSkills),
-    agent_docker: input.agentDocker === undefined ? undefined : Number(input.agentDocker),
-    auto_merge: input.autoMerge === undefined ? undefined : Number(input.autoMerge),
-    ignore_billing_failures:
-      input.ignoreBillingFailures === undefined ? undefined : Number(input.ignoreBillingFailures),
-    delete_merged_branches: input.deleteMergedBranches === undefined ? undefined : Number(input.deleteMergedBranches),
+    agent_backlog: flag(input.agentBacklog),
+    agent_all_skills: flag(input.agentAllSkills),
+    agent_docker: flag(input.agentDocker),
+    auto_merge: flag(input.autoMerge),
+    ignore_billing_failures: flag(input.ignoreBillingFailures),
+    delete_merged_branches: flag(input.deleteMergedBranches),
     archive_done_days: input.archiveDoneDays,
     approval_size: input.approvalSize,
     notify_url: input.notifyUrl,
-    jev_enabled: input.jevEnabled === undefined ? undefined : Number(input.jevEnabled),
+    jev_enabled: flag(input.jevEnabled),
     jev_models: input.jevModels === undefined ? undefined : input.jevModels && JSON.stringify(input.jevModels),
     jev_threshold: input.jevThreshold,
-    jev_only_lower: input.jevOnlyLower === undefined ? undefined : Number(input.jevOnlyLower),
+    jev_only_lower: flag(input.jevOnlyLower),
     jev_combine: input.jevCombine,
     // null is what a board that has never had Jev on reads back, so sending its settings back leaves the mode alone.
     jev_mode: input.jevMode ?? undefined,

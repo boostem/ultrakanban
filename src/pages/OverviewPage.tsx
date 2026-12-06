@@ -112,10 +112,15 @@ const ALL_BOARDS = 'all'
 const ID_PREFIX = 'overview'
 const NEEDS_ATTENTION_ID = `${ID_PREFIX}-needs-attention`
 
-function CountBadge({ count }: { count: number }) {
+function CountBadge({ count, muted = false }: { count: number; muted?: boolean }) {
   if (!count) return null
   return (
-    <span className="rounded-full bg-primary px-1.5 text-[11px] font-medium text-primary-foreground tabular-nums">
+    <span
+      className={cn(
+        'rounded-full px-1.5 text-[11px] font-medium tabular-nums',
+        muted ? 'bg-muted text-muted-foreground' : 'bg-primary text-primary-foreground',
+      )}
+    >
       {count}
     </span>
   )
@@ -346,6 +351,10 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
     const unclaimed = totals.open - totals.working - totals.review
     const attentionCount = attention.waiting.length + attention.review.length + attention.stalled.length
     const backlog = created === completed ? '±0' : `${created > completed ? '+' : '−'}${Math.abs(created - completed)}`
+    const backlogWords =
+      created === completed
+        ? 'backlog unchanged'
+        : `backlog ${created > completed ? 'up' : 'down'} ${Math.abs(created - completed)}`
     const completions = overview.completions.filter(
       (completion) => Date.parse(completion.at) >= daily[0].start.getTime(),
     )
@@ -392,7 +401,7 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
               }
               target={`#${NEEDS_ATTENTION_ID}`}
             />
-            <Stat label="Completed" value={completed} detail={`Backlog ${backlog}`} target="activity" />
+            <Stat label="Completed" value={completed} detail={`${created} added, ${backlogWords}`} target="activity" />
             <Stat
               label="Spent"
               value={planCost === null ? '—' : formatCost(planCost)}
@@ -401,7 +410,7 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
               target="usage"
             />
           </StatRow>
-          <Section title="Needs attention" id={NEEDS_ATTENTION_ID}>
+          <Section title="Needs you" id={NEEDS_ATTENTION_ID}>
             <NeedsAttention
               waiting={attention.waiting}
               review={attention.review}
@@ -633,7 +642,7 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
               value={formatMedian(reviewTimes)}
               detail={`Over ${plural(reviewTimes.length, 'ticket')}`}
             />
-            <Stat label="Backlog" value={backlog} detail={`${created} new, ${completed} done`} />
+            <Stat label="Backlog change" value={backlog} detail={`${created} added, ${completed} completed`} />
           </StatRow>
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <ColumnChart
@@ -698,7 +707,7 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
 
     badges = {
       summary: <CountBadge count={attentionCount} />,
-      agents: <CountBadge count={totals.activeAgents} />,
+      agents: <CountBadge count={totals.activeAgents} muted />,
     }
     content = (
       <div className={cn('grid grid-cols-1 gap-6 transition-opacity', isPlaceholderData && 'opacity-60')}>

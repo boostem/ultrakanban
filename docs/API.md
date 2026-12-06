@@ -123,12 +123,17 @@ Boards without a review/done column (see board settings) have no pull request re
 Humans can merge every open pull request in the review column at once (the merge button on the review column in the
 app), or one ticket's (the merge button on its card). Agents should not: merging is the reviewer's call.
 
-| Method | Path                          | Body                                           | Returns                                                                              |
-| ------ | ----------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------ |
-| GET    | `/boards/:boardId/merge-plan` |                                                | `MergePlan`: the review column's open pull requests in merge order, read from GitHub |
-| POST   | `/boards/:boardId/merge-run`  | `{ method: "merge" \| "squash" \| "rebase" }`  | `202 MergeRun`, then merges in the background; `409 merge_in_progress` if one runs   |
-| GET    | `/boards/:boardId/merge-run`  |                                                | the board's latest `MergeRun` since the server started, or `null`                    |
-| POST   | `/tickets/:ticketId/merge`    | `{ method?: "merge" \| "squash" \| "rebase" }` | the merged `Ticket`, now in the done column; waits for the merge                     |
+| Method | Path                          | Body                                           | Returns                                                           |
+| ------ | ----------------------------- | ---------------------------------------------- | ----------------------------------------------------------------- |
+| GET    | `/boards/:boardId/merge-plan` |                                                | `MergePlan`                                                       |
+| POST   | `/boards/:boardId/merge-run`  | `{ method: "merge" \| "squash" \| "rebase" }`  | `202 MergeRun`                                                    |
+| GET    | `/boards/:boardId/merge-run`  |                                                | the board's latest `MergeRun` since the server started, or `null` |
+| POST   | `/tickets/:ticketId/merge`    | `{ method?: "merge" \| "squash" \| "rebase" }` | the merged `Ticket`                                               |
+
+- `GET /boards/:boardId/merge-plan`: `MergePlan`: the review column's open pull requests in merge order, read from
+  GitHub.
+- `POST /boards/:boardId/merge-run`: `202 MergeRun`, then merges in the background; `409 merge_in_progress` if one runs.
+- `POST /tickets/:ticketId/merge`: the merged `Ticket`, now in the done column; waits for the merge.
 
 - **Order:** a pull request that builds on another (its base is the other's branch, or it contains the other's
   commits) merges after it; otherwise they merge in the review column's order, so dragging tickets there changes it.
@@ -164,8 +169,8 @@ app), or one ticket's (the merge button on its card). Agents should not: merging
   GitHub's `mergeable_state` may then be `unstable` or `blocked`; when branch protection still refuses the merge (it
   requires those checks or a review, and the token can't bypass it), that shows as "Merging failed: …". The `ready`
   notification follows the same rule.
-- Merged tickets move to the done column right away. Merging needs a GitHub token with write access (`400
-github_unauthenticated` without one).
+- Merged tickets move to the done column right away. Merging needs a GitHub token with write access (`400` without
+  one).
 - **Deleting branches:** with the board's `deleteMergedBranches` on, the server deletes a pull request's branch on
   GitHub once it finds the pull request merged, whether the board merged it or someone did on GitHub. It first moves
   the open pull requests based on that branch to the merged pull request's base, so they stay open. It keeps the
@@ -190,7 +195,7 @@ interface MergePlanItem {
   headSha: string | null
   after: string[] // ticket ids whose pull requests it builds on
   overlaps: string[] // ticket ids whose pull requests change some of the same files
-  warning: string | null // why GitHub may refuse it, in autoMergeWait's words, e.g. 'Checks failing: lint'; null if ready or skipped
+  warning: string | null // may be refused, e.g. required reviews or checks missing
   skip: string | null // won't be merged: draft, conflicts, not open, built on one that won't be merged
 }
 
@@ -245,21 +250,24 @@ state as it does a GitHub pull request's: merging it moves the ticket to the don
   when it has one (`data.pullRequestComment` is `/b/<board>/pr/<number>#comment-<id>`).
 - **Conflicts:** an open one's `mergeability` is `{ baseSha, headSha, conflicts }`, its branches' commits now and the
   files that conflict between them (empty when it merges cleanly; `git merge-tree`, which changes nothing), or `null`
-  when it isn't open or a branch is missing. The diff's `conflicts` lists the same files. Reading it, a refused merge,
-  and a check of every open one each sync interval record whether it has any as its ticket's `pullRequest.conflicts`,
-  as GitHub's are, so the board, `POST /boards/:boardId/fix-conflicts` and the agent loop see them.
+  when it isn't open or a branch is missing. The diff's `conflicts` lists the same files. Reading the diff of
+  branches that share no history fails with `409 unrelated_histories`. Reading it, a refused merge, and a check of
+  every open one each sync interval record whether it has any as its ticket's `pullRequest.conflicts`, as GitHub's
+  are, so the board, `POST /boards/:boardId/fix-conflicts` and the agent loop see them.
 - **Merging** runs `git merge --no-ff` of the head into the base, with the message `Merge pull request #<number> from
   <head>`, in the worktree that has the base checked out, so its files follow. In a bare repository, or when nobody
   has the base checked out, the same merge commit is made without a worktree. It is refused, changing nothing, with
   `409 merge_conflicts` when they conflict (`details.files` lists the files; rebase the head onto the base and resolve
-  them first; it marks the ticket's `pullRequest.conflicts` too), `409 merge_failed` when git refuses (e.g. uncommitted changes in the worktree that the merge would
-  overwrite) or can't run, or when the worktree that has the base checked out isn't there (`git worktree prune` forgets
-  one that was deleted), `409 base_moved` when the base branch moved while merging (try again), `409 branch_missing` and `409 pull_request_not_open`. Merge commits are by the repository's git identity,
-  or `ultrakanban <ultrakanban@localhost>` when it has none. `POST /tickets/:ticketId/merge` merges a ticket's local
-  pull request the same way; "merge all" skips them, and auto-merge and the `ready` notification leave them out.
+  them first; it marks the ticket's `pullRequest.conflicts` too), `409 merge_failed` when git refuses (e.g.
+  uncommitted changes in the worktree that the merge would overwrite) or can't run, or when the worktree that has the
+  base checked out isn't there (`git worktree prune` forgets one that was deleted), `409 branch_missing`,
+  `409 pull_request_not_open`, and `409 base_moved` when the base branch moved while merging (try again). Merge
+  commits are by the repository's git identity, or `ultrakanban <ultrakanban@localhost>` when it has none.
+  `POST /tickets/:ticketId/merge` merges a ticket's local pull request the same way; "merge all" skips them, and
+  auto-merge and the `ready` notification leave them out.
 - **Closing** leaves the branches as they are and the ticket where it is (its `pullRequest.state` is `closed`).
 - Once merged or closed, its diff and commits are read from the commits it had then (`headSha`, `baseSha`), so they
-  stay readable when its branches move on or are deleted, until git prunes them (`409 commit_missing`). The diff is refused with `409 unrelated_histories` when the head and base share no history.
+  stay readable when its branches move on or are deleted, until git prunes them (`409 commit_missing`).
 
 ```ts
 interface LocalPullRequest {
@@ -497,16 +505,59 @@ interface BoardSummary {
 
 ## Boards
 
-| Method | Path                           | Body / query                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Returns                                                   |
-| ------ | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| GET    | `/boards`                      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `BoardSummary[]` (most recently updated first)            |
-| POST   | `/boards`                      | `{ name, description?, columns?: string[], reviewColumn?: ref, doneColumn?: ref, githubRepo?, localRepoPath?, agentEnabled?, agentName?, agentModel?, agentEffort?, agentConcurrency?, agentMaxTurns?, agentConflictConcurrency?, agentConflictModel?, agentConflictEffort?, agentCiModel?, agentCiEffort?, agentBacklog?, agentAllSkills?, agentDocker?, autoMerge?, ignoreBillingFailures?, deleteMergedBranches?, archiveDoneDays?, notifyUrl?, approvalSize? }`                                                                                                                                                                                                                                                                                                                                                                 | `BoardSummary`                                            |
-| GET    | `/boards/:boardId`             | `?archived=true&compact=true`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `{ board, columns, tags, epics, tickets, archivedCount }` |
-| PATCH  | `/boards/:boardId`             | `{ name?, description?, reviewColumn?: ref \| null, doneColumn?: ref \| null, githubRepo?: string \| null, localRepoPath?: string \| null, agentEnabled?: boolean, agentName?: string \| null, agentModel?: string \| null, agentEffort?: 'low' \| 'medium' \| 'high' \| 'xhigh' \| 'max' \| null, agentConcurrency?: number \| null, agentMaxTurns?: number \| null, agentConflictConcurrency?: number \| null, agentConflictModel?: string \| null, agentConflictEffort?: string \| null, agentCiModel?: string \| null, agentCiEffort?: string \| null, agentBacklog?: boolean, agentAllSkills?: boolean, agentDocker?: boolean, autoMerge?: boolean, ignoreBillingFailures?: boolean, deleteMergedBranches?: boolean, archiveDoneDays?: number \| null, notifyUrl?: string \| null, approvalSize?: 'S' \| 'M' \| 'L' \| null }` | `BoardSummary`                                            |
-| POST   | `/boards/:boardId/github-repo` | `{ name, owner?, description?, private?: boolean }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `BoardSummary` (201)                                      |
-| DELETE | `/boards/:boardId`             |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `204`                                                     |
-| GET    | `/boards/:boardId/export`      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | portable board JSON                                       |
-| POST   | `/boards/import`               | portable board JSON                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `BoardSummary`                                            |
+| Method | Path                           | Body / query                                        | Returns                                                   |
+| ------ | ------------------------------ | --------------------------------------------------- | --------------------------------------------------------- |
+| GET    | `/boards`                      |                                                     | `BoardSummary[]` (most recently updated first)            |
+| POST   | `/boards`                      | fields below                                        | `BoardSummary`                                            |
+| GET    | `/boards/:boardId`             | `?archived=true&compact=true`                       | `{ board, columns, tags, epics, tickets, archivedCount }` |
+| PATCH  | `/boards/:boardId`             | fields below                                        | `BoardSummary`                                            |
+| POST   | `/boards/:boardId/github-repo` | `{ name, owner?, description?, private?: boolean }` | `BoardSummary` (201)                                      |
+| DELETE | `/boards/:boardId`             |                                                     | `204`                                                     |
+| GET    | `/boards/:boardId/export`      |                                                     | portable board JSON                                       |
+| POST   | `/boards/import`               | portable board JSON                                 | `BoardSummary`                                            |
+
+`POST /boards` and `PATCH /boards/:boardId` body (the same fields; `name` is required on `POST`, `columns` is `POST`
+only and `null` on `reviewColumn` and `doneColumn` is `PATCH` only):
+
+```ts
+{
+  name?
+  description?
+  columns?: string[]
+  reviewColumn?: ref | null
+  doneColumn?: ref | null
+  githubRepo?: string | null
+  localRepoPath?: string | null
+  agentEnabled?: boolean
+  agentName?: string | null
+  agentModel?: string | null
+  agentEffort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max' | null
+  agentConcurrency?: number | null
+  agentMaxTurns?: number | null
+  agentConflictConcurrency?: number | null
+  agentConflictModel?: string | null
+  agentConflictEffort?: string | null
+  agentCiModel?: string | null
+  agentCiEffort?: string | null
+  agentBacklog?: boolean
+  agentAllSkills?: boolean
+  agentDocker?: boolean
+  autoMerge?: boolean
+  ignoreBillingFailures?: boolean
+  deleteMergedBranches?: boolean
+  archiveDoneDays?: number | null
+  notifyUrl?: string | null
+  approvalSize?: 'S' | 'M' | 'L' | null
+  jevEnabled?: boolean
+  jevModels?: ('fable' | 'opus' | 'sonnet' | 'haiku')[] | null // at least one, no repeats
+  jevThreshold?: number | null // 0 to 1
+  jevOnlyLower?: boolean
+  jevCombine?: 'jev-only' | 'jev-first' | 'higher' | 'lower' | null
+  jevMode?: 'dry-run' | 'on' | null
+}
+```
+
+The `jev*` settings are described in `BoardSummary` above and in [Routing](#routing).
 
 `POST /boards/:boardId/github-repo` creates a repository on GitHub with the server's login and sets it as the board's
 `githubRepo`. It is created under `owner` (a user or organization; the signed-in user when omitted), private unless
@@ -598,18 +649,21 @@ local pull requests are not exported.
 
 ## Columns and tags
 
-| Method | Path                              | Body / query                                                                                         | Returns                                        |
-| ------ | --------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| POST   | `/boards/:boardId/columns`        | `{ name, color?, wipLimit?: number \| null, position? }`                                             | `Column`                                       |
-| PATCH  | `/columns/:columnId`              | `{ name?, color?, wipLimit? }`                                                                       | `Column`                                       |
-| POST   | `/columns/:columnId/move`         | `{ position }`                                                                                       | `Column`                                       |
-| DELETE | `/columns/:columnId`              | `?moveTicketsTo=ref` or `?deleteTickets=true` (`409 column_not_empty` if it has tickets and neither) | `204`                                          |
-| GET    | `/columns/:columnId/idle-tickets` |                                                                                                      | `Ticket[]` idle in the column (see below)      |
-| POST   | `/columns/:columnId/release-idle` | `{ moveTo: ref }`                                                                                    | `Ticket[]` it unassigned and moved to `moveTo` |
-| POST   | `/columns/:columnId/archive`      |                                                                                                      | `Ticket[]` it archived (see Boards)            |
-| POST   | `/boards/:boardId/tags`           | `{ name, color? }`                                                                                   | `Tag`                                          |
-| PATCH  | `/tags/:tagId`                    | `{ name?, color? }`                                                                                  | `Tag`                                          |
-| DELETE | `/tags/:tagId`                    |                                                                                                      | `204`                                          |
+| Method | Path                              | Body / query                                             | Returns                                        |
+| ------ | --------------------------------- | -------------------------------------------------------- | ---------------------------------------------- |
+| POST   | `/boards/:boardId/columns`        | `{ name, color?, wipLimit?: number \| null, position? }` | `Column`                                       |
+| PATCH  | `/columns/:columnId`              | `{ name?, color?, wipLimit? }`                           | `Column`                                       |
+| POST   | `/columns/:columnId/move`         | `{ position }`                                           | `Column`                                       |
+| DELETE | `/columns/:columnId`              | `?moveTicketsTo=ref` or `?deleteTickets=true`            | `204`                                          |
+| GET    | `/columns/:columnId/idle-tickets` |                                                          | `Ticket[]` idle in the column (see below)      |
+| POST   | `/columns/:columnId/release-idle` | `{ moveTo: ref }`                                        | `Ticket[]` it unassigned and moved to `moveTo` |
+| POST   | `/columns/:columnId/archive`      |                                                          | `Ticket[]` it archived (see Boards)            |
+| POST   | `/boards/:boardId/tags`           | `{ name, color? }`                                       | `Tag`                                          |
+| PATCH  | `/tags/:tagId`                    | `{ name?, color? }`                                      | `Tag`                                          |
+| DELETE | `/tags/:tagId`                    |                                                          | `204`                                          |
+
+`DELETE /columns/:columnId`: `?moveTicketsTo=ref` or `?deleteTickets=true` (`409 column_not_empty` if it has tickets
+and neither).
 
 A ticket is idle when no agent has sent a heartbeat for it (`POST /tickets/:ticketId/heartbeat`) and nothing has
 happened on it (no activity) for 10 minutes. `scripts/agent-loop.sh` sends one every `TICKET_CHECK_SECONDS` while a
@@ -644,34 +698,133 @@ and end the run.
 
 ## Tickets
 
-| Method | Path                                   | Body / query                                                                                                                                                                                                                                                                                                                                                  | Returns                                                                                                                                                                                                                                                                                                              |
-| ------ | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/boards/:boardId/tickets`             | `?column=ref&assignee=name&unassigned=true&tag=ref&priority=high&epic=ref&q=text&compact=true` (`epic=none`: in no epic) (`tag`, `priority` repeatable)                                                                                                                                                                                                       | `Ticket[]` in board order                                                                                                                                                                                                                                                                                            |
-| GET    | `/boards/:boardId/tickets/:number`     |                                                                                                                                                                                                                                                                                                                                                               | `Ticket`                                                                                                                                                                                                                                                                                                             |
-| POST   | `/boards/:boardId/tickets`             | `{ title, description?, column?: ref, priority?, tags?: ref[], assignee?, dueDate?, agentEffort?, agentModel?, agentDocker?, noAutoMerge?, agentUltracode?, pullRequest?: url, parent?: ref, epic?: ref, position?, force? }`                                                                                                                                 | `Ticket` (defaults to the first column, appended)                                                                                                                                                                                                                                                                    |
-| GET    | `/tickets/:ticketId`                   |                                                                                                                                                                                                                                                                                                                                                               | `Ticket`                                                                                                                                                                                                                                                                                                             |
-| POST   | `/tickets/:ticketId/route`             |                                                                                                                                                                                                                                                                                                                                                               | `{ routed: RoutedSetting \| null }`: the setting to work the ticket at on a board whose Jev mode is `on`, for runs on feedback; asks Jev only when the ticket changed since it last picked. `null` on other boards (see [Routing](#routing))                                                                         |
-| PATCH  | `/tickets/:ticketId`                   | `{ title?, description?, priority?, tags?: ref[], assignee?: string \| null, dueDate?, agentEffort?: 'low' \| 'medium' \| 'high' \| 'xhigh' \| 'max' \| null, agentModel?: string \| null, agentDocker?: boolean \| null, noAutoMerge?: boolean, agentUltracode?: boolean, pullRequest?: url \| null, parent?: ref \| null, epic?: ref \| null, ifVersion? }` | `Ticket`                                                                                                                                                                                                                                                                                                             |
-| DELETE | `/tickets/:ticketId`                   |                                                                                                                                                                                                                                                                                                                                                               | `204`                                                                                                                                                                                                                                                                                                                |
-| POST   | `/tickets/:ticketId/move`              | `{ column: ref, position?, ifVersion?, force? }`                                                                                                                                                                                                                                                                                                              | `Ticket` (appended when `position` is omitted)                                                                                                                                                                                                                                                                       |
-| POST   | `/tickets/:ticketId/claim`             | `{ agent, moveTo?: ref, ifVersion? }`                                                                                                                                                                                                                                                                                                                         | `Ticket`, with `routed` on a board whose Jev mode is `on` (see [Routing](#routing)); `409` if claimed by someone else (idempotent for the same agent), `409 blocked` if `claim-next` would skip it, `429 usage_reserve_reached` as for `claim-next`                                                                  |
-| POST   | `/tickets/:ticketId/release`           | `{ agent, moveTo?: ref, force? }`                                                                                                                                                                                                                                                                                                                             | `Ticket`; `409` if claimed by someone else unless `force`                                                                                                                                                                                                                                                            |
-| POST   | `/tickets/:ticketId/heartbeat`         | `{ step?, tokens?, steps?, omittedSteps? }` (optional)                                                                                                                                                                                                                                                                                                        | `200 { stopRequested }`; says an agent is working on the ticket right now (not a change: nothing is logged), and answers whether someone asked its run to stop (see Stopping a run)                                                                                                                                  |
-| GET    | `/tickets/:ticketId/run`               |                                                                                                                                                                                                                                                                                                                                                               | `LiveRun \| null`; the run working the ticket with its tool calls so far (see below)                                                                                                                                                                                                                                 |
-| DELETE | `/tickets/:ticketId/heartbeat`         |                                                                                                                                                                                                                                                                                                                                                               | `204`; says the agent's run on the ticket has ended                                                                                                                                                                                                                                                                  |
-| POST   | `/tickets/:ticketId/stop`              |                                                                                                                                                                                                                                                                                                                                                               | `Ticket` with `run.stopRequested` set: asks the run working it to stop (see Stopping a run); `409 no_run` without one                                                                                                                                                                                                |
-| POST   | `/boards/:boardId/tickets/bulk`        | `{ tickets: ref[], moveTo?: ref, force?, priority?, addTags?: ref[], removeTags?: ref[], epic?: ref \| null, agentModel?: string \| null, agentEffort?: string \| null }` or `{ tickets: ref[], delete: true }`                                                                                                                                               | `{ tickets: Ticket[] }`: the same change to several tickets, all or nothing (e.g. `409` if one can't enter the done column, unless `force`); moved tickets are appended in the order given; `tickets: []` when deleted                                                                                               |
-| POST   | `/boards/:boardId/tickets/claim-next`  | `{ agent, column: ref, tags?: ref[], moveTo?: ref, skipModels?: string[] }`                                                                                                                                                                                                                                                                                   | `Ticket` (with `routed` on a board whose Jev mode is `on`, see [Routing](#routing)): highest priority, then earliest due date, then board order, among unassigned, unblocked tickets in `column` having all `tags` (see below)                                                                                       |
-| POST   | `/tickets/:ticketId/plan`              | `{ agent, estimate: 'S' \| 'M' \| 'L', plan: markdown }`                                                                                                                                                                                                                                                                                                      | `Ticket`: posts the plan, sets `estimate`, and holds the ticket for approval (`approval: 'pending'`) when the board's `approvalSize` asks for it; `409` if claimed by someone else                                                                                                                                   |
-| POST   | `/tickets/:ticketId/approve`           | `{ ifVersion? }` (optional)                                                                                                                                                                                                                                                                                                                                   | `Ticket` with `approval: 'approved'`; `409 not_awaiting_approval` if its plan doesn't wait for approval, `409 own_plan` when sent by its assignee                                                                                                                                                                    |
-| POST   | `/tickets/:ticketId/review`            | `{ agent, pullRequest?: url, comment?: markdown, ifVersion? }`                                                                                                                                                                                                                                                                                                | `Ticket`: links the pull request, assigns `agent`, posts `comment`, moves to the review column; `409` if claimed by someone else, `400` if the board has no review column, or without `pullRequest` unless the ticket is a `question` answered in `comment`, its sub-tickets are all finished, or it already has one |
-| POST   | `/tickets/:ticketId/pull-request/sync` |                                                                                                                                                                                                                                                                                                                                                               | `Ticket` after checking its pull request on GitHub now                                                                                                                                                                                                                                                               |
-| GET    | `/tickets/:ticketId/checklist`         |                                                                                                                                                                                                                                                                                                                                                               | `ChecklistItem[]`: the description's task list items (`- [ ]` / `- [x]`), outside code blocks                                                                                                                                                                                                                        |
-| POST   | `/tickets/:ticketId/checklist/:index`  | `{ checked?: boolean, ifVersion? }` (`checked` defaults to `true`)                                                                                                                                                                                                                                                                                            | `Ticket` with the item at `index` (0-based) checked off or unchecked and the rest of the description untouched; `404` if there is no such item                                                                                                                                                                       |
-| GET    | `/tickets/:ticketId/activity`          | `?afterId=id&type=comment` (`type` repeatable)                                                                                                                                                                                                                                                                                                                | `Activity[]` (oldest first)                                                                                                                                                                                                                                                                                          |
-| POST   | `/tickets/:ticketId/comments`          | `{ body, pullRequest?, notify? }` (markdown); `pullRequest: true` also posts it on the ticket's pull request, on GitHub or a local one (`data.pullRequestComment` links it); `notify: true` also sends the board's notification                                                                                                                               | `Activity`                                                                                                                                                                                                                                                                                                           |
-| GET    | `/tickets/:ticketId/children`          |                                                                                                                                                                                                                                                                                                                                                               | `Ticket[]`: its sub-tickets, in board order                                                                                                                                                                                                                                                                          |
-| POST   | `/tickets/:ticketId/children`          | same as `POST /boards/:boardId/tickets`, without `parent`                                                                                                                                                                                                                                                                                                     | `Ticket`: a sub-ticket of this one, on its board (`201`)                                                                                                                                                                                                                                                             |
+| Method | Path                                   | Body / query                                                   | Returns                             |
+| ------ | -------------------------------------- | -------------------------------------------------------------- | ----------------------------------- |
+| GET    | `/boards/:boardId/tickets`             | query below                                                    | `Ticket[]` in board order           |
+| GET    | `/boards/:boardId/tickets/:number`     |                                                                | `Ticket`                            |
+| POST   | `/boards/:boardId/tickets`             | fields below                                                   | `Ticket`                            |
+| GET    | `/tickets/:ticketId`                   |                                                                | `Ticket`                            |
+| POST   | `/tickets/:ticketId/route`             |                                                                | `{ routed: RoutedSetting \| null }` |
+| PATCH  | `/tickets/:ticketId`                   | fields below                                                   | `Ticket`                            |
+| DELETE | `/tickets/:ticketId`                   |                                                                | `204`                               |
+| POST   | `/tickets/:ticketId/move`              | `{ column: ref, position?, ifVersion?, force? }`               | `Ticket`                            |
+| POST   | `/tickets/:ticketId/claim`             | `{ agent, moveTo?: ref, ifVersion? }`                          | `Ticket`                            |
+| POST   | `/tickets/:ticketId/release`           | `{ agent, moveTo?: ref, force? }`                              | `Ticket`                            |
+| POST   | `/tickets/:ticketId/heartbeat`         | `{ step?, tokens?, steps?, omittedSteps? }` (optional)         | `200 { stopRequested }`             |
+| GET    | `/tickets/:ticketId/run`               |                                                                | `LiveRun \| null`                   |
+| DELETE | `/tickets/:ticketId/heartbeat`         |                                                                | `204`                               |
+| POST   | `/tickets/:ticketId/stop`              |                                                                | `Ticket`                            |
+| POST   | `/boards/:boardId/tickets/bulk`        | fields below                                                   | `{ tickets: Ticket[] }`             |
+| POST   | `/boards/:boardId/tickets/claim-next`  | fields below                                                   | `Ticket`                            |
+| POST   | `/tickets/:ticketId/plan`              | `{ agent, estimate: 'S' \| 'M' \| 'L', plan: markdown }`       | `Ticket`                            |
+| POST   | `/tickets/:ticketId/approve`           | `{ ifVersion? }` (optional)                                    | `Ticket`                            |
+| POST   | `/tickets/:ticketId/review`            | `{ agent, pullRequest?: url, comment?: markdown, ifVersion? }` | `Ticket`                            |
+| POST   | `/tickets/:ticketId/pull-request/sync` |                                                                | `Ticket`                            |
+| GET    | `/tickets/:ticketId/checklist`         |                                                                | `ChecklistItem[]`                   |
+| POST   | `/tickets/:ticketId/checklist/:index`  | `{ checked?: boolean, ifVersion? }`                            | `Ticket`                            |
+| GET    | `/tickets/:ticketId/activity`          | `?afterId=id&type=comment` (`type` repeatable)                 | `Activity[]` (oldest first)         |
+| POST   | `/tickets/:ticketId/comments`          | `{ body, pullRequest?, notify? }`                              | `Activity`                          |
+| GET    | `/tickets/:ticketId/children`          |                                                                | `Ticket[]`                          |
+| POST   | `/tickets/:ticketId/children`          | same as `POST /boards/:boardId/tickets`, without `parent`      | `Ticket`                            |
+
+`GET /boards/:boardId/tickets` query: `?column=ref&assignee=name&unassigned=true&tag=ref&priority=high&epic=ref&q=text&compact=true`
+(`epic=none`: in no epic) (`tag`, `priority` repeatable).
+
+`POST /boards/:boardId/tickets` and `PATCH /tickets/:ticketId` body (the same fields; `title` is required on `POST`,
+`column`, `position` and `force` are `POST` only and `ifVersion` is `PATCH` only):
+
+```ts
+{
+  title?
+  description?
+  column?: ref
+  priority?
+  tags?: ref[]
+  assignee?: string | null
+  dueDate?
+  agentEffort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max' | null
+  agentModel?: string | null
+  agentDocker?: boolean | null
+  noAutoMerge?: boolean
+  agentUltracode?: boolean
+  pullRequest?: url | null
+  parent?: ref | null
+  epic?: ref | null
+  position?
+  force?
+  ifVersion?
+}
+```
+
+`POST /boards/:boardId/tickets/claim-next` body:
+
+```ts
+{
+  agent
+  column: ref
+  tags?: ref[]
+  moveTo?: ref
+  skipModels?: string[]
+}
+```
+
+`POST /boards/:boardId/tickets/bulk` body, `{ tickets: ref[], delete: true }` or:
+
+```ts
+{
+  tickets: ref[]
+  moveTo?: ref
+  force?
+  priority?
+  addTags?: ref[]
+  removeTags?: ref[]
+  epic?: ref | null
+  agentModel?: string | null
+  agentEffort?: string | null
+}
+```
+
+What they return:
+
+- `POST /boards/:boardId/tickets`: `Ticket` (defaults to the first column, appended).
+- `POST /tickets/:ticketId/route`: `{ routed: RoutedSetting | null }`: the setting to work the ticket at on a board whose
+  Jev mode is `on`, for runs on feedback; asks Jev only when the ticket changed since it last picked. `null` on other
+  boards (see [Routing](#routing)).
+- `POST /tickets/:ticketId/move`: `Ticket` (appended when `position` is omitted).
+- `POST /tickets/:ticketId/claim`: `Ticket`, with `routed` on a board whose Jev mode is `on` (see [Routing](#routing));
+  `409` if claimed by someone else (idempotent for the same agent), `409 blocked` if `claim-next` would skip it,
+  `429 usage_reserve_reached` as for `claim-next`.
+- `POST /tickets/:ticketId/release`: `Ticket`; `409` if claimed by someone else unless `force`.
+- `POST /tickets/:ticketId/heartbeat`: `200 { stopRequested }`; says an agent is working on the ticket right now (not a
+  change: nothing is logged), and answers whether someone asked its run to stop (see Stopping a run).
+- `GET /tickets/:ticketId/run`: `LiveRun | null`; the run working the ticket with its tool calls so far (see below).
+- `DELETE /tickets/:ticketId/heartbeat`: `204`; says the agent's run on the ticket has ended.
+- `POST /tickets/:ticketId/stop`: `Ticket` with `run.stopRequested` set: asks the run working it to stop (see Stopping
+  a run); `409 no_run` without one.
+- `POST /boards/:boardId/tickets/bulk`: `{ tickets: Ticket[] }`: the same change to several tickets, all or nothing
+  (e.g. `409` if one can't enter the done column, unless `force`); moved tickets are appended in the order given;
+  `tickets: []` when deleted.
+- `POST /boards/:boardId/tickets/claim-next`: `Ticket` (with `routed` on a board whose Jev mode is `on`, see
+  [Routing](#routing)): highest priority, then earliest due date, then board order, among unassigned, unblocked tickets
+  in `column` having all `tags` (see below).
+- `POST /tickets/:ticketId/plan`: `Ticket`: posts the plan, sets `estimate`, and holds the ticket for approval
+  (`approval: 'pending'`) when the board's `approvalSize` asks for it; `409` if claimed by someone else.
+- `POST /tickets/:ticketId/approve`: `Ticket` with `approval: 'approved'`; `409 not_awaiting_approval` if its plan
+  doesn't wait for approval, `409 own_plan` when sent by its assignee.
+- `POST /tickets/:ticketId/review`: `Ticket`: links the pull request, assigns `agent`, posts `comment`, moves to the
+  review column; `409` if claimed by someone else, `400` if the board has no review column, or without `pullRequest`
+  unless the ticket is a `question` answered in `comment`, its sub-tickets are all finished, or it already has one.
+- `POST /tickets/:ticketId/pull-request/sync`: `Ticket` after checking its pull request on GitHub now.
+- `GET /tickets/:ticketId/checklist`: `ChecklistItem[]`: the description's task list items (`- [ ]` / `- [x]`), outside
+  code blocks.
+- `POST /tickets/:ticketId/checklist/:index`: `{ checked?: boolean, ifVersion? }` (`checked` defaults to `true`):
+  `Ticket` with the item at `index` (0-based) checked off or unchecked and the rest of the description untouched; `404`
+  if there is no such item.
+- `POST /tickets/:ticketId/comments`: body `{ body, pullRequest?, notify? }` (markdown); `pullRequest: true` also posts
+  it on the ticket's pull request, on GitHub or a local one (`data.pullRequestComment` links it); `notify: true` also
+  sends the board's notification. Returns `Activity`.
+- `GET /tickets/:ticketId/children`: `Ticket[]`: its sub-tickets, in board order.
+- `POST /tickets/:ticketId/children`: `Ticket`: a sub-ticket of this one, on its board (`201`).
 
 `GET /tickets/:ticketId/activity` lists everything that happened to the ticket, oldest first. `?type=comment` (repeat
 `type` for several: `created`, `updated`, `checked`, `moved`, `claimed`, `released`, `archived`, `comment`, `plan`,
@@ -749,12 +902,28 @@ its cost (local models cost nothing), and the totals show no cost rather than $0
 (default false) says the run went on the agents' API key rather than the Claude plan, so its cost was billed, not
 estimated (see [Claude usage](#claude-usage)).
 
-| Method | Path                       | Body                                                                                                                                                                                                        | Returns                                              |
-| ------ | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| POST   | `/tickets/:ticketId/usage` | `{ agent, inputTokens, outputTokens, cacheReadTokens?, cacheWriteTokens?, costUsd?, durationMs?, apiKey?, models?: { model, inputTokens, outputTokens, cacheReadTokens?, cacheWriteTokens?, costUsd? }[] }` | `TokenUsage` (201)                                   |
-| GET    | `/tickets/:ticketId/usage` |                                                                                                                                                                                                             | `TokenUsage[]` (oldest first)                        |
-| POST   | `/boards/:boardId/usage`   | same as for a ticket                                                                                                                                                                                        | `TokenUsage` (201) with `ticketId: null`             |
-| GET    | `/boards/:boardId/usage`   |                                                                                                                                                                                                             | `TokenUsage[]` (oldest first), on its tickets or not |
+| Method | Path                       | Body                 | Returns                                              |
+| ------ | -------------------------- | -------------------- | ---------------------------------------------------- |
+| POST   | `/tickets/:ticketId/usage` | fields below         | `TokenUsage` (201)                                   |
+| GET    | `/tickets/:ticketId/usage` |                      | `TokenUsage[]` (oldest first)                        |
+| POST   | `/boards/:boardId/usage`   | same as for a ticket | `TokenUsage` (201) with `ticketId: null`             |
+| GET    | `/boards/:boardId/usage`   |                      | `TokenUsage[]` (oldest first), on its tickets or not |
+
+`POST /tickets/:ticketId/usage` body:
+
+```ts
+{
+  agent
+  inputTokens
+  outputTokens
+  cacheReadTokens?
+  cacheWriteTokens?
+  costUsd?
+  durationMs?
+  apiKey?
+  models?: { model, inputTokens, outputTokens, cacheReadTokens?, cacheWriteTokens?, costUsd? }[]
+}
+```
 
 ```ts
 interface TokenUsage {
@@ -882,10 +1051,27 @@ under Columns and tags). `scripts/agent-loop.sh` records every run it starts, wh
 was killed, from claude's `--output-format stream-json` output (see [Agents](agents.md)). Unlike token usage, a run is
 recorded even when it ended without a result.
 
-| Method | Path                      | Body / query                                                                                                                                             | Returns                                       |
-| ------ | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| POST   | `/tickets/:ticketId/runs` | `{ agent, outcome, exitCode?, durationMs?, turns?, costUsd?, apiKey?, message?, steps?: { tool, summary?, error? }[], omittedSteps?: { after, count } }` | `RunRecord` (201)                             |
-| GET    | `/tickets/:ticketId/runs` | `?limit=20` (1 to 50)                                                                                                                                    | `RunRecord[]` (newest first, at most `limit`) |
+| Method | Path                      | Body / query          | Returns                                       |
+| ------ | ------------------------- | --------------------- | --------------------------------------------- |
+| POST   | `/tickets/:ticketId/runs` | fields below          | `RunRecord` (201)                             |
+| GET    | `/tickets/:ticketId/runs` | `?limit=20` (1 to 50) | `RunRecord[]` (newest first, at most `limit`) |
+
+`POST /tickets/:ticketId/runs` body:
+
+```ts
+{
+  agent
+  outcome
+  exitCode?
+  durationMs?
+  turns?
+  costUsd?
+  apiKey?
+  message?
+  steps?: { tool, summary?, error? }[]
+  omittedSteps?: { after, count }
+}
+```
 
 Records stay small: `message` is clipped to 4000 characters, `steps` holds at most 150 tool calls (send the first and
 last ones of a longer run, and say how many were left out between them with `omittedSteps`), and each ticket keeps its
@@ -1304,8 +1490,8 @@ down), keeps it in the database and uses it from then on; the API never sends it
 removes it. Both answer with the setup.
 
 `PUT /system/typesafe-key` with `{ key }` checks the key with TypeSafe (`400 typesafe_error` when TypeSafe turns it
-down, `502 typesafe_error` when it can't be reached), keeps it in the database and uses it from then
-on; the API never sends it back. `DELETE /system/typesafe-key` removes it. Both answer with the setup, whose
+down, `502 typesafe_error` when TypeSafe can't be reached or answers with an error), keeps it in the database and uses
+it from then on; the API never sends it back. `DELETE /system/typesafe-key` removes it. Both answer with the setup, whose
 `typesafe.source` (`env` for `TYPESAFE_API_KEY`, which wins, `board`, or null) tells whether Jev can be used. See
 [docs/JEV.md](JEV.md).
 

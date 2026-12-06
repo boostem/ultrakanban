@@ -1463,8 +1463,6 @@ export type OverviewEventKind = 'created' | 'completed' | 'comment' | 'update'
 export interface OverviewEvent {
   at: string
   kind: OverviewEventKind
-  actor: string
-  boardId: string
 }
 
 /** A stretch of time an agent spent working a ticket, clipped to the range; `end` is null while ongoing. */

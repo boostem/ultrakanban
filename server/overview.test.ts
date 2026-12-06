@@ -63,8 +63,8 @@ describe('overview', () => {
     const { body: done } = await call<Overview>('GET', '/overview')
     assert.deepEqual([agentOf(done).status, agentOf(done).tickets.length, agentOf(done).completed], ['idle', 0, 1])
     assert.deepEqual([boardOf(done).open, boardOf(done).completed], [1, 1])
-    assert.ok(done.events.some((event) => event.boardId === boardId && event.kind === 'completed'))
     const completion = done.completions.find((entry) => entry.ticketId === ticket.id)!
+    assert.ok(done.events.some((event) => event.kind === 'completed' && event.at === completion.at))
     assert.ok(completion.cycleMs !== null && completion.reviewMs !== null && completion.cycleMs >= completion.reviewMs)
 
     // Tickets moved to done without being worked or reviewed have no cycle or review time.

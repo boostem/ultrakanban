@@ -1243,7 +1243,7 @@ interface Overview {
   }[]
   // When the supervisor last measured the agent folders, and the bytes the folders of deleted boards take
   disk: { measuredAt: string | null; deletedBoards: number }
-  events: { at: string; kind: 'created' | 'completed' | 'comment' | 'update'; actor: string; boardId: string }[]
+  events: { at: string; kind: 'created' | 'completed' | 'comment' | 'update' }[] // every activity entry in the range, oldest first
   sessions: { agent; ticketId; boardId; start: string; end: string | null }[] // clipped to the range
   // Oldest first; costUsd is what all the ticket's runs cost, whenever they ran (null when none reported a cost)
   completions: {

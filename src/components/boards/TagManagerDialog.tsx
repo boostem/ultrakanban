@@ -1,8 +1,9 @@
 import { PlusIcon, Trash2Icon } from 'lucide-react'
-import type { FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import type { Tag } from '@shared/domain'
 import { useBoardContext } from '@/components/board/board-context'
 import { ColorPicker } from '@/components/common/ColorPicker'
+import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { ColorDot } from '@/components/common/TagChip'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -11,6 +12,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 
 function TagRow({ tag, usage }: { tag: Tag; usage: number }) {
   const { actions } = useBoardContext()
+  const [confirming, setConfirming] = useState(false)
+  const deleteButton = useRef<HTMLButtonElement>(null)
 
   const rename = (name: string) => {
     if (name.trim() && name.trim() !== tag.name) void actions.updateTag(tag.id, { name: name.trim() })
@@ -40,14 +43,29 @@ function TagRow({ tag, usage }: { tag: Tag; usage: number }) {
         {usage} ticket{usage === 1 ? '' : 's'}
       </span>
       <Button
+        ref={deleteButton}
         variant="ghost"
         size="icon-sm"
         aria-label={`Delete ${tag.name}`}
         className="text-muted-foreground hover:text-destructive"
-        onClick={() => actions.deleteTag(tag.id)}
+        onClick={() => (usage > 0 ? setConfirming(true) : actions.deleteTag(tag.id))}
       >
         <Trash2Icon />
       </Button>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Delete “${tag.name}”?`}
+        description={`It is removed from ${usage} ticket${usage === 1 ? '' : 's'}. This can't be undone.`}
+        confirmLabel="Delete tag"
+        onConfirm={() => actions.deleteTag(tag.id)}
+        onCloseAutoFocus={(event) => {
+          // The trash button didn't open this prompt as its trigger, so Radix can't find its way back to it.
+          if (!deleteButton.current?.isConnected) return
+          event.preventDefault()
+          deleteButton.current.focus()
+        }}
+      />
     </li>
   )
 }
@@ -68,7 +86,7 @@ export function TagManagerDialog({ open, onOpenChange }: { open: boolean; onOpen
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Tags</DialogTitle>
-          <DialogDescription>Deleting a tag removes it from every ticket.</DialogDescription>
+          <DialogDescription className="sr-only">Rename, recolour or delete the board's tags.</DialogDescription>
         </DialogHeader>
         <form onSubmit={create} className="flex gap-2">
           <Input name="name" placeholder="New tag name" className="h-8" />

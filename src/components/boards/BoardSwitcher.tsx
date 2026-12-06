@@ -1,8 +1,6 @@
 import {
   ChartColumnIcon,
   ChevronsUpDownIcon,
-  EyeIcon,
-  InboxIcon,
   type LucideIcon,
   MessageCircleQuestionIcon,
   PlusIcon,
@@ -31,59 +29,49 @@ import { CreateBoardDialog } from './CreateBoardDialog'
 function Count({
   icon: Icon,
   count,
+  text,
   label,
   className,
 }: {
-  icon: LucideIcon
+  icon?: LucideIcon
   count: number
+  text: string
   label: string
   className?: string
 }) {
-  // An empty slot when there are none, so the counts of every board stay in the same columns.
-  if (!count) return <span aria-hidden />
+  if (!count) return null
   return (
     <span
       className={cn(
-        'flex items-center justify-self-end gap-0.5 rounded-full px-1.5 py-px text-xs font-medium tabular-nums',
+        'flex items-center gap-0.5 rounded-full px-1.5 py-px text-xs font-medium whitespace-nowrap tabular-nums',
         className,
       )}
       title={label}
     >
-      <Icon className="size-3!" aria-hidden />
-      {count}
-      <span className="sr-only">{label}</span>
+      {Icon && <Icon className="size-3!" aria-hidden />}
+      {count} {text}
     </span>
   )
 }
 
-/** What on a board needs a person: tickets waiting on them, ready for review, and in the backlog. */
+/** What on a board needs a person: tickets waiting on them and ready for review. */
 function BoardCounts({ board }: { board: BoardSummary }) {
+  if (!board.waitingCount && !board.reviewCount) return null
   return (
-    <span className="grid shrink-0 grid-cols-[repeat(3,2.75rem)_2rem] items-center gap-1">
+    <span className="ml-auto flex shrink-0 items-center gap-1">
       <Count
         icon={MessageCircleQuestionIcon}
         count={board.waitingCount}
+        text="waiting"
         label={`${plural(board.waitingCount, 'ticket')} waiting on you: an agent asks a question or waits for approval of its plan`}
         className="bg-sky-500/15 text-sky-700 dark:text-sky-300"
       />
       <Count
-        icon={EyeIcon}
         count={board.reviewCount}
+        text="in review"
         label={`${plural(board.reviewCount, 'ticket')} ready for review`}
         className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
       />
-      <Count
-        icon={InboxIcon}
-        count={board.backlogCount}
-        label={`${plural(board.backlogCount, 'ticket')} in the backlog`}
-        className="bg-muted text-muted-foreground"
-      />
-      <span
-        className="justify-self-end text-xs text-muted-foreground tabular-nums"
-        title={plural(board.ticketCount, 'open ticket')}
-      >
-        {board.ticketCount}
-      </span>
     </span>
   )
 }
@@ -134,20 +122,24 @@ export function BoardSwitcher({ currentBoardId }: { currentBoardId?: string }) {
             <CommandInput placeholder="Find board…" />
             <CommandList>
               <CommandEmpty>No boards found.</CommandEmpty>
-              <CommandGroup heading="Boards">
-                {boards.map((board) => (
-                  <CommandItem
-                    key={board.id}
-                    value={`${board.name} ${board.id}`}
-                    data-checked={board.id === currentBoardId}
-                    onSelect={() => run(() => navigate(`/b/${board.id}`))}
-                  >
-                    <span className="min-w-0 flex-1 truncate">{board.name}</span>
-                    <BoardCounts board={board} />
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-              <CommandSeparator />
+              {boards.length > 0 && (
+                <>
+                  <CommandGroup heading="Boards">
+                    {boards.map((board) => (
+                      <CommandItem
+                        key={board.id}
+                        value={`${board.name} ${board.id}`}
+                        data-checked={board.id === currentBoardId}
+                        onSelect={() => run(() => navigate(`/b/${board.id}`))}
+                      >
+                        <span className="min-w-0 flex-1 truncate">{board.name}</span>
+                        <BoardCounts board={board} />
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                  <CommandSeparator />
+                </>
+              )}
               <CommandGroup>
                 <CommandItem onSelect={() => run(() => navigate('/overview'))}>
                   <ChartColumnIcon />

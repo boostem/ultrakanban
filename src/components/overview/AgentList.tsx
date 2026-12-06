@@ -1,7 +1,6 @@
-import { BotIcon, ChevronRightIcon, XIcon } from 'lucide-react'
+import { BotIcon, ChevronRightIcon } from 'lucide-react'
 import { Link } from 'wouter'
 import { type Color, type OverviewAgent, type OverviewBoard, type OverviewTicket, totalTokens } from '@shared/domain'
-import { IconButton } from '@/components/common/IconButton'
 import { PullRequestIcon } from '@/components/common/PullRequestIcon'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -110,42 +109,17 @@ function HostOf({ agent, boardNames }: { agent: OverviewAgent; boardNames: Map<s
   )
 }
 
-function HideButton({ agent, onHide }: { agent: OverviewAgent; onHide: (names: string[]) => void }) {
-  return (
-    <IconButton
-      size="icon-xs"
-      label={`Clear ${agent.name}`}
-      tooltip="Clear from the overview until it does something again"
-      className="-mr-1 shrink-0 text-muted-foreground"
-      onClick={() => onHide([agent.name])}
-    >
-      <XIcon />
-    </IconButton>
-  )
-}
-
 interface AgentListProps {
   agents: OverviewAgent[]
   boards: OverviewBoard[]
   worked: Map<string, number>
   now: number
-  /** How many agents are cleared from the list. */
-  hidden: number
-  onHide: (names: string[]) => void
 }
 
-export function AgentList({ agents, boards, worked, now, hidden, onHide }: AgentListProps) {
+export function AgentList({ agents, boards, worked, now }: AgentListProps) {
   const boardNames = new Map(boards.map((board) => [board.id, board.name]))
   const [idleOpen, setIdleOpen] = useStoredState(storageKeys.overviewIdleAgents, false)
   const { busy, idle } = groupAgents(agents)
-
-  if (!agents.length && hidden) {
-    return (
-      <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-        Every agent is cleared. They come back once they do something on a board.
-      </p>
-    )
-  }
 
   if (!agents.length) {
     return (
@@ -198,7 +172,6 @@ export function AgentList({ agents, boards, worked, now, hidden, onHide }: Agent
                     </dd>
                   </div>
                 </dl>
-                <HideButton agent={agent} onHide={onHide} />
               </div>
               {agent.tickets.length > 0 && (
                 <ul className="mt-2 grid grid-cols-1 border-t pt-2">
@@ -232,7 +205,6 @@ export function AgentList({ agents, boards, worked, now, hidden, onHide }: Agent
                   <span className="w-28 shrink-0 text-right text-xs text-muted-foreground">
                     <LastActive agent={agent} />
                   </span>
-                  <HideButton agent={agent} onHide={onHide} />
                 </li>
               ))}
             </ul>

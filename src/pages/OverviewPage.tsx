@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { ActivityIcon, BotIcon, CoinsIcon, LayoutDashboardIcon, RouteIcon, SquareKanbanIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
@@ -29,10 +28,10 @@ import { TicketUsageTable, type UsageGrouping } from '@/components/overview/Tick
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { queryKeys, useClaudeUsage, useOverview, useOverviewActivity, useSetup } from '@/hooks/queries'
+import { useClaudeUsage, useOverview, useOverviewActivity, useSetup } from '@/hooks/queries'
 import { useNow } from '@/hooks/use-now'
 import { useStoredState } from '@/hooks/use-stored-state'
-import { api, errorMessage } from '@/lib/api'
+import { errorMessage } from '@/lib/api'
 import {
   formatBytes,
   formatCost,
@@ -275,7 +274,6 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
   const feed = useOverviewActivity(days, activityBoard === ALL_BOARDS ? undefined : activityBoard, tab === 'activity')
   const { data: claudeUsage } = useClaudeUsage()
   const now = useNow()
-  const queryClient = useQueryClient()
 
   const tabLabel = TABS.find(({ id }) => id === tab)!.label
   useEffect(() => {
@@ -307,15 +305,6 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
     [overview, daily, now],
   )
 
-  const changeHidden = async (change: Promise<void>) => {
-    try {
-      await change
-    } catch (error) {
-      toast.error(errorMessage(error))
-    }
-    await queryClient.invalidateQueries({ queryKey: queryKeys.allOverviews })
-  }
-
   const range = (
     <ToggleGroup
       type="single"
@@ -336,9 +325,7 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
   let content: ReactNode = null
   let badges: Partial<Record<OverviewTab, ReactNode>> = {}
   if (overview) {
-    const { totals, agents, hiddenAgents } = overview
-    // Idle agents that aren't a board's host agent are usually old or misspelled names.
-    const stale = agents.filter((agent) => agent.status === 'idle' && !agent.agentOf.length).map((agent) => agent.name)
+    const { totals, agents } = overview
     const completed = daily.reduce((total, day) => total + day.events.completed, 0)
     const workedMs = daily.reduce((total, day) => total + day.workedMs, 0)
     const created = daily.reduce((total, day) => total + day.events.created, 0)
@@ -432,42 +419,8 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
         </>
       ),
       agents: (
-        <Section
-          title="Agents"
-          actions={
-            <>
-              {hiddenAgents.length > 0 && (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  title={`Cleared: ${hiddenAgents.join(', ')}`}
-                  className="text-muted-foreground"
-                  onClick={() => changeHidden(api.showHiddenAgents())}
-                >
-                  Show {hiddenAgents.length} cleared
-                </Button>
-              )}
-              {stale.length > 0 && (
-                <Button
-                  variant="outline"
-                  size="xs"
-                  title="Clear idle agents that don’t run a board until they do something again"
-                  onClick={() => changeHidden(api.hideAgents(stale))}
-                >
-                  Clear idle
-                </Button>
-              )}
-            </>
-          }
-        >
-          <AgentList
-            agents={agents}
-            boards={overview.boards}
-            worked={worked}
-            now={now}
-            hidden={hiddenAgents.length}
-            onHide={(names) => changeHidden(api.hideAgents(names))}
-          />
+        <Section title="Agents">
+          <AgentList agents={agents} boards={overview.boards} worked={worked} now={now} />
         </Section>
       ),
       boards: (

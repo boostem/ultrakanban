@@ -1544,8 +1544,6 @@ export interface Overview {
     usage: UsageTotals
   }
   agents: OverviewAgent[]
-  /** Agents cleared from the overview that haven't done anything since; they aren't in `agents`. */
-  hiddenAgents: string[]
   boards: OverviewBoard[]
   disk: {
     /** When the agent supervisor last measured the agents' folders; null if it never has. */

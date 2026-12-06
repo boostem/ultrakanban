@@ -1223,7 +1223,6 @@ interface Overview {
     agentOf: string[] // ids of boards whose host agent runs under this name
     usage: UsageTotals // tokens its runs used within the range
   }[]
-  hiddenAgents: string[] // names cleared from `agents` (see below)
   boards: {
     id
     name
@@ -1308,11 +1307,6 @@ review and done columns (a board without a done column uses its last column), so
 submitting for review, merging or releasing stops it. Work time is reconstructed from the activity log. Each
 completion's `cycleMs` runs from when work on the ticket started to done, and `reviewMs` from when it last entered
 the review column to done; either is `null` if the ticket skipped that step.
-
-Stale or duplicate agent names can be cleared from the list: `POST /overview/hidden-agents` with
-`{ "names": ["..."] }` (204) hides them until they next do something on a board (any new activity entry by that
-actor), and `DELETE /overview/hidden-agents` (204) lists every cleared agent again. Totals, charts and sessions still
-include their work.
 
 `GET /overview/activity?days=7|14|30&board=<boardId>` is the activity feed: the latest 100 activity entries of the last
 `days` days (default `14`), as in `recent`, newest first. With `board`, only that board's. A comment's or plan's

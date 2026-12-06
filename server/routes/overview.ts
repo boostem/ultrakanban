@@ -1,8 +1,6 @@
 import { Hono } from 'hono'
-import { hideAgentsSchema, overviewActivityQuerySchema, overviewQuerySchema } from '../../shared/schemas.ts'
-import { transaction } from '../db.ts'
-import { readJson } from '../http.ts'
-import { getOverview, getOverviewActivity, hideAgents, showHiddenAgents } from '../store/overview.ts'
+import { overviewActivityQuerySchema, overviewQuerySchema } from '../../shared/schemas.ts'
+import { getOverview, getOverviewActivity } from '../store/overview.ts'
 
 export const overviewRoutes = new Hono()
   .get('/', (c) => {
@@ -15,13 +13,4 @@ export const overviewRoutes = new Hono()
       board: c.req.query('board'),
     })
     return c.json(getOverviewActivity(days, board ?? null))
-  })
-  .post('/hidden-agents', async (c) => {
-    const { names } = await readJson(c, hideAgentsSchema)
-    transaction(() => hideAgents(names))
-    return c.body(null, 204)
-  })
-  .delete('/hidden-agents', (c) => {
-    showHiddenAgents()
-    return c.body(null, 204)
   })

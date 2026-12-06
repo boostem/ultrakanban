@@ -639,8 +639,6 @@ export const overviewActivityQuerySchema = overviewQuerySchema.extend({
   board: z.string().min(1).optional(),
 })
 
-export const hideAgentsSchema = z.object({ names: z.array(name).min(1).max(100) })
-
 export const BOARD_EXPORT_FORMAT = 'ultrakanban/board@1'
 
 /**

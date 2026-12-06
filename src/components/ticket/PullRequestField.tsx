@@ -1,6 +1,7 @@
 import { CircleXIcon, GitMergeConflictIcon, GitPullRequestIcon, MoreHorizontalIcon, RefreshCwIcon } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { type FailingCheck, parseLocalPullRequestUrl, parsePullRequestUrl, type Ticket } from '@shared/domain'
+import { IconButton } from '@/components/common/IconButton'
 import { AutoMergeHint } from '@/components/common/AutoMergeHint'
 import { CheckStatusIcon } from '@/components/common/CheckStatusIcon'
 import { PullRequestAnchor } from '@/components/common/PullRequestAnchor'
@@ -117,9 +118,9 @@ export function PullRequestField({ ticket }: { ticket: Ticket }) {
               )}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon-xs" aria-label="Pull request actions">
+                  <IconButton size="icon-xs" label="Pull request actions">
                     <MoreHorizontalIcon />
-                  </Button>
+                  </IconButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-52">
                   {!local && (

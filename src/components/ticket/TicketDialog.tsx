@@ -14,6 +14,7 @@ import { toast } from 'sonner'
 import { Link } from 'wouter'
 import { openBlockers } from '@shared/blockers'
 import type { Ticket } from '@shared/domain'
+import { IconButton } from '@/components/common/IconButton'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { PriorityIcon } from '@/components/common/PriorityIcon'
 import { ColorDot } from '@/components/common/TagChip'
@@ -170,14 +171,14 @@ function TicketDetail({ ticket, onClose }: { ticket: Ticket; onClose: () => void
           {ticket.run && <RunStatus ticket={ticket} className="mt-0 text-xs" />}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
-          <Button variant="ghost" size="icon-sm" aria-label="Copy link" onClick={copyLink}>
+          <IconButton label="Copy link to ticket" onClick={copyLink}>
             {copied ? <CheckIcon /> : <LinkIcon />}
-          </Button>
+          </IconButton>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label="Ticket actions">
+              <IconButton label="Ticket actions">
                 <MoreHorizontalIcon />
-              </Button>
+              </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
               <DropdownMenuItem onSelect={() => copy(ticket.id, 'Ticket ID copied')}>Copy ticket ID</DropdownMenuItem>
@@ -192,9 +193,9 @@ function TicketDetail({ ticket, onClose }: { ticket: Ticket; onClose: () => void
             </DropdownMenuContent>
           </DropdownMenu>
           <DialogClose asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="Close">
+            <IconButton label="Close">
               <XIcon />
-            </Button>
+            </IconButton>
           </DialogClose>
         </div>
       </header>

@@ -1,4 +1,5 @@
 import { ArchiveIcon, CircleOffIcon, LayersIcon, ListFilterIcon, UserRoundXIcon, XIcon } from 'lucide-react'
+import { IconButton } from '@/components/common/IconButton'
 import { PriorityIcon } from '@/components/common/PriorityIcon'
 import { ColorDot } from '@/components/common/TagChip'
 import { UserAvatar } from '@/components/common/UserAvatar'
@@ -222,15 +223,14 @@ export function FilterMenu({ filter, onChange, archivedCount, showArchived, onSh
         </DropdownMenuContent>
       </DropdownMenu>
       {count > 0 && (
-        <Button
+        <IconButton
           variant="outline"
-          size="icon-sm"
           className="rounded-l-none"
-          aria-label="Clear filters"
+          label="Clear filters"
           onClick={() => onChange(NO_FILTER)}
         >
           <XIcon />
-        </Button>
+        </IconButton>
       )}
     </div>
   )

@@ -1,5 +1,6 @@
 import {
   CheckIcon,
+  ChevronDownIcon,
   ChevronRightIcon,
   LinkIcon,
   MoreHorizontalIcon,
@@ -12,7 +13,9 @@ import { toast } from 'sonner'
 import { Link } from 'wouter'
 import type { Ticket } from '@shared/domain'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
+import { PriorityIcon } from '@/components/common/PriorityIcon'
 import { ColorDot } from '@/components/common/TagChip'
+import { UserAvatar } from '@/components/common/UserAvatar'
 import { WaitingBadge } from '@/components/common/WaitingBadge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -26,6 +29,8 @@ import {
 import { copyText } from '@/lib/clipboard'
 import { formatDateTime, formatRelative, ticketRef } from '@/lib/format'
 import { ticketHref } from '@/lib/overview'
+import { PRIORITY_LABELS } from '@/lib/priority'
+import { cn } from '@/lib/utils'
 import { useBoardContext } from '../board/board-context'
 import { RunStatus } from '../board/RunStatus'
 import { ActivityFeed } from './ActivityFeed'
@@ -78,6 +83,8 @@ function TicketDetail({ ticket, onClose }: { ticket: Ticket; onClose: () => void
   const parent = ticket.parentId ? ticketsById.get(ticket.parentId) : undefined
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [copied, setCopied] = useState(false)
+  // Below md the property list is folded into a one-line summary so the description shows on the first screen.
+  const [showDetails, setShowDetails] = useState(false)
   const column = columnsById.get(ticket.columnId)
   const uploads = useAttachmentUploads(ticket.id)
   const description = useDescriptionSaver(ticket, actions)
@@ -169,7 +176,47 @@ function TicketDetail({ ticket, onClose }: { ticket: Ticket; onClose: () => void
           </DialogTitle>
           <DialogDescription className="sr-only">Ticket details</DialogDescription>
 
-          <aside className="md:sticky md:top-0 md:col-start-2 md:row-span-2 md:row-start-1 md:self-start">
+          <button
+            type="button"
+            aria-expanded={showDetails}
+            aria-controls="ticket-details"
+            onClick={() => setShowDetails((shown) => !shown)}
+            className="-mt-2 flex min-w-0 items-center gap-3 rounded-md border px-3 py-2 text-left text-sm hover:bg-accent md:hidden"
+          >
+            <span className="sr-only">Details:</span>
+            <span className="flex min-w-0 items-center gap-1.5">
+              {column && <ColorDot color={column.color} />}
+              <span className="truncate">{column?.name}</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1.5">
+              <PriorityIcon priority={ticket.priority} />
+              {PRIORITY_LABELS[ticket.priority]}
+            </span>
+            <span className="flex min-w-0 items-center gap-1.5">
+              {ticket.assignee ? (
+                <>
+                  <UserAvatar name={ticket.assignee} size="xs" />
+                  <span className="truncate">{ticket.assignee}</span>
+                </>
+              ) : (
+                <span className="truncate text-muted-foreground">Unassigned</span>
+              )}
+            </span>
+            <ChevronDownIcon
+              className={cn(
+                'ml-auto size-4 shrink-0 text-muted-foreground transition-transform',
+                showDetails && 'rotate-180',
+              )}
+            />
+          </button>
+
+          <aside
+            id="ticket-details"
+            className={cn(
+              'md:sticky md:top-0 md:col-start-2 md:row-span-2 md:row-start-1 md:block md:self-start',
+              showDetails ? 'block' : 'hidden',
+            )}
+          >
             <TicketProperties ticket={ticket} />
             <p className="mt-4 border-t px-2 pt-3 text-xs leading-relaxed text-muted-foreground">
               Created <span title={formatDateTime(ticket.createdAt)}>{formatRelative(ticket.createdAt)}</span>

@@ -3,6 +3,7 @@ import { type FormEvent, type ReactNode, useMemo, useState } from 'react'
 import {
   type Activity,
   type AgentRun,
+  type Approval,
   type Attachment,
   parseLocalPullRequestUrl,
   parsePullRequestUrl,
@@ -127,19 +128,22 @@ interface ActivityItemProps {
   entry: Activity
   attachmentsById: Map<string, Attachment>
   onViewAttachment: (attachment: Attachment) => void
+  /** Show only the header line: the plan that waits for approval, shown in full in the banner above. */
+  collapsed?: boolean
 }
 
-function ActivityItem({ entry, attachmentsById, onViewAttachment }: ActivityItemProps) {
+function ActivityItem({ entry, attachmentsById, onViewAttachment, collapsed = false }: ActivityItemProps) {
   if (entry.type === 'comment' || entry.type === 'plan') {
     return (
       <li className="rounded-lg border bg-card">
-        <div className="flex items-center gap-2 border-b px-3 py-2 text-xs">
+        <div className={cn('flex items-center gap-2 px-3 py-2 text-xs', !collapsed && 'border-b')}>
           <UserAvatar name={entry.actor} size="xs" />
           <span className="font-medium">{entry.actor}</span>
           {entry.type === 'plan' && (
             <span className="text-muted-foreground">
               posted a plan, size <span className="font-medium text-foreground">{entry.data.estimate}</span>
               {entry.data.held && ', and waits for approval'}
+              {collapsed && ' · shown above'}
             </span>
           )}
           <Timestamp iso={entry.createdAt} />
@@ -152,7 +156,7 @@ function ActivityItem({ entry, attachmentsById, onViewAttachment }: ActivityItem
             </PullRequestAnchor>
           )}
         </div>
-        <Markdown className="px-3 py-2.5">{entry.data.body}</Markdown>
+        {!collapsed && <Markdown className="px-3 py-2.5">{entry.data.body}</Markdown>}
       </li>
     )
   }
@@ -390,9 +394,11 @@ function CommentComposer({ ticketId, pullRequest, run }: CommentComposerProps) {
 interface ActivityFeedProps extends CommentComposerProps {
   /** Who works the ticket, shown with the run going on. */
   assignee: string | null
+  /** Where the ticket is with approval of its plan: a pending plan is shown in full in the banner, not here again. */
+  approval: Approval | null
 }
 
-export function ActivityFeed({ ticketId, pullRequest, run, assignee }: ActivityFeedProps) {
+export function ActivityFeed({ ticketId, pullRequest, run, assignee, approval }: ActivityFeedProps) {
   const { data: activity = [] } = useTicketActivity(ticketId)
   const { data: runs = [] } = useTicketRuns(ticketId)
   const { data: attachments = [] } = useTicketAttachments(ticketId)
@@ -404,6 +410,7 @@ export function ActivityFeed({ ticketId, pullRequest, run, assignee }: ActivityF
     return filter === 'comments' ? all.filter(isDiscussion) : all
   }, [activity, runs, filter])
   const [viewing, setViewing] = useState<Attachment | null>(null)
+  const pendingPlanId = approval === 'pending' ? activity.findLast((entry) => entry.type === 'plan')?.id : undefined
 
   return (
     <section aria-labelledby="activity-heading" className="grid gap-4">
@@ -438,6 +445,7 @@ export function ActivityFeed({ ticketId, pullRequest, run, assignee }: ActivityF
               entry={item.entry}
               attachmentsById={attachmentsById}
               onViewAttachment={setViewing}
+              collapsed={item.entry.id === pendingPlanId}
             />
           ),
         )}

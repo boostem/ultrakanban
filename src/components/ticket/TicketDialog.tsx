@@ -174,8 +174,7 @@ function TicketDetail({ ticket, onClose }: { ticket: Ticket; onClose: () => void
             <p className="mt-4 border-t px-2 pt-3 text-xs leading-relaxed text-muted-foreground">
               Created <span title={formatDateTime(ticket.createdAt)}>{formatRelative(ticket.createdAt)}</span>
               <br />
-              Updated <span title={formatDateTime(ticket.updatedAt)}>{formatRelative(ticket.updatedAt)}</span> · v
-              {ticket.version}
+              Updated <span title={formatDateTime(ticket.updatedAt)}>{formatRelative(ticket.updatedAt)}</span>
             </p>
           </aside>
 

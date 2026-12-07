@@ -1,0 +1,207 @@
+[
+ {
+  "pr": 98,
+  "title": "Board export now includes the board settings",
+  "what": "Before, \"Export to file\" saved only the columns, tags, epics and tickets, so a board imported from that file looked the same but had lost every setting (repository, agent model and effort, merge options, archive days, routing...)."
+ },
+ {
+  "pr": 121,
+  "title": "Dropped the shadcn CLI dependency (its CSS copied in)",
+  "what": "The app only used one CSS file from the large \"shadcn\" command-line package."
+ },
+ {
+  "pr": 132,
+  "title": "Overview, Setup and pull request pages load only when opened",
+  "what": "The code for the Overview, Setup and pull request pages is no longer downloaded when you open a board; each is fetched the first time you visit it."
+ },
+ {
+  "pr": 134,
+  "title": "Uploads no longer lose their file when something is deleted at the same time",
+  "what": "After every delete of anything, the server swept the attachment folder and removed files it did not know about."
+ },
+ {
+  "pr": 135,
+  "title": "Docker images: short WORKER.md for agents, no screenshots in the app image",
+  "what": "The agents container now ships the short WORKER.md skill file next to SKILL.md, so agent runs in containers read the short version (about 4k fewer tokens per request), as the non-Docker install already did."
+ },
+ {
+  "pr": 136,
+  "title": "Agent loop: feedback runs use the ticket's own model",
+  "what": "A shell variable mix-up meant that when a ticket got feedback, the run was reported under the ticket's worker name but actually ran Claude with whatever model and effort the previous run had used (for example opus instead of…"
+ },
+ {
+  "pr": 141,
+  "title": "Agents switch counts boards that use a local repository",
+  "what": "The header agents button only counted boards linked to a GitHub repository."
+ },
+ {
+  "pr": 142,
+  "title": "Board settings declared once (create and update share them)",
+  "what": "The list of board settings was written out twice in the request rules (once for creating a board, once for changing one) and copied again in the code that saves them."
+ },
+ {
+  "pr": 143,
+  "title": "CLAUDE.md: stale facts fixed, shell tests listed in Checks",
+  "what": "CLAUDE.md (the notes coding agents read first in this repo) said the API doc was \"34 KB\" when it is about 124 KB, and did not say that the agent-loop shell tests exist or how to run them."
+ },
+ {
+  "pr": 144,
+  "title": "Server: the \"done column\" and \"Cancelled column\" rules written once",
+  "what": "Five server files each had their own copy of \"which column counts as finished\" and \"which columns are Cancelled\"."
+ },
+ {
+  "pr": 145,
+  "title": "Docs: finished ROADMAP.md deleted, JEV.md cut to a short guide",
+  "what": "docs/ROADMAP.md listed plans that are all built now, and nothing linked to it, so it is deleted."
+ },
+ {
+  "pr": 146,
+  "title": "Docs: updating, logins and the no-auth warning have one home each",
+  "what": "How the update button works was described in four places, the logins in several, and the \"no authentication\" warning twice."
+ },
+ {
+  "pr": 147,
+  "title": "API.md: long request bodies moved out of the endpoint tables",
+  "what": "In docs/API.md, a few table cells held whole request bodies or several sentences, so the Boards and Tickets tables were up to 909 characters wide and hard to read."
+ },
+ {
+  "pr": 148,
+  "title": "Agent loop picks up a new skill file when it restarts",
+  "what": "The board's agent copied the skill instructions (SKILL.md / WORKER.md) into its checkouts only once, at startup."
+ },
+ {
+  "pr": 149,
+  "title": "Agent-loop shell tests moved to scripts/tests and run by npm test",
+  "what": "The agent loop's four shell test scripts lived next to the loop itself, so they were installed and shipped with it, and nobody ran them unless they remembered to."
+ },
+ {
+  "pr": 151,
+  "title": "agents.md: run-on section split into headed parts and a settings table",
+  "what": "A long stretch of docs/agents.md (how agents run unattended) was one run-on block of paragraphs."
+ },
+ {
+  "pr": 164,
+  "title": "Attachment sizes read the same as Disk usage",
+  "what": "Ticket attachments used their own, cruder size formatting."
+ },
+ {
+  "pr": 166,
+  "title": "One helper for \"busy while saving, toast on error\" and for copy-to-clipboard",
+  "what": "About ten screens (Setup page forms, usage settings, update menu, agents switch, comment form, create-board dialogs) each had their own copy of \"disable the button while saving, show the error in a toast\"."
+ },
+ {
+  "pr": 167,
+  "title": "UI kit: unused pieces and sidebar colour tokens removed",
+  "what": "Removes about 320 lines of UI kit components nothing used (extra avatar, command, popover, select, dropdown, dialog and toggle parts) and the 24 unused sidebar colour variables from the stylesheet."
+ },
+ {
+  "pr": 169,
+  "title": "Shared helpers for \"3 tickets\", \"a, b and c\" and relative times",
+  "what": "Many screens wrote their own little code for plurals (\"1 ticket\" / \"3 tickets\"), lists (\"a, b and c\") and \"5 minutes ago\" timestamps."
+ },
+ {
+  "pr": 170,
+  "title": "Tests: shared board setup and ticket reads",
+  "what": "Eleven server test files each built their own Todo/In progress/Review/Done board and their own \"read a ticket\" helper."
+ },
+ {
+  "pr": 171,
+  "title": "UI: unused component options removed",
+  "what": "Several components accepted options that no screen ever passed (an \"on created\" callback on the epic dialog, extra style hooks on tag chips and check icons, a custom placeholder on the description editor, and so on)."
+ },
+ {
+  "pr": 172,
+  "title": "Merge all warnings use the same words as the ticket card",
+  "what": "The Merge all dialog had its own, vaguer warnings for pull requests that might not merge (\"Some checks are failing\", \"Branch protection blocks it...\")."
+ },
+ {
+  "pr": 175,
+  "title": "Usage meters share one bar component (no visible change)",
+  "what": "A code tidy-up: the limit bars and the usage credit bar were each built separately and now share the same small pieces for the bar and the \"Resets in\" label."
+ },
+ {
+  "pr": 176,
+  "title": "One \"Not signed in to GitHub\" error everywhere",
+  "what": "Every place that needs GitHub now gives the same \"Not signed in to GitHub."
+ },
+ {
+  "pr": 177,
+  "title": "Theme: one less layer behind the light/dark setting",
+  "what": "The theme setting was kept in a React \"context\" on top of the stored setting that already shares itself between components."
+ },
+ {
+  "pr": 178,
+  "title": "API.md: names the four error codes it never mentioned",
+  "what": "The server could answer with four error codes that docs/API.md never named: internal_error (500), typesafe_error (bad or unreachable TypeSafe key), base_moved and unrelated_histories (local pull requests)."
+ },
+ {
+  "pr": 181,
+  "title": "Server: 12 internal helpers no longer exported",
+  "what": "Twelve helper functions and constants in the GitHub checks, Jev routing and local git code were marked as shared with other files but only ever used in their own file; they are now private."
+ },
+ {
+  "pr": 182,
+  "title": "Overview: long comment and plan texts are cut in \"recent\"",
+  "what": "The Overview data sent the full text of every recent comment and plan, although the page never shows those texts."
+ },
+ {
+  "pr": 184,
+  "title": "Database: unused \"merge\" column dropped",
+  "what": "The app_update table still had a \"merge\" column left from an update mode that was removed; nothing read or wrote it."
+ },
+ {
+  "pr": 185,
+  "title": "Shared code: dead exports deleted, stale file references fixed",
+  "what": "Deletes an unused default budget constant and four unused type names, makes three helpers private, and fixes two code comments that pointed at files that had moved (the Dockerfile now lives inside scripts/agent-loop/run.sh;…"
+ },
+ {
+  "pr": 186,
+  "title": "Server: repeated \"claimed by another agent\" checks shared",
+  "what": "Releasing a ticket, submitting it for review and posting a plan each had their own copy of the \"this ticket is held by another agent\" check, and two places had their own \"has this tag\" query."
+ },
+ {
+  "pr": 187,
+  "title": "Agent skill: each rule said once, and a warning that the API doc is large",
+  "what": "SKILL.md (the instructions every agent reads on each ticket) repeated several rules in two or three places."
+ },
+ {
+  "pr": 188,
+  "title": "features.md brought up to date with the app",
+  "what": "docs/features.md, the list of what the app can do, was missing recent features."
+ },
+ {
+  "pr": 189,
+  "title": "Agent loop: its own replies signed with the worker name are not taken for feedback",
+  "what": "Agent runs sign their pull request comments with a hidden marker that includes the worker name (like \"claude/opus/high\"), but the loop only recognised the short form (\"claude\")."
+ },
+ {
+  "pr": 190,
+  "title": "Agent loop prompts: rules the skill already gives removed",
+  "what": "The loop's prompts to Claude repeated rules that the agent skill (SKILL.md / WORKER.md) already gives: how to tick off checklist steps, what to do with question tickets, a long paragraph on failing CI."
+ },
+ {
+  "pr": 191,
+  "title": "agent-loop.sh: 130-line header replaced by a short summary and a doc link",
+  "what": "The top of scripts/agent-loop.sh had a ~110-line essay on how the loop behaves, duplicating docs/agents.md."
+ },
+ {
+  "pr": 192,
+  "title": "Docker build reuses its cache when only scripts or docs change",
+  "what": "The app image's build step copied the whole repository, so any commit (even one touching only docs or scripts) re-ran the full front-end build."
+ },
+ {
+  "pr": 206,
+  "title": "Overview: smaller activity data (unused fields dropped)",
+  "what": "Each entry in the Overview's activity list carried who did it and on which board, but the page only uses when and what kind."
+ },
+ {
+  "pr": 208,
+  "title": "GitHub sign-in status read from the setup status (no visible change)",
+  "what": "Behind the scenes: Board settings now reads whether GitHub is signed in from the setup status every page already loads, instead of a separate /api/github call (now removed)."
+ },
+ {
+  "pr": 209,
+  "title": "README: each screenshot shown once, retaken from the current app",
+  "what": "The README showed the board screenshot twice (a big one on top, then a light/dark table of small thumbnails) and the pictures were from an older version of the app."
+ }
+]

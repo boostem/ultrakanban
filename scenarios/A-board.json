@@ -1,0 +1,612 @@
+[
+ {
+  "pr": 99,
+  "area": "Board",
+  "title": "Columns grow to fill wide screens",
+  "what": "On a wide monitor the columns used to stay narrow and leave the right side of the screen empty. Now they stretch (up to a limit) to use the space.",
+  "views": [
+   {
+    "look": "Compare the column widths and the empty space on the right",
+    "viewport": "wide",
+    "start": "/b/24au2mDTnIg"
+   }
+  ]
+ },
+ {
+  "pr": 100,
+  "area": "Board",
+  "title": "Filtered column counts and a 'no tickets match' line",
+  "what": "While you search or filter, each column header now says how many of its tickets match (e.g. '3 of 7'). When nothing matches, a line says so with a 'Clear search and filters' button. Filter menu rows show how many values are picked, and Model shows Opus/Sonnet instead of raw names.",
+  "views": [
+   {
+    "label": "Search",
+    "look": "Searched 'jev': read the counts in the column headers",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "type": [
+       "input[aria-label='Search tickets']",
+       "jev"
+      ]
+     },
+     {
+      "wait": 400
+     }
+    ]
+   },
+   {
+    "label": "No match",
+    "look": "A search that matches nothing: the line above the columns and its button",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "type": [
+       "input[aria-label='Search tickets']",
+       "zzzz"
+      ]
+     },
+     {
+      "wait": 400
+     }
+    ]
+   },
+   {
+    "label": "Filter menu",
+    "look": "Filter menu with two priorities picked: the '2' on the Priority row, and names in Model",
+    "start": "/b/K6DK90xwi4E",
+    "storage": {
+     "ultrakanban:view:K6DK90xwi4E": {
+      "sort": "manual",
+      "filter": {
+       "priorities": [
+        "high",
+        "medium"
+       ],
+       "tagIds": [],
+       "assignees": [],
+       "epicIds": [],
+       "models": [],
+       "efforts": [],
+       "estimates": []
+      }
+     }
+    },
+    "steps": [
+     {
+      "click": "button[aria-haspopup='menu'] :: Filter"
+     },
+     {
+      "wait": 300
+     },
+     {
+      "click": "[role='menuitem'] :: Model"
+     },
+     {
+      "wait": 400
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 104,
+  "area": "Board",
+  "title": "Quick add warns when the new ticket is hidden",
+  "what": "A ticket added with a column's 'Add ticket' box while a search or filter hides it now brings up '#N added, but your search or filters hide it' with an Open button; before, it just vanished. Also, with the board filtered to one epic, new tickets join that epic (the demo doesn't keep new tickets, so that part can't be shown here).",
+  "views": [
+   {
+    "label": "Hidden by search",
+    "look": "Searched 'jev', then added a ticket in Backlog: the message at the bottom right (type another title and press Enter to repeat)",
+    "start": "/b/K6DK90xwi4E",
+    "profile": "A-board-quickadd",
+    "steps": [
+     {
+      "type": [
+       "input[aria-label='Search tickets']",
+       "jev"
+      ]
+     },
+     {
+      "wait": 300
+     },
+     {
+      "click": "section[aria-label='Backlog'] button[aria-label='Add ticket to Backlog']"
+     },
+     {
+      "wait": 200
+     },
+     {
+      "type": [
+       "section[aria-label='Backlog'] textarea",
+       "Fix the login page"
+      ]
+     },
+     {
+      "key": [
+       "Enter",
+       "section[aria-label='Backlog'] textarea"
+      ]
+     },
+     {
+      "wait": 500
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 105,
+  "area": "Board",
+  "title": "No '···' mark on cards without a priority",
+  "what": "Cards with no priority used to start with a grey '···' that looked like a menu button. Now they start with their number; cards with a priority keep their icon.",
+  "views": [
+   {
+    "look": "Cards in Review have no priority (e.g. the outlined #20): the '···' before their number is gone",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "focus": "[data-ticket-id='2SMi7mpHTcg']"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 106,
+  "area": "Board",
+  "title": "Easier-to-read card colors",
+  "what": "Avatar initials and epic chip text are mixed toward the normal text color, so they read better. In the light theme the amber, green and blue card details (due dates, sub-ticket counts, waiting badge) are a darker shade.",
+  "views": [
+   {
+    "label": "Light",
+    "theme": "light",
+    "look": "Todo cards: avatar initials, epic chips, 'Waiting on you', 'Blocked by' and the sub-ticket counts are darker",
+    "start": "/b/K6DK90xwi4E"
+   },
+   {
+    "label": "Dark",
+    "theme": "dark",
+    "look": "Todo cards: avatar initials and epic chip text are a little lighter and easier to read",
+    "start": "/b/K6DK90xwi4E"
+   }
+  ]
+ },
+ {
+  "pr": 107,
+  "area": "Board",
+  "title": "Sort button says 'Sort', and dragging explains why it can't reorder",
+  "what": "The sort button used to show only the order's name ('Manual'). It now reads 'Sort', or 'Sort: Priority' (highlighted) when sorted, and the first option is 'Manual order'. Dragging a card within its column while sorted now says why it snaps back.",
+  "views": [
+   {
+    "label": "Sort menu",
+    "look": "The sort button and its open menu",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "click": "button[aria-haspopup='menu']:has(svg.lucide-arrow-down-up)"
+     },
+     {
+      "wait": 300
+     }
+    ]
+   },
+   {
+    "label": "Sorted, drag",
+    "look": "Sorted by priority: the button, and the message after #11 was dragged up (bottom right; drag a card up to repeat)",
+    "start": "/b/K6DK90xwi4E",
+    "storage": {
+     "ultrakanban:view:K6DK90xwi4E": {
+      "sort": "priority",
+      "filter": {
+       "priorities": [],
+       "tagIds": [],
+       "assignees": [],
+       "epicIds": [],
+       "models": [],
+       "efforts": [],
+       "estimates": []
+      }
+     }
+    },
+    "steps": [
+     {
+      "key": [
+       "Space",
+       "[data-ticket-id='hFHoBskOSCc']"
+      ]
+     },
+     {
+      "wait": 300
+     },
+     {
+      "key": "ArrowUp"
+     },
+     {
+      "wait": 300
+     },
+     {
+      "key": "Space"
+     },
+     {
+      "wait": 400
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 108,
+  "area": "Board",
+  "title": "Phone: Filter submenus stay on screen",
+  "what": "On a phone the Filter submenus (Epic, Tags...) opened off the left edge of the screen, cutting off icons and the start of each line. They now fit on screen.",
+  "views": [
+   {
+    "look": "Filter > Epic on a phone: is the submenu cut off at the left edge?",
+    "viewport": "phone",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "click": "button[aria-haspopup='menu'] :: Filter"
+     },
+     {
+      "wait": 300
+     },
+     {
+      "click": "[role='menuitem'] :: Epic"
+     },
+     {
+      "wait": 400
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 109,
+  "area": "Board",
+  "title": "Column buttons say 'N idle' and 'Merge all'",
+  "what": "Two column header buttons were a bare icon (plus a lone number): In progress's idle-tickets button now reads '4 idle' and Review's merge button reads 'Merge all'.",
+  "views": [
+   {
+    "look": "The buttons in the In progress and Review column headers",
+    "start": "/b/jO2K4oxcmi4"
+   }
+  ]
+ },
+ {
+  "pr": 111,
+  "area": "Board",
+  "title": "Keyboard shortcuts open with a click or ?",
+  "what": "The keyboard button showed the shortcuts only as a hover tooltip. Now a click or the '?' key opens a panel that stays open, with new rows for Esc, ? and Ctrl/shift-click. On phones the button is hidden.",
+  "views": [
+   {
+    "label": "Click",
+    "look": "Before: the list shows only while hovering the keyboard icon. After: a click opens it and it stays, with new rows",
+    "start": "/b/K6DK90xwi4E",
+    "before": {
+     "steps": [
+      {
+       "hover": "button[aria-label='Keyboard shortcuts']"
+      },
+      {
+       "wait": 900
+      }
+     ]
+    },
+    "after": {
+     "steps": [
+      {
+       "click": "button[aria-label='Keyboard shortcuts']"
+      },
+      {
+       "wait": 400
+      }
+     ]
+    }
+   },
+   {
+    "label": "Press ?",
+    "look": "Pressed '?' on the board: only the after side opens the list",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "key": "?"
+     },
+     {
+      "wait": 400
+     }
+    ]
+   },
+   {
+    "label": "Phone",
+    "look": "Phone toolbar: the keyboard button between Sort and Select is gone",
+    "viewport": "phone",
+    "start": "/b/K6DK90xwi4E"
+   }
+  ]
+ },
+ {
+  "pr": 125,
+  "area": "Board",
+  "title": "Toasts no longer cover the bulk action bar",
+  "what": "After a bulk change (e.g. setting the priority of selected tickets) the 'Updated 2 tickets' message popped up on top of the bulk action bar, covering it on phones. It now sits above the bar.",
+  "views": [
+   {
+    "label": "Phone",
+    "look": "Right after a bulk priority change: 'Updated 2 tickets' and the bar at the bottom (it fades; change Priority again to repeat)",
+    "viewport": "phone",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "click": "button[aria-label='Select tickets']"
+     },
+     {
+      "wait": 200
+     },
+     {
+      "click": "[data-ticket-id='InJvWXj2FjA']"
+     },
+     {
+      "click": "[data-ticket-id='h4lu949R29U']"
+     },
+     {
+      "wait": 200
+     },
+     {
+      "click": "[aria-label='Selected tickets'] button[aria-label='Priority']"
+     },
+     {
+      "wait": 300
+     },
+     {
+      "click": "[role='menuitem'] :: Low"
+     },
+     {
+      "wait": 300
+     }
+    ]
+   },
+   {
+    "label": "Laptop",
+    "look": "Right after a bulk priority change: the message and the right end of the bar (it fades; change Priority again to repeat)",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "click": "button[aria-label='Select tickets']"
+     },
+     {
+      "wait": 200
+     },
+     {
+      "click": "[data-ticket-id='InJvWXj2FjA']"
+     },
+     {
+      "click": "[data-ticket-id='h4lu949R29U']"
+     },
+     {
+      "wait": 200
+     },
+     {
+      "click": "[aria-label='Selected tickets'] button[aria-label='Priority']"
+     },
+     {
+      "wait": 300
+     },
+     {
+      "click": "[role='menuitem'] :: Low"
+     },
+     {
+      "wait": 300
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 140,
+  "area": "Board",
+  "title": "No 'Merge all' when every review pull request is local",
+  "what": "On a board using a local git repository, the Review column showed a merge-all button that could never merge anything (local pull requests merge from their own page). It now only shows when there's a GitHub pull request to merge.",
+  "views": [
+   {
+    "look": "The Review column header: the merge icon is gone (it opened an empty 'Merge 0' dialog); the card keeps its Merge button",
+    "start": "/b/-f_n-DUFVYQ"
+   }
+  ]
+ },
+ {
+  "pr": 150,
+  "area": "Board",
+  "title": "'New ticket' greyed out on a board with no columns",
+  "what": "On a board without columns, New ticket (and the C key) looked active but did nothing. It's now greyed out, with the hint 'Add a column first' on hover.",
+  "views": [
+   {
+    "look": "New ticket at the top right: greyed out after; hover it for the hint",
+    "start": "/b/e-BoAkfqYos"
+   }
+  ]
+ },
+ {
+  "pr": 162,
+  "area": "Board",
+  "title": "Priority icon on cards names the priority",
+  "what": "The small priority icon on cards had no name. Hovering it now shows 'Priority: High' (etc.), and screen readers read the priority with the card.",
+  "views": [
+   {
+    "look": "Hover the priority bars at the top left of #7 (outlined) and wait: after shows 'Priority: High'",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "focus": "[data-ticket-id='FPFr8YpgDpk']"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 163,
+  "area": "Board",
+  "title": "Respects the 'reduce motion' setting",
+  "what": "With 'reduce motion' turned on in the system settings, menus, dialogs and tooltips now appear without zooming or sliding, and the pulsing dot of a running agent stands still. Without that setting nothing changes.",
+  "views": [
+   {
+    "look": "Turn on 'reduce motion' in your OS settings: the green dot on #4 stops pulsing on the after side; menus open without zooming",
+    "start": "/b/24au2mDTnIg",
+    "profile": "A-board-running"
+   }
+  ]
+ },
+ {
+  "pr": 165,
+  "area": "Board",
+  "title": "Icon buttons get a styled tooltip",
+  "what": "Small icon-only buttons (column +, column and board menus, the ticket dialog's copy link and close, and more) now show the app's own tooltip on hover or keyboard focus, instead of the browser's plain delayed one or none.",
+  "views": [
+   {
+    "label": "Column +",
+    "look": "The '+' in the Todo header (hover it, or Tab to it)",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "focus": "button[aria-label='Add ticket to Todo']"
+     },
+     {
+      "wait": 500
+     }
+    ]
+   },
+   {
+    "label": "Ticket dialog",
+    "look": "The copy link button at the top of a ticket",
+    "start": "/b/K6DK90xwi4E?ticket=BK71r1be_0o",
+    "before": {
+     "steps": [
+      {
+       "focus": "[role='dialog'] button[aria-label='Copy link']"
+      },
+      {
+       "wait": 500
+      }
+     ]
+    },
+    "after": {
+     "steps": [
+      {
+       "focus": "[role='dialog'] button[aria-label='Copy link to ticket']"
+      },
+      {
+       "wait": 500
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "pr": 168,
+  "area": "Board",
+  "title": "Filter menu rebuilt; old saved filters load cleanly",
+  "what": "Mostly behind the scenes: the Filter submenus now share one piece of code, and filters saved by older versions are filled in once when loaded. The menu looks and works the same, with the count of picked values on each row.",
+  "views": [
+   {
+    "look": "A filter saved by an older version (tag 'bug') loads fine on both; after shows '1' on the Tags row",
+    "start": "/b/K6DK90xwi4E",
+    "storage": {
+     "ultrakanban:view:K6DK90xwi4E": {
+      "sort": "manual",
+      "filter": {
+       "priorities": [],
+       "tagIds": [
+        "jIGOYG7HutU"
+       ],
+       "assignees": []
+      }
+     }
+    },
+    "steps": [
+     {
+      "click": "button[aria-haspopup='menu'] :: Filter"
+     },
+     {
+      "wait": 300
+     },
+     {
+      "click": "[role='menuitem'] :: Tags"
+     },
+     {
+      "wait": 400
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 193,
+  "area": "Board",
+  "title": "Compact cards in the Done column",
+  "what": "Finished tickets took as much room as active ones. Done cards now show only the number, avatar and title, so the Done column is about half as tall.",
+  "views": [
+   {
+    "look": "The Done column, on the right",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "scroll": [
+       "section[aria-label='Done']",
+       "center"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 197,
+  "area": "Board",
+  "title": "Epics strip moves into the toolbar row",
+  "what": "The epics strip used to sit on its own row under the toolbar. On laptop-wide screens and up it now sits in the toolbar row after Select, so the columns start higher. On phones it still gets its own line.",
+  "views": [
+   {
+    "look": "The top of the board: where the epics strip sits",
+    "start": "/b/K6DK90xwi4E"
+   }
+  ]
+ },
+ {
+  "pr": 202,
+  "area": "Board",
+  "title": "Column menu: 'WIP limit' removed",
+  "what": "The '···' menu on a column no longer has a 'WIP limit' submenu (a limit set through the API still shows in the header).",
+  "views": [
+   {
+    "look": "The Todo column's '···' menu: WIP limit is gone",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "click": "section[aria-label='Todo'] button[aria-label='Column actions']"
+     },
+     {
+      "wait": 300
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 204,
+  "area": "Board",
+  "title": "Comment count removed from cards",
+  "what": "The speech-bubble comment count at the end of a card's details row is gone. Comments are still in the ticket.",
+  "views": [
+   {
+    "look": "The end of each card's details row: the speech bubble with a number (e.g. 9 on the outlined #9) is gone",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "focus": "[data-ticket-id='BK71r1be_0o']"
+     }
+    ]
+   }
+  ]
+ }
+]

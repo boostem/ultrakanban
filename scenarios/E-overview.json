@@ -1,0 +1,205 @@
+[
+  {
+    "pr": 93,
+    "area": "Overview",
+    "title": "\"When usage runs out\" hidden without an API key",
+    "what": "The Usage tab's Limits section always offered \"When usage runs out: Wait for it / Use the API key\", even with no API key set up, so the choice did nothing. Now it only shows once the agents have a key (or the fallback is already on).",
+    "views": [
+      {
+        "look": "Bottom of the Claude usage card: the \"When usage runs out\" row is gone on the right (no API key here)",
+        "start": "/overview/usage",
+        "profile": "E-overview-usage"
+      }
+    ]
+  },
+  {
+    "pr": 94,
+    "area": "Overview",
+    "title": "Savings tab merged into Routing",
+    "what": "Overview goes from seven tabs to six: Savings is gone and the Routing tab now holds its figures, the Spent and saved chart, and one wider \"By routing\" table with Finished and Per finished ticket columns. The date range buttons now work on Routing, and on phones the table becomes one card per source.",
+    "views": [
+      {
+        "label": "Savings tab",
+        "look": "Left: the old Savings tab. Right: the same link now lands on Routing, with the savings figures and a wider table",
+        "viewport": "wide",
+        "start": "/overview/savings"
+      },
+      {
+        "label": "Routing tab",
+        "look": "The Routing tab: before only a small source table; after the savings figures, chart, range buttons and the merged table",
+        "viewport": "wide",
+        "start": "/overview/routing"
+      },
+      {
+        "label": "Phone",
+        "look": "On a phone the table ran off the right edge; now each routing source is a card",
+        "viewport": "phone",
+        "before": {
+          "start": "/overview/savings"
+        },
+        "after": {
+          "start": "/overview/routing"
+        },
+        "steps": [
+          {
+            "waitFor": "text=By routing"
+          },
+          {
+            "scroll": [
+              "main",
+              760
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "pr": 96,
+    "area": "Overview",
+    "title": "Jev figures hidden when Jev isn't set up",
+    "what": "Without a TypeSafe key Jev is off, yet the savings figures still showed a \"Saved by Jev $0.00\" card and an empty Jev row. Both now show only when Jev is set up or has done work; the three remaining cards fill the row.",
+    "views": [
+      {
+        "label": "Cards and table",
+        "look": "Top: the \"Saved by Jev $0.00\" card is gone and three cards fill the row. Table: the empty Jev row is gone",
+        "viewport": "wide",
+        "start": "/overview/savings"
+      },
+      {
+        "label": "Phone",
+        "look": "On a phone: four cards in a 2x2 grid become two plus one full-width card",
+        "viewport": "phone",
+        "start": "/overview/savings"
+      }
+    ]
+  },
+  {
+    "pr": 137,
+    "area": "Overview",
+    "title": "Needs you groups show 5 tickets, then \"Show all\"",
+    "what": "The Summary list of tickets waiting on you showed every ticket in each group, a very long scroll. Each group now lists its 5 oldest with a \"Show all N\" button (and \"Show fewer\" to fold it back).",
+    "views": [
+      {
+        "look": "Right: 5 tickets per group and \"Show all 34\"; click it to unfold, \"Show fewer\" folds it back",
+        "start": "/overview"
+      }
+    ]
+  },
+  {
+    "pr": 160,
+    "area": "Overview",
+    "title": "Darker amber and green text in the light theme",
+    "what": "In the light theme some amber (warning) and green (success) text was too pale to read. It is one shade darker now: usage warnings, run results in ticket activity, and the +N added lines on pull request files. Dark theme is unchanged.",
+    "views": [
+      {
+        "label": "Usage warnings",
+        "look": "The amber lines (\"Last reported\", \"Agents paused new tickets\", \"monthly cap is reached\") are darker on the right",
+        "theme": "light",
+        "start": "/overview/usage",
+        "profile": "E-overview-reserve-hit"
+      },
+      {
+        "label": "Ticket activity",
+        "look": "Run rows at the bottom: \"finished\" (green) and \"stopped: out of Claude usage\" (amber) are darker on the right",
+        "theme": "light",
+        "start": "/b/24au2mDTnIg?ticket=Pv2wqLhsu-M",
+        "steps": [
+          {
+            "focus": "textarea[placeholder^='Leave a comment']"
+          },
+          {
+            "scroll": [
+              "text=finished"
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Pull request files",
+        "look": "The green +6 and +3 added-line counts are darker on the right",
+        "theme": "light",
+        "start": "/b/WrfhfYVnrFs/pr/1/files"
+      }
+    ]
+  },
+  {
+    "pr": 174,
+    "area": "Overview",
+    "title": "Boards tab: unclaimed count in the header, grouped columns",
+    "what": "The lone \"Unclaimed\" card on the Boards tab is gone; its number now sits in the table header next to the disk size. A header row groups the columns into \"Now\" and \"Last 14 days\", so it's clear which numbers follow the date range.",
+    "views": [
+      {
+        "look": "The Unclaimed card moves into the header (\"30 unclaimed · 8.1 MB on disk\"); \"Now\" and \"Last 14 days\" sit above the columns",
+        "start": "/overview/boards"
+      }
+    ]
+  },
+  {
+    "pr": 179,
+    "area": "Overview",
+    "title": "Plain-word backlog change and a quieter Agents badge",
+    "what": "The Completed card said \"Backlog +312\"; it now says \"316 added, backlog up 312\". \"Needs attention\" is renamed \"Needs you\", the Agents count in the sidebar is a quiet grey badge, and the Activity tab's \"Backlog\" card is now \"Backlog change\".",
+    "views": [
+      {
+        "label": "Summary",
+        "look": "Completed card wording, the \"Needs you\" heading, and the grey Agents badge in the sidebar",
+        "start": "/overview"
+      },
+      {
+        "label": "Activity",
+        "look": "Last card: \"Backlog\" becomes \"Backlog change\", with \"316 added, 4 completed\"",
+        "start": "/overview/activity"
+      }
+    ]
+  },
+  {
+    "pr": 180,
+    "area": "Overview",
+    "title": "One percentage per usage limit bar",
+    "what": "Each limit bar on the Usage tab said \"43% left\" above the bar and \"57% used\" below it. Now it shows only \"57% used\" next to the name (as Summary does), and the line below shows only when it resets.",
+    "views": [
+      {
+        "look": "The three limit bars at the top: one \"N% used\" each, and only the reset time underneath",
+        "start": "/overview/usage",
+        "profile": "E-overview-usage"
+      }
+    ]
+  },
+  {
+    "pr": 199,
+    "area": "Overview",
+    "title": "\"Clear idle\" and the hide-agent buttons removed",
+    "what": "The Agents tab had a \"Clear idle\" button, an x on every agent to hide it, and \"Show N cleared\" to bring them back. All of that is gone; idle agents simply fold into the \"N idle agents\" group.",
+    "views": [
+      {
+        "label": "Agents tab",
+        "look": "Top right: \"Show 2 cleared\" and \"Clear idle\" are gone, and so is the x on each agent card (outlined on the left)",
+        "start": "/overview/agents",
+        "profile": "E-overview-cleared-agents",
+        "before": {
+          "steps": [
+            {
+              "focus": "button[aria-label^='Clear claude/sonnet']"
+            }
+          ]
+        }
+      },
+      {
+        "label": "Idle agents",
+        "look": "In the opened \"2 idle agents\" group, the x on each agent is gone",
+        "start": "/overview/agents",
+        "storage": {
+          "ultrakanban:overview-idle-agents": true
+        },
+        "steps": [
+          {
+            "scroll": [
+              "text=2 idle agents"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

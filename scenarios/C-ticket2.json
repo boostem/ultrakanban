@@ -1,0 +1,526 @@
+[
+ {
+  "pr": 101,
+  "area": "Ticket dialog",
+  "title": "New ticket asks before throwing away typed text",
+  "what": "Closing the New ticket form with something typed in it used to throw the text away at once; now it asks \"Discard this ticket?\" first. Picking a template no longer wipes the description: it is added below.",
+  "views": [
+   {
+    "label": "Escape",
+    "look": "A title and description were typed, then Escape pressed: the old form just closes, the new one asks first",
+    "start": "/b/4C0YR1gxwts",
+    "steps": [
+     {
+      "click": "text=New ticket"
+     },
+     {
+      "wait": 300
+     },
+     {
+      "type": [
+       "input[placeholder='Ticket title']",
+       "Fix the login redirect"
+      ]
+     },
+     {
+      "type": [
+       "[role=dialog] .ProseMirror",
+       "After logging in, people land on the home page instead of the page they came from."
+      ]
+     },
+     {
+      "wait": 200
+     },
+     {
+      "key": "Escape"
+     },
+     {
+      "wait": 400
+     }
+    ]
+   },
+   {
+    "label": "Template",
+    "look": "Template > Feature, then Template > Bug were picked: the old form kept only Bug, the new one adds it below",
+    "start": "/b/4C0YR1gxwts",
+    "steps": [
+     {
+      "click": "text=New ticket"
+     },
+     {
+      "wait": 300
+     },
+     {
+      "type": [
+       "input[placeholder='Ticket title']",
+       "Fix the login redirect"
+      ]
+     },
+     {
+      "click": "text=Template"
+     },
+     {
+      "wait": 300
+     },
+     {
+      "click": "[role=menuitem] :: Feature"
+     },
+     {
+      "wait": 400
+     },
+     {
+      "click": "text=Template"
+     },
+     {
+      "wait": 300
+     },
+     {
+      "click": "[role=menuitem] :: Bug"
+     },
+     {
+      "wait": 500
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 118,
+  "area": "Ticket dialog",
+  "title": "Phone: description comes first, details fold into one line",
+  "what": "On a phone, an open ticket used to start with its long property list, pushing the description down. Now a one-line summary (column, priority, assignee) sits under the title and the description follows; tap the summary for the full list.",
+  "views": [
+   {
+    "label": "Opening a ticket",
+    "look": "Where the description starts",
+    "viewport": "phone",
+    "start": "/b/4C0YR1gxwts?ticket=guDjtrCqbT4"
+   },
+   {
+    "label": "Details open",
+    "look": "The summary line was tapped on the new side: the full list opens (the old one always shows it)",
+    "viewport": "phone",
+    "start": "/b/4C0YR1gxwts?ticket=guDjtrCqbT4",
+    "after": {
+     "steps": [
+      {
+       "click": "button[aria-controls=ticket-details]"
+      },
+      {
+       "wait": 300
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "pr": 119,
+  "area": "Ticket dialog",
+  "title": "Phone: run status gets its own header row",
+  "what": "On a phone, the 'Waiting on you' badge and the running status with its Stop button were squeezed into the header beside the buttons, cutting the column name. Now they get a second header row.",
+  "views": [
+   {
+    "look": "The top of the ticket: waiting badge, Running status and Stop button",
+    "viewport": "phone",
+    "start": "/b/4C0YR1gxwts?ticket=PIXb-pYQt0I",
+    "profile": "C-ticket2-running"
+   }
+  ]
+ },
+ {
+  "pr": 120,
+  "area": "Ticket dialog",
+  "title": "Description toolbar shows only while editing",
+  "what": "The formatting toolbar above a ticket's description is now hidden until you hover or click into the description, so a ticket you're reading looks calmer. The Link button's address box now really gets the cursor.",
+  "views": [
+   {
+    "label": "Reading",
+    "look": "Above the description: the toolbar is hidden until you hover or click in",
+    "start": "/b/4C0YR1gxwts?ticket=guDjtrCqbT4"
+   },
+   {
+    "label": "Link box",
+    "look": "Link button clicked, then an address typed: the old box loses the cursor, so the address lands in the description behind it",
+    "start": "/b/4C0YR1gxwts?ticket=guDjtrCqbT4",
+    "before": {
+     "steps": [
+      {
+       "focus": "[role=dialog] .ProseMirror"
+      },
+      {
+       "wait": 200
+      },
+      {
+       "click": "[role=dialog] button[aria-label='Link']"
+      },
+      {
+       "wait": 500
+      },
+      {
+       "type": [
+        "[role=dialog] .ProseMirror",
+        "https://example.com/docs/release-notes-2026 "
+       ]
+      },
+      {
+       "wait": 300
+      }
+     ]
+    },
+    "after": {
+     "steps": [
+      {
+       "focus": "[role=dialog] .ProseMirror"
+      },
+      {
+       "wait": 200
+      },
+      {
+       "click": "[role=dialog] button[aria-label='Link']"
+      },
+      {
+       "wait": 500
+      },
+      {
+       "type": [
+        "input[name=url]",
+        "https://example.com/docs/release-notes-2026 "
+       ]
+      },
+      {
+       "wait": 300
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "pr": 122,
+  "area": "Ticket dialog",
+  "title": "Model and effort chips say what they are",
+  "what": "In New ticket the agent chips read 'Board default (opus)' and 'Board default (medium)'; now 'Model: Opus (default)' and 'Effort: medium (default)'. Model names are written alike everywhere: 'Sonnet', not 'sonnet'.",
+  "views": [
+   {
+    "label": "New ticket",
+    "look": "The chips at the bottom of the form",
+    "start": "/b/4C0YR1gxwts",
+    "steps": [
+     {
+      "click": "text=New ticket"
+     },
+     {
+      "wait": 400
+     }
+    ]
+   },
+   {
+    "label": "Model menu",
+    "look": "The Agent model row and its menu",
+    "start": "/b/4C0YR1gxwts?ticket=guDjtrCqbT4",
+    "steps": [
+     {
+      "click": "[role=dialog] dd button:has(svg.lucide-cpu)"
+     },
+     {
+      "wait": 400
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 124,
+  "area": "Ticket dialog",
+  "title": "Ticket dialog no longer wider than the screen",
+  "what": "Long sub-ticket titles and long links could stretch the ticket dialog: on a phone it got wider than the screen and slid sideways. Now long titles end with '…' and long links wrap.",
+  "views": [
+   {
+    "label": "Phone",
+    "look": "Sub-ticket rows and the long link; try swiping sideways",
+    "viewport": "phone",
+    "start": "/b/4C0YR1gxwts?ticket=J6IlkCclZpQ",
+    "steps": [
+     {
+      "scroll": [
+       "text=Sub-tickets"
+      ]
+     },
+     {
+      "wait": 300
+     }
+    ]
+   },
+   {
+    "label": "Desktop",
+    "look": "Sub-ticket rows next to the properties column",
+    "start": "/b/4C0YR1gxwts?ticket=J6IlkCclZpQ"
+   }
+  ]
+ },
+ {
+  "pr": 152,
+  "area": "Ticket dialog",
+  "title": "'Saving…' / 'Saved' next to the description",
+  "what": "The description saves by itself shortly after you stop typing, but nothing said so. Now 'Saving…' shows at its top right while it saves, then '✓ Saved' for 2 seconds.",
+  "views": [
+   {
+    "look": "Text was just typed into the description: watch its top right ('Saving…', then '✓ Saved'); type more to see it again",
+    "start": "/b/4C0YR1gxwts?ticket=jovavuwKRVo",
+    "profile": "C-ticket2-slow-save",
+    "steps": [
+     {
+      "type": [
+       "[role=dialog] .ProseMirror",
+       "First draft of the settings page. "
+      ]
+     },
+     {
+      "wait": 200
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 153,
+  "area": "Ticket dialog",
+  "title": "External agent note shrunk to one line",
+  "what": "When an in-progress ticket is held by someone other than the board's agent, a 5-7 line violet paragraph sat under Assignee. Now it is one line, 'External agent · not run by the loop'; hover it for the full text.",
+  "views": [
+   {
+    "label": "Desktop",
+    "look": "Under Assignee (codex); hover the violet line for the full text",
+    "start": "/b/4C0YR1gxwts?ticket=c9CK6cgMYQE"
+   },
+   {
+    "label": "Phone",
+    "look": "Same ticket on a phone (the new side with its details opened)",
+    "viewport": "phone",
+    "start": "/b/4C0YR1gxwts?ticket=c9CK6cgMYQE",
+    "after": {
+     "steps": [
+      {
+       "click": "button[aria-controls=ticket-details]"
+      },
+      {
+       "wait": 300
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "pr": 154,
+  "area": "Ticket dialog",
+  "title": "Ticket header shows 'Blocked by #N'",
+  "what": "A ticket waiting on others showed an amber 'Blocked by #1, #2' badge on its card but nothing in the open ticket. The badge now shows in the ticket's header too, and each number opens that ticket.",
+  "views": [
+   {
+    "look": "Header, next to 'Todo': the amber 'Blocked by #1, #2'; click a number",
+    "start": "/b/4C0YR1gxwts?ticket=Hdohw0lXhHo"
+   }
+  ]
+ },
+ {
+  "pr": 155,
+  "area": "Ticket dialog",
+  "title": "Local pull requests named alike, no 'pull request pull request'",
+  "what": "For a pull request on the board's own local repository, the activity read 'linked pull request pull request #1' and the comment box said 'Also post on local/repo-a#1'. Now: 'linked pull request #1' and 'repo-a#1' everywhere.",
+  "views": [
+   {
+    "look": "Activity line 'linked pull request…' and the checkbox under the comment box",
+    "start": "/b/4C0YR1gxwts?ticket=SC4Yi7wHN7M",
+    "steps": [
+     {
+      "waitFor": "text=Opened the pull request."
+     },
+     {
+      "wait": 300
+     },
+     {
+      "scroll": [
+       "label :: Also post on"
+      ]
+     },
+     {
+      "wait": 300
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 158,
+  "area": "Ticket dialog",
+  "title": "Shortcut hints say Ctrl instead of ⌘ off a Mac",
+  "what": "Keyboard hints were always written with the Mac ⌘ key. On Windows and Linux they now say Ctrl: 'Ctrl ↵ to create', 'Ctrl ↵ to send', and 'Ctrl+B' in the Bold tooltip (still ⌘ on a Mac).",
+  "views": [
+   {
+    "label": "New ticket",
+    "look": "The hint at the bottom left of the form",
+    "start": "/b/4C0YR1gxwts",
+    "steps": [
+     {
+      "click": "text=New ticket"
+     },
+     {
+      "wait": 400
+     }
+    ]
+   },
+   {
+    "label": "Ticket",
+    "look": "The Bold button tooltip, and the hint under the comment box",
+    "start": "/b/4C0YR1gxwts?ticket=guDjtrCqbT4",
+    "steps": [
+     {
+      "focus": "[role=dialog] .ProseMirror"
+     },
+     {
+      "wait": 200
+     },
+     {
+      "hover": "[role=dialog] button[aria-label='Bold']"
+     },
+     {
+      "focus": "[role=dialog] button[aria-label='Bold']"
+     },
+     {
+      "wait": 700
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 161,
+  "area": "Ticket dialog",
+  "title": "Ticket dialog uses more height on tall screens",
+  "what": "The ticket dialog stopped at 896 px tall, leaving empty bands on big monitors. It now grows to 92% of the window height. Laptops and phones look the same.",
+  "views": [
+   {
+    "look": "The empty bands above and below the dialog (clearest on a tall screen)",
+    "viewport": "wide",
+    "start": "/b/K6DK90xwi4E?ticket=AHwC-ujS-GU"
+   }
+  ]
+ },
+ {
+  "pr": 195,
+  "area": "Ticket dialog",
+  "title": "Due date picker and sort option removed",
+  "what": "The Due date picker is gone from New ticket and from a ticket's properties, and 'Due date' is gone from the board's Sort menu. A due date set through the API still shows on its card.",
+  "views": [
+   {
+    "label": "Ticket",
+    "look": "The properties column: no Due date row",
+    "start": "/b/4C0YR1gxwts?ticket=guDjtrCqbT4"
+   },
+   {
+    "label": "New ticket",
+    "look": "The chips under the description: no Due date",
+    "start": "/b/4C0YR1gxwts",
+    "steps": [
+     {
+      "click": "text=New ticket"
+     },
+     {
+      "wait": 400
+     }
+    ]
+   },
+   {
+    "label": "Sort menu",
+    "look": "The board's Sort menu: no 'Due date'",
+    "start": "/b/4C0YR1gxwts",
+    "before": {
+     "steps": [
+      {
+       "click": "text=Manual"
+      },
+      {
+       "wait": 400
+      }
+     ]
+    },
+    "after": {
+     "steps": [
+      {
+       "click": "text=Sort"
+      },
+      {
+       "wait": 400
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "pr": 196,
+  "area": "Ticket dialog",
+  "title": "Per-ticket 'Agent runs in' (Docker) choice removed",
+  "what": "A ticket had its own 'Agent runs in' choice (Docker or the machine). It is gone from the ticket; the board-wide Docker setting stays.",
+  "views": [
+   {
+    "look": "The old 'Agent runs in' menu (Docker or the machine) is open; the new Agent options menu has no such choice",
+    "start": "/b/4C0YR1gxwts?ticket=jovavuwKRVo",
+    "before": {
+     "steps": [
+      {
+       "click": "[role=dialog] dd button:has(svg.lucide-container)"
+      },
+      {
+       "wait": 400
+      }
+     ]
+    },
+    "after": {
+     "steps": [
+      {
+       "click": "[role=dialog] dd button:has(svg.lucide-sliders-horizontal)"
+      },
+      {
+       "wait": 400
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "pr": 200,
+  "area": "Ticket dialog",
+  "title": "Per-ticket Ultracode switch removed",
+  "what": "The per-ticket Ultracode on/off choice is gone from the ticket dialog.",
+  "views": [
+   {
+    "look": "The old Ultracode menu is open; the new Agent options menu has no Ultracode",
+    "start": "/b/4C0YR1gxwts?ticket=jovavuwKRVo",
+    "before": {
+     "steps": [
+      {
+       "click": "[role=dialog] dd button:has(svg.lucide-workflow)"
+      },
+      {
+       "wait": 400
+      }
+     ]
+    },
+    "after": {
+     "steps": [
+      {
+       "click": "[role=dialog] dd button:has(svg.lucide-sliders-horizontal)"
+      },
+      {
+       "wait": 400
+      }
+     ]
+    }
+   }
+  ]
+ }
+]

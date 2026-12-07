@@ -1,0 +1,372 @@
+[
+ {
+  "pr": 123,
+  "area": "Header, Setup and pull request page",
+  "title": "Load errors: clear message and a Try again button",
+  "what": "When a page can't load, it now says what failed and offers Try again. If your board list fails to load, the home page no longer shows the 'Create your first board' form as if you had no boards.",
+  "views": [
+   {
+    "label": "Home page",
+    "look": "The board list failed to load (takes ~7 s, the app retries first): before invites you to create a first board, after says it couldn't load them",
+    "start": "/",
+    "profile": "F-header-pages-boards-fail",
+    "settle": 1000,
+    "before": {
+     "steps": [
+      {
+       "wait": 3000
+      },
+      {
+       "waitFor": "text=Create your first board"
+      }
+     ]
+    },
+    "after": {
+     "steps": [
+      {
+       "wait": 3000
+      },
+      {
+       "waitFor": "text=load your boards"
+      }
+     ]
+    }
+   },
+   {
+    "label": "Pull request",
+    "look": "A pull request that failed to load: before wrongly says 'not found', after says it couldn't load it and offers Try again",
+    "start": "/b/WrfhfYVnrFs/pr/1",
+    "profile": "F-header-pages-pr-fail",
+    "before": {
+     "steps": [
+      {
+       "waitFor": "text=Pull request not found"
+      }
+     ]
+    },
+    "after": {
+     "steps": [
+      {
+       "waitFor": "text=Try again"
+      }
+     ]
+    }
+   },
+   {
+    "label": "Overview",
+    "look": "Overview failed to load (takes ~7 s): one line of text before, a panel with Try again after. Setup in the header fails the same way",
+    "start": "/overview",
+    "profile": "F-header-pages-overview-fail",
+    "settle": 1000,
+    "steps": [
+     {
+      "wait": 3000
+     },
+     {
+      "waitFor": "text=load the overview"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 126,
+  "area": "Header, Setup and pull request page",
+  "title": "Header: Overview and Setup show their names",
+  "what": "The Overview and Setup buttons at the top right now show their name next to the icon on wider screens, so you don't have to guess what the icons mean.",
+  "views": [
+   {
+    "look": "Top right of the header: icons only before, 'Overview' and 'Setup' written out after",
+    "start": "/b/K6DK90xwi4E"
+   }
+  ]
+ },
+ {
+  "pr": 128,
+  "area": "Header, Setup and pull request page",
+  "title": "Pull request page: name in the header and a link back to the board",
+  "what": "On a pull request page the header now reads 'Docs site / Pull request #1', and a small '← Docs site' link above the title takes you back to the board.",
+  "views": [
+   {
+    "label": "Desktop",
+    "look": "Header crumb 'Pull request #1' and the '← Docs site' link above the title",
+    "start": "/b/WrfhfYVnrFs/pr/1",
+    "steps": [
+     {
+      "waitFor": "text=Improve the notes file"
+     }
+    ]
+   },
+   {
+    "label": "Phone",
+    "look": "On a phone the crumb shortens to 'PR #1'; the back link is above the title",
+    "viewport": "phone",
+    "start": "/b/WrfhfYVnrFs/pr/1",
+    "steps": [
+     {
+      "waitFor": "text=Improve the notes file"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 129,
+  "area": "Header, Setup and pull request page",
+  "title": "Setup page fits a phone screen",
+  "what": "On a phone, the long 'docker compose' command made every Setup card wider than the screen, so cards were cut off on the right. Now the cards fit and only the command box scrolls sideways.",
+  "views": [
+   {
+    "look": "Right edge of the cards and the docker compose command box: cut off before, fits after",
+    "viewport": "phone",
+    "start": "/setup",
+    "steps": [
+     {
+      "waitFor": "text=Start the agents"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 138,
+  "area": "Header, Setup and pull request page",
+  "title": "Header: Update button tooltip, switched-off agents shown calmly",
+  "what": "Hovering the Update button now says what's up (e.g. 'Update available: 3 new commits'). Agents you switched off on purpose show a grey 'bot off' icon instead of a red warning triangle.",
+  "views": [
+   {
+    "label": "Update tooltip",
+    "look": "Tooltip under the Update button (circle arrow, top right): none before, 'Update available: 3 new commits' after",
+    "start": "/b/K6DK90xwi4E",
+    "profile": "F-header-pages-agents-off-update",
+    "steps": [
+     {
+      "waitFor": "button[aria-label=\"Update ultrakanban\"]"
+     },
+     {
+      "focus": "button[aria-label=\"Update ultrakanban\"]"
+     },
+     {
+      "wait": 500
+     }
+    ]
+   },
+   {
+    "label": "Agents off",
+    "look": "The agents button left of the Update button, agents switched off: red warning triangle before, grey 'bot off' after",
+    "start": "/b/K6DK90xwi4E",
+    "profile": "F-header-pages-agents-off-update",
+    "steps": [
+     {
+      "waitFor": "button[aria-label=\"Start the agents\"]"
+     },
+     {
+      "focus": "button[aria-label=\"Start the agents\"]"
+     },
+     {
+      "wait": 500
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 139,
+  "area": "Header, Setup and pull request page",
+  "title": "Setup: required steps first, optional ones grouped",
+  "what": "Setup now lists the required steps first and puts the TypeSafe key under an 'Optional' heading at the end. Once a TypeSafe key is saved, its card just shows 'Use another key' and 'Remove' instead of an empty input box.",
+  "views": [
+   {
+    "label": "Order",
+    "look": "Step 2 is 'Add a TypeSafe API key (optional)' before; after, the required steps come first and the optional ones sit under 'Optional' at the bottom (scroll down)",
+    "start": "/setup",
+    "profile": "F-header-pages-setup-done",
+    "steps": [
+     {
+      "waitFor": "text=Switch the agent on for a board"
+     }
+    ]
+   },
+   {
+    "label": "Key saved",
+    "look": "The TypeSafe card with a key saved: 2nd step with an empty input + Save + Remove before; under 'Optional' with just 'Use another key' and 'Remove' after",
+    "start": "/setup",
+    "profile": "F-header-pages-setup-done-key",
+    "steps": [
+     {
+      "scroll": [
+       "text=Add a TypeSafe API key",
+       null
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 156,
+  "area": "Header, Setup and pull request page",
+  "title": "Closing a pull request asks first",
+  "what": "'Close pull request' used to close it at once, and a closed pull request can't be reopened. Now it asks for confirmation first. Merge is still one click.",
+  "views": [
+   {
+    "look": "Close pull request was just clicked: before, no question, it starts closing at once (buttons grey out); after, a dialog asks first",
+    "start": "/b/WrfhfYVnrFs/pr/1",
+    "profile": "F-header-pages-pr-close-hangs",
+    "steps": [
+     {
+      "click": "button :: Close pull request"
+     },
+     {
+      "wait": 400
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 157,
+  "area": "Header, Setup and pull request page",
+  "title": "Diff: comment with the '+' button, not by clicking the line",
+  "what": "In Files changed, clicking anywhere on a code line used to open a comment box, which got in the way of selecting code. Now only the small blue '+' by the line number opens it, and you can reach it with Tab.",
+  "views": [
+   {
+    "label": "Click a line",
+    "look": "Line 3's code was just clicked: before a comment box opens, after nothing happens (hover a line to see the blue + by its number)",
+    "start": "/b/WrfhfYVnrFs/pr/1/files",
+    "steps": [
+     {
+      "click": "tr :: line 3: the quick brown fox"
+     },
+     {
+      "wait": 300
+     }
+    ]
+   },
+   {
+    "label": "Tab to +",
+    "look": "After: the blue '+' on line 3 is a real button and takes keyboard focus (press Enter to comment); before there was nothing to Tab to",
+    "start": "/b/WrfhfYVnrFs/pr/1/files",
+    "before": {
+     "steps": [
+      {
+       "waitFor": "td :: line 3: the quick brown fox"
+      }
+     ]
+    },
+    "after": {
+     "steps": [
+      {
+       "focus": "button[aria-label=\"Comment on line 3\"]"
+      },
+      {
+       "wait": 200
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "pr": 159,
+  "area": "Header, Setup and pull request page",
+  "title": "Diffs use the full width on wide screens",
+  "what": "Files changed was capped at a narrow column, cutting long lines off even on big monitors. It now uses the screen width (up to about 1760 px). The Conversation tab keeps its reading width.",
+  "views": [
+   {
+    "look": "Long lines 5 and 20: cut off in a narrow column before, shown in full across the screen after",
+    "viewport": "wide",
+    "start": "/b/WrfhfYVnrFs/pr/1/files",
+    "steps": [
+     {
+      "waitFor": "text=notes.txt"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 205,
+  "area": "Header, Setup and pull request page",
+  "title": "Theme choice moves into the avatar menu; waiting count by the board name",
+  "what": "The separate light/dark button is gone; the avatar menu now has your name plus a Light / Dark / System choice. Next to the board name, tickets waiting for you on other boards show as a small blue pill with the count instead of an unexplained dot.",
+  "views": [
+   {
+    "label": "Header",
+    "look": "Next to the board name: a bare blue dot before, a pill with the count (18) after. Top right: the sun/moon button is gone and the avatar now has a tooltip 'Your name and theme'",
+    "start": "/b/K6DK90xwi4E",
+    "before": {
+     "steps": [
+      {
+       "focus": "button[aria-label^=\"Signed in as\"]"
+      },
+      {
+       "wait": 500
+      }
+     ]
+    },
+    "after": {
+     "steps": [
+      {
+       "focus": "button[aria-label^=\"Your name and theme\"]"
+      },
+      {
+       "wait": 500
+      }
+     ]
+    }
+   },
+   {
+    "label": "Avatar menu",
+    "look": "The avatar menu (top right): name only before, name plus Theme Light / Dark / System after",
+    "start": "/b/K6DK90xwi4E",
+    "before": {
+     "steps": [
+      {
+       "click": "button[aria-label^=\"Signed in as\"]"
+      },
+      {
+       "wait": 300
+      }
+     ]
+    },
+    "after": {
+     "steps": [
+      {
+       "click": "button[aria-label^=\"Your name and theme\"]"
+      },
+      {
+       "wait": 300
+      }
+     ]
+    }
+   },
+   {
+    "label": "Phone",
+    "look": "Phone: the sun/moon button is gone, so the board name has more room; the blue dot stays (no room for the count)",
+    "viewport": "phone",
+    "start": "/b/K6DK90xwi4E"
+   }
+  ]
+ },
+ {
+  "pr": 207,
+  "area": "Header, Setup and pull request page",
+  "title": "Board switcher: two labelled counts instead of four bare numbers",
+  "what": "Each board in the switcher used to show up to four unlabelled numbers. Now it only shows what needs you, as labelled pills: 'N waiting' and 'N in review', so board names get more room.",
+  "views": [
+   {
+    "look": "The board list: bare numbers before, 'waiting' and 'in review' pills after",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "click": "button[aria-label^=\"Switch board\"]"
+     },
+     {
+      "wait": 300
+     }
+    ]
+   }
+  ]
+ }
+]

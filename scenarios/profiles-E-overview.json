@@ -1,0 +1,36 @@
+{
+  "E-overview-usage": {
+    "both": {
+      "GET /api/system/claude-usage": {
+        "merge": {
+          "limits": [
+            { "label": "Current session", "percent": 57, "resetsAt": "2027-01-01T19:00:00+00:00" },
+            { "label": "Week, all models", "percent": 43, "resetsAt": "2027-01-04T00:00:00+00:00" },
+            { "label": "Week, Opus", "percent": 21, "resetsAt": "2027-01-04T00:00:00+00:00" }
+          ]
+        }
+      }
+    }
+  },
+  "E-overview-reserve-hit": {
+    "both": {
+      "GET /api/system/claude-usage": {
+        "merge": {
+          "limits": [
+            { "label": "Current session", "percent": 57, "resetsAt": "2027-01-01T19:00:00+00:00" },
+            { "label": "Week, all models", "percent": 43, "resetsAt": "2027-01-04T00:00:00+00:00" },
+            { "label": "Week, Opus", "percent": 21, "resetsAt": "2027-01-04T00:00:00+00:00" }
+          ],
+          "reserve": { "week": null, "session": 50, "usageCredits": false },
+          "reserveReached": { "label": "Current session", "percent": 57, "resetsAt": "2027-01-01T19:00:00+00:00" },
+          "apiKey": { "enabled": true, "available": true, "runBudgetUsd": 5, "monthlyBudgetUsd": 20, "spentThisMonthUsd": 20, "usable": false }
+        }
+      }
+    }
+  },
+  "E-overview-cleared-agents": {
+    "before": {
+      "GET /api/overview": { "merge": { "hiddenAgents": ["claude/opus/low", "codex/gpt-5"] } }
+    }
+  }
+}

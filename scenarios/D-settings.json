@@ -1,0 +1,958 @@
+[
+ {
+  "pr": 90,
+  "area": "Board settings and menus",
+  "title": "Rare agent settings tucked under Advanced",
+  "what": "The Agent tab now shows only the settings people change. Agent name, max turns, conflict-fix and CI-fix models, all skills and Docker moved into a closed Advanced group at the bottom (it opens by itself if one of them was changed).",
+  "views": [
+   {
+    "label": "Agent tab",
+    "look": "Agent name, Max turns and conflict fixes are gone from the top; scroll down to the closed Advanced group",
+    "start": "/b/-Rrroq-JQeo",
+    "profile": "D-settings-agent-on",
+    "steps": [
+     {
+      "click": "button[aria-label='Board actions']"
+     },
+     {
+      "waitFor": "[role=menu]"
+     },
+     {
+      "click": "[role=menuitem] :: Board settings"
+     },
+     {
+      "waitFor": "#board-settings-tab-general"
+     },
+     {
+      "click": "#board-settings-tab-agent"
+     },
+     {
+      "wait": 200
+     }
+    ]
+   },
+   {
+    "label": "Advanced",
+    "look": "After: the moved settings inside the opened Advanced group; before: the same fields spread over Model and Capacity",
+    "start": "/b/-Rrroq-JQeo",
+    "profile": "D-settings-agent-on",
+    "before": {
+     "steps": [
+      {
+       "click": "button[aria-label='Board actions']"
+      },
+      {
+       "waitFor": "[role=menu]"
+      },
+      {
+       "click": "[role=menuitem] :: Board settings"
+      },
+      {
+       "waitFor": "#board-settings-tab-general"
+      },
+      {
+       "click": "#board-settings-tab-agent"
+      },
+      {
+       "wait": 200
+      },
+      {
+       "scroll": [
+        "#board-settings-agent-max-turns"
+       ]
+      }
+     ]
+    },
+    "after": {
+     "steps": [
+      {
+       "click": "button[aria-label='Board actions']"
+      },
+      {
+       "waitFor": "[role=menu]"
+      },
+      {
+       "click": "[role=menuitem] :: Board settings"
+      },
+      {
+       "waitFor": "#board-settings-tab-general"
+      },
+      {
+       "click": "#board-settings-tab-agent"
+      },
+      {
+       "wait": 200
+      },
+      {
+       "click": "summary :: Advanced"
+      },
+      {
+       "wait": 150
+      },
+      {
+       "scroll": [
+        "[role=dialog] form div.overflow-y-auto",
+        99999
+       ]
+      },
+      {
+       "wait": 150
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "pr": 91,
+  "area": "Board settings and menus",
+  "title": "Local-folder boards hide GitHub-only merge settings",
+  "what": "On a board that works on a local folder, Board settings no longer shows the GitHub sign-in warning or the three GitHub merge checkboxes; it says local pull requests are merged from their page. The wrong \"needs a GitHub repository\" hint on the Agent tab is gone too.",
+  "views": [
+   {
+    "label": "Pull requests",
+    "look": "Merging section: before shows GitHub checkboxes that do nothing here, after one line",
+    "start": "/b/-f_n-DUFVYQ",
+    "steps": [
+     {
+      "click": "button[aria-label='Board actions']"
+     },
+     {
+      "waitFor": "[role=menu]"
+     },
+     {
+      "click": "[role=menuitem] :: Board settings"
+     },
+     {
+      "waitFor": "#board-settings-tab-general"
+     },
+     {
+      "click": "#board-settings-tab-pullRequests"
+     },
+     {
+      "wait": 200
+     },
+     {
+      "scroll": [
+       "[role=dialog] form div.overflow-y-auto",
+       99999
+      ]
+     },
+     {
+      "wait": 150
+     }
+    ]
+   },
+   {
+    "label": "Agent",
+    "look": "Under Run the agent: before wrongly says it needs a GitHub repository",
+    "start": "/b/-f_n-DUFVYQ",
+    "steps": [
+     {
+      "click": "button[aria-label='Board actions']"
+     },
+     {
+      "waitFor": "[role=menu]"
+     },
+     {
+      "click": "[role=menuitem] :: Board settings"
+     },
+     {
+      "waitFor": "#board-settings-tab-general"
+     },
+     {
+      "click": "#board-settings-tab-agent"
+     },
+     {
+      "wait": 200
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 97,
+  "area": "Board settings and menus",
+  "title": "Sensible boxes ticked for a first repository or first agent run",
+  "what": "Typing a board's first repository now ticks \"Merge ready pull requests automatically\" and \"Delete branches after merge\"; turning the agent on for the first time ticks \"Take tickets from Backlog\". You can untick them before Save.",
+  "views": [
+   {
+    "label": "Repository",
+    "look": "A repository was just typed: after, the two merge boxes below are ticked",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "click": "button[aria-label='Board actions']"
+     },
+     {
+      "waitFor": "[role=menu]"
+     },
+     {
+      "click": "[role=menuitem] :: Board settings"
+     },
+     {
+      "waitFor": "#board-settings-tab-general"
+     },
+     {
+      "click": "#board-settings-tab-pullRequests"
+     },
+     {
+      "wait": 200
+     },
+     {
+      "type": [
+       "#board-settings-repo",
+       "me/shop-app"
+      ]
+     },
+     {
+      "wait": 150
+     },
+     {
+      "scroll": [
+       "[role=dialog] form div.overflow-y-auto",
+       99999
+      ]
+     },
+     {
+      "wait": 150
+     }
+    ]
+   },
+   {
+    "label": "Agent",
+    "look": "Run the agent was just ticked: after, Take tickets from Backlog is ticked too",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "click": "button[aria-label='Board actions']"
+     },
+     {
+      "waitFor": "[role=menu]"
+     },
+     {
+      "click": "[role=menuitem] :: Board settings"
+     },
+     {
+      "waitFor": "#board-settings-tab-general"
+     },
+     {
+      "click": "#board-settings-tab-agent"
+     },
+     {
+      "wait": 200
+     },
+     {
+      "click": "label :: Run the agent on this board"
+     },
+     {
+      "wait": 150
+     },
+     {
+      "scroll": [
+       "label :: Take tickets from Backlog"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 102,
+  "area": "Board settings and menus",
+  "title": "Board settings keep your edits on a failed Save or stray click",
+  "what": "If Save is refused, the dialog now stays open with your edits next to the error (and shows \"Saving...\" while it works) instead of closing and losing them. A click outside no longer closes it; Cancel, X and Escape still do.",
+  "views": [
+   {
+    "label": "Refused Save",
+    "look": "Run the agent was ticked on a board without a repository, then Save: before the dialog closes and the edit is lost",
+    "start": "/b/K6DK90xwi4E",
+    "profile": "D-settings-save-refused",
+    "steps": [
+     {
+      "click": "button[aria-label='Board actions']"
+     },
+     {
+      "waitFor": "[role=menu]"
+     },
+     {
+      "click": "[role=menuitem] :: Board settings"
+     },
+     {
+      "waitFor": "#board-settings-tab-general"
+     },
+     {
+      "click": "#board-settings-tab-agent"
+     },
+     {
+      "wait": 200
+     },
+     {
+      "click": "label :: Run the agent on this board"
+     },
+     {
+      "click": "button[type=submit] :: Save"
+     }
+    ],
+    "settle": 2200
+   },
+   {
+    "label": "Click outside",
+    "look": "A new name was typed, then the dark area outside was clicked: before the dialog is gone",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "click": "button[aria-label='Board actions']"
+     },
+     {
+      "waitFor": "[role=menu]"
+     },
+     {
+      "click": "[role=menuitem] :: Board settings"
+     },
+     {
+      "waitFor": "#board-settings-tab-general"
+     },
+     {
+      "type": [
+       "#board-settings-name",
+       " (renamed)"
+      ]
+     },
+     {
+      "wait": 300
+     },
+     {
+      "click": "[data-slot=dialog-overlay]"
+     }
+    ],
+    "settle": 800
+   }
+  ]
+ },
+ {
+  "pr": 103,
+  "area": "Board settings and menus",
+  "title": "One short line of help per setting",
+  "what": "Every long help paragraph in Board settings was cut to one short sentence, so the settings are easier to scan. Only the wording changed.",
+  "views": [
+   {
+    "label": "Pull requests",
+    "look": "Compare the grey help under each Merging checkbox",
+    "start": "/b/-Rrroq-JQeo",
+    "steps": [
+     {
+      "click": "button[aria-label='Board actions']"
+     },
+     {
+      "waitFor": "[role=menu]"
+     },
+     {
+      "click": "[role=menuitem] :: Board settings"
+     },
+     {
+      "waitFor": "#board-settings-tab-general"
+     },
+     {
+      "click": "#board-settings-tab-pullRequests"
+     },
+     {
+      "wait": 200
+     },
+     {
+      "scroll": [
+       "[role=dialog] form div.overflow-y-auto",
+       99999
+      ]
+     },
+     {
+      "wait": 150
+     }
+    ]
+   },
+   {
+    "label": "Agent",
+    "look": "Compare the grey text under the Agent title and under Model",
+    "start": "/b/-Rrroq-JQeo",
+    "steps": [
+     {
+      "click": "button[aria-label='Board actions']"
+     },
+     {
+      "waitFor": "[role=menu]"
+     },
+     {
+      "click": "[role=menuitem] :: Board settings"
+     },
+     {
+      "waitFor": "#board-settings-tab-general"
+     },
+     {
+      "click": "#board-settings-tab-agent"
+     },
+     {
+      "wait": 200
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 127,
+  "area": "Board settings and menus",
+  "title": "Safe confirmations use a normal button, not a red one",
+  "what": "Confirmations for harmless actions (Start agents, Start now, Move idle tickets back) now use the normal button; red is kept for deletes, stops and clears.",
+  "views": [
+   {
+    "label": "Start agents",
+    "look": "The Start agents button: red before, normal after",
+    "start": "/b/K6DK90xwi4E",
+    "profile": "D-settings-agents-off",
+    "steps": [
+     {
+      "click": "button[aria-label='Start the agents']"
+     },
+     {
+      "waitFor": "[role=alertdialog]"
+     }
+    ]
+   },
+   {
+    "label": "Start now",
+    "look": "The Start now button: red before, normal after",
+    "start": "/b/K6DK90xwi4E",
+    "profile": "D-settings-agents-stopped",
+    "steps": [
+     {
+      "click": "button[aria-label='Start the agents']"
+     },
+     {
+      "waitFor": "[role=alertdialog]"
+     }
+    ]
+   },
+   {
+    "label": "Move idle",
+    "look": "The Move 3 tickets button: red before, normal after",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "click": "button[title^='Move idle tickets back']"
+     },
+     {
+      "waitFor": "[role=alertdialog]"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 130,
+  "area": "Board settings and menus",
+  "title": "Notifications tab folded into General",
+  "what": "The Notifications tab held one field. That \"Notify at\" field now sits in General under Description, and the tab is gone.",
+  "views": [
+   {
+    "label": "General",
+    "look": "Left list: 4 tabs before, 3 after; after has Notify at under Description",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "click": "button[aria-label='Board actions']"
+     },
+     {
+      "waitFor": "[role=menu]"
+     },
+     {
+      "click": "[role=menuitem] :: Board settings"
+     },
+     {
+      "waitFor": "#board-settings-tab-general"
+     }
+    ]
+   },
+   {
+    "label": "Notify at",
+    "look": "Before the field is on its own Notifications tab; after it is in General",
+    "start": "/b/K6DK90xwi4E",
+    "before": {
+     "steps": [
+      {
+       "click": "button[aria-label='Board actions']"
+      },
+      {
+       "waitFor": "[role=menu]"
+      },
+      {
+       "click": "[role=menuitem] :: Board settings"
+      },
+      {
+       "waitFor": "#board-settings-tab-general"
+      },
+      {
+       "click": "#board-settings-tab-notifications"
+      },
+      {
+       "wait": 200
+      }
+     ]
+    },
+    "after": {
+     "steps": [
+      {
+       "click": "button[aria-label='Board actions']"
+      },
+      {
+       "waitFor": "[role=menu]"
+      },
+      {
+       "click": "[role=menuitem] :: Board settings"
+      },
+      {
+       "waitFor": "#board-settings-tab-general"
+      },
+      {
+       "scroll": [
+        "[role=dialog] form div.overflow-y-auto",
+        99999
+       ]
+      },
+      {
+       "wait": 150
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "pr": 131,
+  "area": "Board settings and menus",
+  "title": "Simple board template starts with \"Todo\"",
+  "what": "The Simple template's first column was \"To do\", but the agent looks for \"Todo\" and failed on those boards. New Simple boards now start with Todo, In progress, Done.",
+  "views": [
+   {
+    "label": "New board",
+    "look": "The column line under the template buttons: \"To do\" before, \"Todo\" after",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "click": "button[aria-label^='Switch board']"
+     },
+     {
+      "click": "[role=option] :: New board"
+     },
+     {
+      "waitFor": "#board-name"
+     },
+     {
+      "click": "text=Simple"
+     }
+    ]
+   },
+   {
+    "label": "Created board",
+    "look": "The new board's first column",
+    "start": "/b/K6DK90xwi4E",
+    "profile": "D-settings-new-board",
+    "steps": [
+     {
+      "click": "button[aria-label^='Switch board']"
+     },
+     {
+      "click": "[role=option] :: New board"
+     },
+     {
+      "type": [
+       "#board-name",
+       "Roadmap"
+      ]
+     },
+     {
+      "click": "text=Simple"
+     },
+     {
+      "click": "button[type=submit] :: Create board"
+     },
+     {
+      "wait": 600
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 133,
+  "area": "Board settings and menus",
+  "title": "Deleting a used tag asks first",
+  "what": "The trash button on a tag that tickets use now asks first and says how many tickets lose it; unused tags still go in one click. The line under the Tags title was removed.",
+  "views": [
+   {
+    "label": "Tags",
+    "look": "Before has a line under the Tags title",
+    "start": "/b/K6DK90xwi4E",
+    "profile": "D-settings-tag-delete",
+    "steps": [
+     {
+      "click": "button[aria-label='Board actions']"
+     },
+     {
+      "waitFor": "[role=menu]"
+     },
+     {
+      "click": "[role=menuitem] :: Manage tags"
+     },
+     {
+      "waitFor": "[role=dialog]"
+     }
+    ]
+   },
+   {
+    "label": "Delete a tag",
+    "look": "Trash on \"bug\" was clicked: before it is gone at once, after it asks",
+    "start": "/b/K6DK90xwi4E",
+    "profile": "D-settings-tag-delete",
+    "steps": [
+     {
+      "click": "button[aria-label='Board actions']"
+     },
+     {
+      "waitFor": "[role=menu]"
+     },
+     {
+      "click": "[role=menuitem] :: Manage tags"
+     },
+     {
+      "click": "button[aria-label='Delete bug']"
+     }
+    ],
+    "settle": 800
+   }
+  ]
+ },
+ {
+  "pr": 173,
+  "area": "Board settings and menus",
+  "title": "GitHub / Local folder switch above the repository field",
+  "what": "Under Pull requests, the small \"Local repository\" checkbox under the field became a clear Repository switch on top, GitHub or Local folder; the field below asks for owner/name or the path on this machine.",
+  "views": [
+   {
+    "label": "GitHub",
+    "look": "Top of the tab: before a checkbox under the field, after a switch above it",
+    "start": "/b/-Rrroq-JQeo",
+    "steps": [
+     {
+      "click": "button[aria-label='Board actions']"
+     },
+     {
+      "waitFor": "[role=menu]"
+     },
+     {
+      "click": "[role=menuitem] :: Board settings"
+     },
+     {
+      "waitFor": "#board-settings-tab-general"
+     },
+     {
+      "click": "#board-settings-tab-pullRequests"
+     },
+     {
+      "wait": 200
+     }
+    ]
+   },
+   {
+    "label": "Local folder",
+    "look": "Local chosen (checkbox before, switch after)",
+    "start": "/b/-Rrroq-JQeo",
+    "before": {
+     "steps": [
+      {
+       "click": "button[aria-label='Board actions']"
+      },
+      {
+       "waitFor": "[role=menu]"
+      },
+      {
+       "click": "[role=menuitem] :: Board settings"
+      },
+      {
+       "waitFor": "#board-settings-tab-general"
+      },
+      {
+       "click": "#board-settings-tab-pullRequests"
+      },
+      {
+       "wait": 200
+      },
+      {
+       "click": "label :: Local repository"
+      }
+     ]
+    },
+    "after": {
+     "steps": [
+      {
+       "click": "button[aria-label='Board actions']"
+      },
+      {
+       "waitFor": "[role=menu]"
+      },
+      {
+       "click": "[role=menuitem] :: Board settings"
+      },
+      {
+       "waitFor": "#board-settings-tab-general"
+      },
+      {
+       "click": "#board-settings-tab-pullRequests"
+      },
+      {
+       "wait": 200
+      },
+      {
+       "click": "text=Local folder"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "pr": 183,
+  "area": "Board settings and menus",
+  "title": "Disk usage: clearer attachments cleanup",
+  "what": "The confusing \"On finished tickets\" row is gone, so the rows add up. The cleanup got its own line (\"Finished tickets hold 4 files, 1.1 MB\"), an \"Uploaded\" label and a \"Delete these attachments\" button, and its confirmation says every attachment goes, other files included.",
+  "views": [
+   {
+    "label": "Dialog",
+    "look": "Attachments part: the extra row before; the labelled cleanup line after",
+    "start": "/b/IFH_wMPLkhA",
+    "steps": [
+     {
+      "click": "button[aria-label='Board actions']"
+     },
+     {
+      "waitFor": "[role=menu]"
+     },
+     {
+      "click": "[role=menuitem] :: Disk usage"
+     },
+     {
+      "waitFor": "[role=dialog]"
+     },
+     {
+      "wait": 400
+     }
+    ]
+   },
+   {
+    "label": "Confirm",
+    "look": "The confirmation text: screenshots and recordings before, every attachment after",
+    "start": "/b/IFH_wMPLkhA",
+    "steps": [
+     {
+      "click": "button[aria-label='Board actions']"
+     },
+     {
+      "waitFor": "[role=menu]"
+     },
+     {
+      "click": "[role=menuitem] :: Disk usage"
+     },
+     {
+      "click": "[role=dialog] button :: attachments"
+     },
+     {
+      "waitFor": "[role=alertdialog]"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 198,
+  "area": "Board settings and menus",
+  "title": "Merge method is one board setting",
+  "what": "Board settings now have a Merge method choice. Auto-merge, Merge all and the Merge button on cards all use it and just name it, instead of each having its own picker.",
+  "views": [
+   {
+    "label": "Settings",
+    "look": "Merging: after has a Merge method choice on top",
+    "start": "/b/n5Ul5O7oyPU",
+    "profile": "D-settings-merge",
+    "steps": [
+     {
+      "click": "button[aria-label='Board actions']"
+     },
+     {
+      "waitFor": "[role=menu]"
+     },
+     {
+      "click": "[role=menuitem] :: Board settings"
+     },
+     {
+      "waitFor": "#board-settings-tab-general"
+     },
+     {
+      "click": "#board-settings-tab-pullRequests"
+     },
+     {
+      "wait": 200
+     },
+     {
+      "scroll": [
+       "[role=dialog] form div.overflow-y-auto",
+       99999
+      ]
+     },
+     {
+      "wait": 150
+     }
+    ]
+   },
+   {
+    "label": "Card Merge",
+    "look": "Merge on a Review card: before a method picker, after the board's method as text",
+    "start": "/b/n5Ul5O7oyPU",
+    "profile": "D-settings-merge",
+    "steps": [
+     {
+      "click": "button[aria-label^='Merge pull request']"
+     },
+     {
+      "waitFor": "[data-slot=popover-content]"
+     }
+    ]
+   },
+   {
+    "label": "Merge all",
+    "look": "Bottom left: before a method picker, after the board's method as text",
+    "start": "/b/n5Ul5O7oyPU",
+    "profile": "D-settings-merge",
+    "steps": [
+     {
+      "click": "button[aria-label='Merge all pull requests']"
+     },
+     {
+      "waitFor": "[role=dialog]"
+     },
+     {
+      "wait": 300
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 201,
+  "area": "Board settings and menus",
+  "title": "Jev's model checkboxes and confidence threshold removed",
+  "what": "With Route with Jev on, Board settings now show just Mode, what to do when Jev and similar tickets disagree, and Only pick cheaper settings. The model checkboxes and the confidence threshold (in a fold) are gone.",
+  "views": [
+   {
+    "label": "Route with Jev",
+    "look": "Bottom of the Agent tab: before has Models Jev may pick and an Advanced fold",
+    "start": "/b/-Rrroq-JQeo",
+    "profile": "D-settings-jev",
+    "before": {
+     "steps": [
+      {
+       "click": "button[aria-label='Board actions']"
+      },
+      {
+       "waitFor": "[role=menu]"
+      },
+      {
+       "click": "[role=menuitem] :: Board settings"
+      },
+      {
+       "waitFor": "#board-settings-tab-general"
+      },
+      {
+       "click": "#board-settings-tab-agent"
+      },
+      {
+       "wait": 200
+      },
+      {
+       "scroll": [
+        "[role=dialog] form div.overflow-y-auto",
+        99999
+       ]
+      },
+      {
+       "wait": 150
+      },
+      {
+       "click": "summary :: Advanced"
+      },
+      {
+       "wait": 150
+      },
+      {
+       "scroll": [
+        "[role=dialog] form div.overflow-y-auto",
+        99999
+       ]
+      },
+      {
+       "wait": 150
+      }
+     ]
+    },
+    "after": {
+     "steps": [
+      {
+       "click": "button[aria-label='Board actions']"
+      },
+      {
+       "waitFor": "[role=menu]"
+      },
+      {
+       "click": "[role=menuitem] :: Board settings"
+      },
+      {
+       "waitFor": "#board-settings-tab-general"
+      },
+      {
+       "click": "#board-settings-tab-agent"
+      },
+      {
+       "wait": 200
+      },
+      {
+       "scroll": [
+        "[role=dialog] form div.overflow-y-auto",
+        99999
+       ]
+      },
+      {
+       "wait": 150
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "pr": 203,
+  "area": "Board settings and menus",
+  "title": "Agent API entry removed from the board menu",
+  "what": "The board menu no longer has \"Agent API\". Its dialog repeated what the agent already gets; the text moved to the docs.",
+  "views": [
+   {
+    "look": "Before has Agent API between Manage tags and Disk usage",
+    "start": "/b/K6DK90xwi4E",
+    "steps": [
+     {
+      "click": "button[aria-label='Board actions']"
+     },
+     {
+      "waitFor": "[role=menu]"
+     }
+    ]
+   }
+  ]
+ }
+]

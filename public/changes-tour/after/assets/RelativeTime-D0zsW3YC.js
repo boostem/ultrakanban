@@ -1,0 +1,1 @@
+import{E as e,Vr as t,j as n}from"./ConfirmDialog-xljpJAqc.js";var r=t();function i({iso:t,className:i}){return(0,r.jsx)(`time`,{dateTime:t,title:e(t),className:i,children:n(t)})}export{i as t};

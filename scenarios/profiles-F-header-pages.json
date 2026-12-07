@@ -1,0 +1,141 @@
+{
+ "F-header-pages-boards-fail": {
+  "both": {
+   "GET /api/boards": {
+    "s": 500,
+    "b": {
+     "error": {
+      "code": "internal",
+      "message": "Internal server error"
+     }
+    }
+   }
+  }
+ },
+ "F-header-pages-pr-fail": {
+  "both": {
+   "GET /api/boards/WrfhfYVnrFs/pull-requests/1": {
+    "s": 500,
+    "b": {
+     "error": {
+      "code": "internal",
+      "message": "Internal server error"
+     }
+    }
+   }
+  }
+ },
+ "F-header-pages-overview-fail": {
+  "both": {
+   "GET /api/overview": {
+    "s": 500,
+    "b": {
+     "error": {
+      "code": "internal",
+      "message": "Internal server error"
+     }
+    }
+   },
+   "GET /api/system/setup": {
+    "s": 500,
+    "b": {
+     "error": {
+      "code": "internal",
+      "message": "Internal server error"
+     }
+    }
+   }
+  }
+ },
+ "F-header-pages-agents-off-update": {
+  "both": {
+   "GET /api/system/agents/services": {
+    "s": 200,
+    "b": {
+     "paused": true,
+     "restart": false,
+     "changedAt": "2026-12-07T21:00:00.000Z",
+     "changedBy": "me",
+     "wanted": [],
+     "running": [],
+     "claimErrors": [],
+     "reportedAt": "2026-12-07T22:02:30.000Z",
+     "handledAt": "2026-12-07T21:00:00.000Z",
+     "serverTime": "2026-12-07T22:02:30.000Z"
+    }
+   },
+   "GET /api/system/update": {
+    "s": 200,
+    "b": {
+     "state": "idle",
+     "requestedAt": null,
+     "requestedBy": null,
+     "finishedAt": null,
+     "message": null,
+     "updaterSeenAt": "2099-01-01T00:00:00.000Z",
+     "version": "8b4e606 Latest",
+     "behind": 3,
+     "ahead": 0,
+     "commit": "8b4e606",
+     "runningCommit": "8b4e606"
+    }
+   }
+  }
+ },
+ "F-header-pages-pr-close-hangs": {
+  "both": {
+   "POST /api/boards/WrfhfYVnrFs/pull-requests/1/close": {
+    "hang": true
+   }
+  }
+ },
+ "F-header-pages-setup-done": {
+  "both": {
+   "GET /api/system/setup": {
+    "merge": {
+     "github": {
+      "auth": "board",
+      "login": "octocat",
+      "error": null
+     },
+     "agents": {
+      "seenAt": "2026-12-07T22:02:31.000Z",
+      "runsIn": "machine",
+      "githubLogin": "octocat",
+      "claudeAccount": "me@example.com",
+      "gitIdentity": "Me <me@example.com>",
+      "apiKey": false,
+      "login": null
+     },
+     "serverTime": "2026-12-07T22:02:31.000Z"
+    }
+   }
+  }
+ },
+ "F-header-pages-setup-done-key": {
+  "both": {
+   "GET /api/system/setup": {
+    "merge": {
+     "github": {
+      "auth": "board",
+      "login": "octocat",
+      "error": null
+     },
+     "agents": {
+      "seenAt": "2026-12-07T22:02:31.000Z",
+      "runsIn": "machine",
+      "githubLogin": "octocat",
+      "claudeAccount": "me@example.com",
+      "gitIdentity": "Me <me@example.com>",
+      "apiKey": false,
+      "login": null
+     },
+     "serverTime": "2026-12-07T22:02:31.000Z",
+     "typesafe": {
+      "source": "board"
+     }
+    }
+   }
+  }
+ }
+}

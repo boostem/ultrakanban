@@ -1,0 +1,708 @@
+{
+ "B-ticket1-jev": {
+  "both": {
+   "GET /api/boards/TmpqgBSKI_Q": {
+    "merge": {
+     "board": {
+      "jevEnabled": true,
+      "jevMode": "on"
+     }
+    }
+   },
+   "GET /api/system/setup": {
+    "merge": {
+     "typesafe": {
+      "source": "env"
+     }
+    }
+   },
+   "POST /api/boards/TmpqgBSKI_Q/jev-suggestion": {
+    "b": {
+     "model": "sonnet",
+     "effort": "low",
+     "confidence": 0.82,
+     "probabilities": {
+      "model": {
+       "sonnet": 0.82,
+       "opus": 0.12,
+       "haiku": 0.06
+      },
+      "effort": {
+       "low": 0.86,
+       "medium": 0.11,
+       "high": 0.03
+      },
+      "fullySpecified": 0.7
+     }
+    },
+    "delay": 700
+   }
+  }
+ },
+ "B-ticket1-jev-higher": {
+  "both": {
+   "GET /api/boards/TmpqgBSKI_Q": {
+    "merge": {
+     "board": {
+      "jevEnabled": true,
+      "jevMode": "on",
+      "jevCombine": "higher"
+     }
+    }
+   },
+   "GET /api/system/setup": {
+    "merge": {
+     "typesafe": {
+      "source": "env"
+     }
+    }
+   },
+   "POST /api/boards/TmpqgBSKI_Q/jev-suggestion": {
+    "b": {
+     "model": "opus",
+     "effort": "low",
+     "confidence": 0.82,
+     "probabilities": {
+      "model": {
+       "opus": 0.82,
+       "sonnet": 0.12,
+       "haiku": 0.06
+      },
+      "effort": {
+       "low": 0.86,
+       "medium": 0.11,
+       "high": 0.03
+      },
+      "fullySpecified": 0.7
+     }
+    },
+    "delay": 700
+   }
+  }
+ },
+ "B-ticket1-similar": {
+  "both": {
+   "GET /api/boards/TmpqgBSKI_Q/agent-suggestion": {
+    "merge": {
+     "suggestion": {
+      "model": "sonnet",
+      "effort": "high",
+      "tickets": 6,
+      "finished": 5,
+      "successRate": 0.83,
+      "costUsd": 1.1,
+      "costPerFinishedUsd": 1.32,
+      "tokens": 900000,
+      "weightedTokens": 300000,
+      "weightedTokensPerFinished": 360000,
+      "similar": [
+       {
+        "id": "x1",
+        "number": 41,
+        "title": "Add PDF export to invoices",
+        "similarity": 0.62,
+        "finished": true,
+        "costUsd": 1.2,
+        "tokens": 950000
+       },
+       {
+        "id": "x2",
+        "number": 37,
+        "title": "Export the audit log as CSV",
+        "similarity": 0.55,
+        "finished": true,
+        "costUsd": 0.9,
+        "tokens": 820000
+       }
+      ]
+     },
+     "options": [
+      {
+       "model": "sonnet",
+       "effort": "high",
+       "tickets": 6,
+       "finished": 5,
+       "successRate": 0.83,
+       "costUsd": 1.1,
+       "costPerFinishedUsd": 1.32,
+       "tokens": 900000,
+       "weightedTokens": 300000,
+       "weightedTokensPerFinished": 360000,
+       "similar": [
+        {
+         "id": "x1",
+         "number": 41,
+         "title": "Add PDF export to invoices",
+         "similarity": 0.62,
+         "finished": true,
+         "costUsd": 1.2,
+         "tokens": 950000
+        },
+        {
+         "id": "x2",
+         "number": 37,
+         "title": "Export the audit log as CSV",
+         "similarity": 0.55,
+         "finished": true,
+         "costUsd": 0.9,
+         "tokens": 820000
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ },
+ "B-ticket1-jev-pick": {
+  "before": {
+   "GET /api/boards/TmpqgBSKI_Q": {
+    "merge": {
+     "tickets": [
+      {
+       "id": "vZ5aq_1heQo",
+       "boardId": "TmpqgBSKI_Q",
+       "number": 5,
+       "columnId": "EaZTZMhKIoI",
+       "title": "Write the release notes for 2.0",
+       "description": "",
+       "priority": "low",
+       "assignee": null,
+       "dueDate": null,
+       "agentEffort": null,
+       "agentModel": null,
+       "agentDocker": null,
+       "noAutoMerge": false,
+       "agentUltracode": false,
+       "tagIds": [],
+       "pullRequest": null,
+       "position": 0,
+       "version": 1,
+       "commentCount": 0,
+       "attachmentCount": 0,
+       "usage": {
+        "runs": 0,
+        "tokens": 0,
+        "costUsd": null
+       },
+       "run": null,
+       "waitingSince": null,
+       "estimate": null,
+       "approval": null,
+       "jevPick": null,
+       "movedAt": "2026-12-06T16:45:48.254Z",
+       "archived": false,
+       "autoMergeWait": null,
+       "parentId": null,
+       "subtickets": null,
+       "epicId": null,
+       "createdAt": "2026-12-06T16:45:48.254Z",
+       "updatedAt": "2026-12-06T16:45:48.254Z"
+      },
+      {
+       "id": "n9Uk9SPG9g4",
+       "boardId": "TmpqgBSKI_Q",
+       "number": 1,
+       "columnId": "Oq4VDCNWO1Q",
+       "title": "Add CSV export to the reports page",
+       "description": "Users want to download the monthly report as a spreadsheet.\n\nSee the [export spec](https://example.com/spec) and the [design notes](https://example.com/design) for details.\n\n- [ ] Add an \"Export CSV\" button to the reports page\n- [ ] Stream the rows from the server\n- [ ] Add a test\n\n",
+       "priority": "high",
+       "assignee": null,
+       "dueDate": null,
+       "agentEffort": null,
+       "agentModel": null,
+       "agentDocker": null,
+       "noAutoMerge": false,
+       "agentUltracode": false,
+       "tagIds": [
+        "1MrhIzqCAN4",
+        "OSgWKE0kqs4"
+       ],
+       "pullRequest": null,
+       "position": 0,
+       "version": 2,
+       "commentCount": 2,
+       "attachmentCount": 3,
+       "usage": {
+        "runs": 1,
+        "tokens": 1406000,
+        "costUsd": 2.41
+       },
+       "run": null,
+       "waitingSince": null,
+       "estimate": null,
+       "approval": null,
+       "jevPick": null,
+       "movedAt": "2026-12-06T16:45:48.227Z",
+       "archived": false,
+       "autoMergeWait": null,
+       "parentId": null,
+       "subtickets": null,
+       "epicId": "OQsp-7KIqLY",
+       "createdAt": "2026-12-06T16:45:48.227Z",
+       "updatedAt": "2026-12-06T16:52:03.677Z"
+      },
+      {
+       "id": "BOlhwTpONE8",
+       "boardId": "TmpqgBSKI_Q",
+       "number": 4,
+       "columnId": "Oq4VDCNWO1Q",
+       "title": "Upgrade the build to Vite 7",
+       "description": "Bump Vite and fix the config.",
+       "priority": "medium",
+       "assignee": null,
+       "dueDate": null,
+       "agentEffort": "high",
+       "agentModel": null,
+       "agentDocker": true,
+       "noAutoMerge": true,
+       "agentUltracode": true,
+       "tagIds": [],
+       "pullRequest": null,
+       "position": 1,
+       "version": 1,
+       "commentCount": 0,
+       "attachmentCount": 0,
+       "usage": {
+        "runs": 0,
+        "tokens": 0,
+        "costUsd": null
+       },
+       "run": null,
+       "waitingSince": null,
+       "estimate": null,
+       "approval": null,
+       "jevPick": null,
+       "movedAt": "2026-12-06T16:45:48.253Z",
+       "archived": false,
+       "autoMergeWait": null,
+       "parentId": null,
+       "subtickets": null,
+       "epicId": null,
+       "createdAt": "2026-12-06T16:45:48.253Z",
+       "updatedAt": "2026-12-06T16:45:48.253Z"
+      },
+      {
+       "id": "emy-3LUd4Zk",
+       "boardId": "TmpqgBSKI_Q",
+       "number": 2,
+       "columnId": "sCWoaa4O2W4",
+       "title": "Rework the login page",
+       "description": "The login page should remember the last used e-mail and show errors inline.",
+       "priority": "medium",
+       "assignee": "claude/opus/medium",
+       "dueDate": null,
+       "agentEffort": null,
+       "agentModel": null,
+       "agentDocker": null,
+       "noAutoMerge": false,
+       "agentUltracode": false,
+       "tagIds": [
+        "OSgWKE0kqs4"
+       ],
+       "pullRequest": null,
+       "position": 0,
+       "version": 3,
+       "commentCount": 0,
+       "attachmentCount": 0,
+       "usage": {
+        "runs": 0,
+        "tokens": 0,
+        "costUsd": null
+       },
+       "run": null,
+       "waitingSince": "2026-12-06T16:45:48.251Z",
+       "estimate": "M",
+       "approval": "pending",
+       "jevPick": {
+        "model": "sonnet",
+        "effort": "low",
+        "confidence": 0.82
+       },
+       "movedAt": "2026-12-06T16:45:48.250Z",
+       "archived": false,
+       "autoMergeWait": null,
+       "parentId": null,
+       "subtickets": null,
+       "epicId": null,
+       "createdAt": "2026-12-06T16:45:48.248Z",
+       "updatedAt": "2026-12-06T16:45:48.251Z"
+      },
+      {
+       "id": "Pg7VKreZIPA",
+       "boardId": "TmpqgBSKI_Q",
+       "number": 6,
+       "columnId": "sCWoaa4O2W4",
+       "title": "Speed up the board load",
+       "description": "Board takes 2 s to load with 500 tickets.",
+       "priority": "urgent",
+       "assignee": null,
+       "dueDate": null,
+       "agentEffort": null,
+       "agentModel": null,
+       "agentDocker": null,
+       "noAutoMerge": false,
+       "agentUltracode": false,
+       "tagIds": [
+        "1MrhIzqCAN4",
+        "OSgWKE0kqs4"
+       ],
+       "pullRequest": null,
+       "position": 1,
+       "version": 6,
+       "commentCount": 2,
+       "attachmentCount": 0,
+       "usage": {
+        "runs": 0,
+        "tokens": 0,
+        "costUsd": null
+       },
+       "run": null,
+       "waitingSince": null,
+       "estimate": null,
+       "approval": null,
+       "jevPick": null,
+       "movedAt": "2026-12-06T16:45:48.259Z",
+       "archived": false,
+       "autoMergeWait": null,
+       "parentId": null,
+       "subtickets": null,
+       "epicId": null,
+       "createdAt": "2026-12-06T16:45:48.255Z",
+       "updatedAt": "2026-12-06T16:45:48.261Z"
+      },
+      {
+       "id": "1Ljp9nE1vmo",
+       "boardId": "TmpqgBSKI_Q",
+       "number": 3,
+       "columnId": "wCqwKj8X59M",
+       "title": "Fix the date picker on Safari",
+       "description": "The due date picker opens off-screen on Safari.",
+       "priority": "low",
+       "assignee": null,
+       "dueDate": null,
+       "agentEffort": null,
+       "agentModel": null,
+       "agentDocker": null,
+       "noAutoMerge": false,
+       "agentUltracode": false,
+       "tagIds": [],
+       "pullRequest": null,
+       "position": 0,
+       "version": 1,
+       "commentCount": 0,
+       "attachmentCount": 0,
+       "usage": {
+        "runs": 0,
+        "tokens": 0,
+        "costUsd": null
+       },
+       "run": null,
+       "waitingSince": null,
+       "estimate": null,
+       "approval": null,
+       "jevPick": null,
+       "movedAt": "2026-12-06T16:45:48.252Z",
+       "archived": false,
+       "autoMergeWait": null,
+       "parentId": null,
+       "subtickets": null,
+       "epicId": null,
+       "createdAt": "2026-12-06T16:45:48.252Z",
+       "updatedAt": "2026-12-06T16:45:48.252Z"
+      }
+     ]
+    }
+   }
+  },
+  "after": {
+   "GET /api/boards/TmpqgBSKI_Q": {
+    "merge": {
+     "tickets": [
+      {
+       "id": "vZ5aq_1heQo",
+       "boardId": "TmpqgBSKI_Q",
+       "number": 5,
+       "columnId": "EaZTZMhKIoI",
+       "title": "Write the release notes for 2.0",
+       "description": "",
+       "priority": "low",
+       "assignee": null,
+       "dueDate": null,
+       "agentEffort": null,
+       "agentModel": null,
+       "agentDocker": null,
+       "noAutoMerge": false,
+       "agentUltracode": false,
+       "tagIds": [],
+       "pullRequest": null,
+       "position": 0,
+       "version": 1,
+       "commentCount": 0,
+       "attachmentCount": 0,
+       "usage": {
+        "runs": 0,
+        "tokens": 0,
+        "costUsd": null
+       },
+       "run": null,
+       "waitingSince": null,
+       "estimate": null,
+       "approval": null,
+       "jevPick": null,
+       "movedAt": "2026-12-06T16:45:48.254Z",
+       "archived": false,
+       "autoMergeWait": null,
+       "parentId": null,
+       "subtickets": null,
+       "epicId": null,
+       "createdAt": "2026-12-06T16:45:48.254Z",
+       "updatedAt": "2026-12-06T16:45:48.254Z"
+      },
+      {
+       "id": "n9Uk9SPG9g4",
+       "boardId": "TmpqgBSKI_Q",
+       "number": 1,
+       "columnId": "Oq4VDCNWO1Q",
+       "title": "Add CSV export to the reports page",
+       "description": "Users want to download the monthly report as a spreadsheet.\n\nSee the [export spec](https://example.com/spec) and the [design notes](https://example.com/design) for details.\n\n- [ ] Add an \"Export CSV\" button to the reports page\n- [ ] Stream the rows from the server\n- [ ] Add a test\n\n",
+       "priority": "high",
+       "assignee": null,
+       "dueDate": null,
+       "agentEffort": null,
+       "agentModel": null,
+       "agentDocker": null,
+       "noAutoMerge": false,
+       "agentUltracode": false,
+       "tagIds": [
+        "1MrhIzqCAN4",
+        "OSgWKE0kqs4"
+       ],
+       "pullRequest": null,
+       "position": 0,
+       "version": 2,
+       "commentCount": 2,
+       "attachmentCount": 3,
+       "usage": {
+        "runs": 1,
+        "tokens": 1406000,
+        "costUsd": 2.41
+       },
+       "run": null,
+       "waitingSince": null,
+       "estimate": null,
+       "approval": null,
+       "jevPick": null,
+       "movedAt": "2026-12-06T16:45:48.227Z",
+       "archived": false,
+       "autoMergeWait": null,
+       "parentId": null,
+       "subtickets": null,
+       "epicId": "OQsp-7KIqLY",
+       "createdAt": "2026-12-06T16:45:48.227Z",
+       "updatedAt": "2026-12-06T16:52:03.677Z"
+      },
+      {
+       "id": "BOlhwTpONE8",
+       "boardId": "TmpqgBSKI_Q",
+       "number": 4,
+       "columnId": "Oq4VDCNWO1Q",
+       "title": "Upgrade the build to Vite 7",
+       "description": "Bump Vite and fix the config.",
+       "priority": "medium",
+       "assignee": null,
+       "dueDate": null,
+       "agentEffort": "high",
+       "agentModel": null,
+       "agentDocker": true,
+       "noAutoMerge": true,
+       "agentUltracode": true,
+       "tagIds": [],
+       "pullRequest": null,
+       "position": 1,
+       "version": 1,
+       "commentCount": 0,
+       "attachmentCount": 0,
+       "usage": {
+        "runs": 0,
+        "tokens": 0,
+        "costUsd": null
+       },
+       "run": null,
+       "waitingSince": null,
+       "estimate": null,
+       "approval": null,
+       "jevPick": null,
+       "movedAt": "2026-12-06T16:45:48.253Z",
+       "archived": false,
+       "autoMergeWait": null,
+       "parentId": null,
+       "subtickets": null,
+       "epicId": null,
+       "createdAt": "2026-12-06T16:45:48.253Z",
+       "updatedAt": "2026-12-06T16:45:48.253Z"
+      },
+      {
+       "id": "emy-3LUd4Zk",
+       "boardId": "TmpqgBSKI_Q",
+       "number": 2,
+       "columnId": "sCWoaa4O2W4",
+       "title": "Rework the login page",
+       "description": "The login page should remember the last used e-mail and show errors inline.",
+       "priority": "medium",
+       "assignee": "claude/opus/medium",
+       "dueDate": null,
+       "agentEffort": null,
+       "agentModel": null,
+       "agentDocker": null,
+       "noAutoMerge": false,
+       "agentUltracode": false,
+       "tagIds": [
+        "OSgWKE0kqs4"
+       ],
+       "pullRequest": null,
+       "position": 0,
+       "version": 3,
+       "commentCount": 0,
+       "attachmentCount": 0,
+       "usage": {
+        "runs": 0,
+        "tokens": 0,
+        "costUsd": null
+       },
+       "run": null,
+       "waitingSince": "2026-12-06T16:45:48.251Z",
+       "estimate": "M",
+       "approval": "pending",
+       "jevPick": {
+        "model": "sonnet",
+        "effort": "low",
+        "confidence": 0.82
+       },
+       "movedAt": "2026-12-06T16:45:48.250Z",
+       "archived": false,
+       "autoMergeWait": null,
+       "parentId": null,
+       "subtickets": null,
+       "epicId": null,
+       "createdAt": "2026-12-06T16:45:48.248Z",
+       "updatedAt": "2026-12-06T16:45:48.251Z"
+      },
+      {
+       "id": "Pg7VKreZIPA",
+       "boardId": "TmpqgBSKI_Q",
+       "number": 6,
+       "columnId": "sCWoaa4O2W4",
+       "title": "Speed up the board load",
+       "description": "Board takes 2 s to load with 500 tickets.",
+       "priority": "urgent",
+       "assignee": null,
+       "dueDate": null,
+       "agentEffort": null,
+       "agentModel": null,
+       "agentDocker": null,
+       "noAutoMerge": false,
+       "agentUltracode": false,
+       "tagIds": [
+        "1MrhIzqCAN4",
+        "OSgWKE0kqs4"
+       ],
+       "pullRequest": null,
+       "position": 1,
+       "version": 6,
+       "commentCount": 2,
+       "attachmentCount": 0,
+       "usage": {
+        "runs": 0,
+        "tokens": 0,
+        "costUsd": null
+       },
+       "run": null,
+       "waitingSince": null,
+       "estimate": null,
+       "approval": null,
+       "jevPick": null,
+       "movedAt": "2026-12-06T16:45:48.259Z",
+       "archived": false,
+       "autoMergeWait": null,
+       "parentId": null,
+       "subtickets": null,
+       "epicId": null,
+       "createdAt": "2026-12-06T16:45:48.255Z",
+       "updatedAt": "2026-12-06T16:45:48.261Z"
+      },
+      {
+       "id": "1Ljp9nE1vmo",
+       "boardId": "TmpqgBSKI_Q",
+       "number": 3,
+       "columnId": "wCqwKj8X59M",
+       "title": "Fix the date picker on Safari",
+       "description": "The due date picker opens off-screen on Safari.",
+       "priority": "low",
+       "assignee": null,
+       "dueDate": null,
+       "agentEffort": null,
+       "agentModel": null,
+       "agentDocker": null,
+       "noAutoMerge": false,
+       "agentUltracode": false,
+       "tagIds": [],
+       "pullRequest": null,
+       "position": 0,
+       "version": 1,
+       "commentCount": 0,
+       "attachmentCount": 0,
+       "usage": {
+        "runs": 0,
+        "tokens": 0,
+        "costUsd": null
+       },
+       "run": null,
+       "waitingSince": null,
+       "estimate": null,
+       "approval": null,
+       "jevPick": null,
+       "movedAt": "2026-12-06T16:45:48.252Z",
+       "archived": false,
+       "autoMergeWait": null,
+       "parentId": null,
+       "subtickets": null,
+       "epicId": null,
+       "createdAt": "2026-12-06T16:45:48.252Z",
+       "updatedAt": "2026-12-06T16:45:48.252Z"
+      }
+     ]
+    }
+   }
+  }
+ },
+ "B-ticket1-activity-fails": {
+  "both": {
+   "GET /api/tickets/Pg7VKreZIPA/activity": {
+    "s": 500,
+    "b": {
+     "error": {
+      "code": "internal",
+      "message": "Internal error"
+     }
+    }
+   },
+   "GET /api/tickets/Pg7VKreZIPA/runs": {
+    "s": 500,
+    "b": {
+     "error": {
+      "code": "internal",
+      "message": "Internal error"
+     }
+    }
+   }
+  }
+ },
+ "B-ticket1-pr-slow": {
+  "both": {
+   "GET /api/boards/-f_n-DUFVYQ/pull-requests/1": {
+    "delay": 6000
+   }
+  }
+ }
+}

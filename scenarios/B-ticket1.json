@@ -1,0 +1,544 @@
+[
+ {
+  "pr": 89,
+  "area": "Ticket dialog",
+  "title": "Jev is asked only when you click",
+  "what": "On a board that uses Jev, opening a ticket used to ask Jev by itself after 3 seconds (a paid request), even for tickets in Review or Done. Now the ticket shows an \"Ask Jev\" button and Jev is asked only when you click it; in Review and Done there is no button.",
+  "views": [
+   {
+    "label": "Todo ticket",
+    "look": "Jev / Suggested row: left asked Jev by itself after 3 s; right waits until you click Ask Jev",
+    "start": "/b/TmpqgBSKI_Q?ticket=n9Uk9SPG9g4",
+    "profile": "B-ticket1-jev",
+    "steps": [
+     {
+      "waitFor": "[role=dialog] dl"
+     },
+     {
+      "focus": "[role=dialog]"
+     },
+     {
+      "wait": 4200
+     }
+    ]
+   },
+   {
+    "label": "Review ticket",
+    "look": "Ticket in Review: left still asks Jev by itself; right shows None, no Ask Jev button",
+    "start": "/b/TmpqgBSKI_Q?ticket=1Ljp9nE1vmo",
+    "profile": "B-ticket1-jev",
+    "steps": [
+     {
+      "waitFor": "[role=dialog] dl"
+     },
+     {
+      "focus": "[role=dialog]"
+     },
+     {
+      "wait": 4200
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 92,
+  "area": "Ticket dialog",
+  "title": "Agent options folded into one row",
+  "what": "The separate \"Agent runs in\", \"Ultracode\" and \"Auto-merge\" rows became one \"Agent options\" row with one menu, so the property column is shorter, and long values now wrap instead of being cut off. (Docker and Ultracode were removed later, so only auto-merge is left in it.)",
+  "views": [
+   {
+    "label": "Overrides",
+    "look": "Right column: three rows (Agent runs in, Ultracode, Auto-merge) on the left, one Agent options row on the right; click it for its menu",
+    "start": "/b/TmpqgBSKI_Q?ticket=BOlhwTpONE8",
+    "steps": [
+     {
+      "waitFor": "[role=dialog] dl"
+     },
+     {
+      "focus": "[role=dialog]"
+     }
+    ]
+   },
+   {
+    "label": "Long values",
+    "look": "Right column: \"Board default (on the machin…\" is cut off on the left; on the right long values wrap",
+    "start": "/b/TmpqgBSKI_Q?ticket=n9Uk9SPG9g4",
+    "steps": [
+     {
+      "waitFor": "[role=dialog] dl"
+     },
+     {
+      "focus": "[role=dialog]"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 95,
+  "area": "Ticket dialog",
+  "title": "One Suggested chip instead of three buttons",
+  "what": "Up to three model-suggestion buttons (similar tickets, \"Suggest with Jev\" and Jev's answer) became one \"Suggested\" chip that says where it came from, with one tooltip explaining both sources. The row now also shows on boards without Jev.",
+  "views": [
+   {
+    "label": "Chip",
+    "look": "Jev row: three buttons on the left; one chip on the right (Ask Jev was clicked), each with its tooltip open",
+    "start": "/b/TmpqgBSKI_Q?ticket=n9Uk9SPG9g4",
+    "profile": "B-ticket1-jev-higher,B-ticket1-similar",
+    "before": {
+     "steps": [
+      {
+       "waitFor": "[role=dialog] dl"
+      },
+      {
+       "waitFor": "[role=dialog] dl button :: Jev: Opus"
+      },
+      {
+       "hover": "[role=dialog] dl button :: Suggested:"
+      },
+      {
+       "wait": 700
+      }
+     ]
+    },
+    "after": {
+     "steps": [
+      {
+       "waitFor": "[role=dialog] dl"
+      },
+      {
+       "click": "[role=dialog] dl button :: Ask Jev"
+      },
+      {
+       "waitFor": "[role=dialog] dl button :: Opus · high"
+      },
+      {
+       "hover": "[role=dialog] dl button :: Opus · high"
+      },
+      {
+       "wait": 700
+      }
+     ]
+    }
+   },
+   {
+    "label": "Board without Jev",
+    "look": "Agent board without Jev: no suggestion row on the left; a Suggested row with the similar-tickets pick on the right",
+    "start": "/b/TmpqgBSKI_Q?ticket=n9Uk9SPG9g4",
+    "profile": "B-ticket1-similar",
+    "steps": [
+     {
+      "waitFor": "[role=dialog] dl"
+     },
+     {
+      "focus": "[role=dialog]"
+     },
+     {
+      "wait": 900
+     }
+    ]
+   },
+   {
+    "label": "New ticket",
+    "look": "New ticket form after typing a title: suggestion buttons on their own line on the left; one chip on the right",
+    "start": "/b/TmpqgBSKI_Q",
+    "profile": "B-ticket1-jev-higher,B-ticket1-similar",
+    "steps": [
+     {
+      "click": "button :: New ticket"
+     },
+     {
+      "waitFor": "[role=dialog]"
+     },
+     {
+      "type": [
+       "[role=dialog] input",
+       "Add a PDF export to the invoices page"
+      ]
+     },
+     {
+      "wait": 4500
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 110,
+  "area": "Ticket dialog",
+  "title": "Half-written comment is kept",
+  "what": "Pressing Escape while typing a comment used to close the ticket and lose the text. Now the first Escape only leaves the comment box, and if you close the ticket anyway, the unfinished comment is still there when you reopen it.",
+  "views": [
+   {
+    "label": "Escape",
+    "look": "Typed a comment, pressed Escape once: left closed the ticket; right keeps it open with the text",
+    "start": "/b/TmpqgBSKI_Q?ticket=vZ5aq_1heQo",
+    "steps": [
+     {
+      "type": [
+       "textarea[placeholder^='Leave a comment']",
+       "Half-written thought: we should also mention the new"
+      ]
+     },
+     {
+      "wait": 300
+     },
+     {
+      "key": [
+       "Escape",
+       "textarea[placeholder^='Leave a comment']"
+      ]
+     },
+     {
+      "wait": 500
+     }
+    ]
+   },
+   {
+    "label": "Reopened",
+    "look": "Closed the ticket and opened it again: left box is empty; right still has the half-written comment",
+    "start": "/b/TmpqgBSKI_Q?ticket=vZ5aq_1heQo",
+    "steps": [
+     {
+      "type": [
+       "textarea[placeholder^='Leave a comment']",
+       "Half-written thought: we should also mention the new"
+      ]
+     },
+     {
+      "wait": 300
+     },
+     {
+      "key": [
+       "Escape",
+       "textarea[placeholder^='Leave a comment']"
+      ]
+     },
+     {
+      "wait": 400
+     },
+     {
+      "key": "Escape"
+     },
+     {
+      "wait": 1200
+     },
+     {
+      "click": "text=Write the release notes for 2.0"
+     },
+     {
+      "waitFor": "textarea[placeholder^='Leave a comment']"
+     },
+     {
+      "scroll": [
+       "textarea[placeholder^='Leave a comment']"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 112,
+  "area": "Ticket dialog",
+  "title": "Links in a description can be opened",
+  "what": "Links in a ticket's description could not be followed: clicking only placed the cursor. Now Ctrl-click (Cmd-click on Mac) opens a link in a new tab, hovering a link says so, and the link popup has an Open button.",
+  "views": [
+   {
+    "look": "Link popup for \"export spec\": right has an Open button next to Update. Also try Ctrl-click on a link, or hover it for the hint",
+    "start": "/b/TmpqgBSKI_Q?ticket=n9Uk9SPG9g4",
+    "steps": [
+     {
+      "waitFor": "[role=dialog] dl"
+     },
+     {
+      "click": ".ProseMirror a :: export spec"
+     },
+     {
+      "click": ".ProseMirror a :: export spec"
+     },
+     {
+      "click": ".ProseMirror a :: export spec"
+     },
+     {
+      "wait": 200
+     },
+     {
+      "click": "[role=dialog] button[aria-label=Link]"
+     },
+     {
+      "waitFor": "[data-radix-popper-content-wrapper] input"
+     },
+     {
+      "wait": 300
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 113,
+  "area": "Ticket dialog",
+  "title": "Activity: All / Comments switch",
+  "what": "The Activity heading has a small All / Comments switch. Comments shows only people's comments and plans, hiding lines like \"moved this\" or \"updated priority\". The choice is remembered for every ticket.",
+  "views": [
+   {
+    "label": "Comments only",
+    "look": "Activity: left mixes the comments with every event; right has the switch, set to Comments",
+    "start": "/b/TmpqgBSKI_Q?ticket=Pg7VKreZIPA",
+    "before": {
+     "steps": [
+      {
+       "waitFor": "[role=dialog] dl"
+      },
+      {
+       "focus": "[role=dialog]"
+      },
+      {
+       "scroll": [
+        "#activity-heading"
+       ]
+      }
+     ]
+    },
+    "after": {
+     "steps": [
+      {
+       "waitFor": "[role=dialog] dl"
+      },
+      {
+       "focus": "[role=dialog]"
+      },
+      {
+       "scroll": [
+        "#activity-heading"
+       ]
+      },
+      {
+       "click": "[aria-label=Show] button :: Comments"
+      },
+      {
+       "wait": 300
+      }
+     ]
+    }
+   },
+   {
+    "label": "No comments",
+    "look": "A ticket without comments, Comments selected: right says \"No comments yet.\"",
+    "start": "/b/TmpqgBSKI_Q?ticket=vZ5aq_1heQo",
+    "storage": {
+     "ultrakanban:activity-filter": "comments"
+    },
+    "steps": [
+     {
+      "waitFor": "[role=dialog] dl"
+     },
+     {
+      "focus": "[role=dialog]"
+     },
+     {
+      "scroll": [
+       "#activity-heading"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 114,
+  "area": "Ticket dialog",
+  "title": "Attachments shown once, in a compact strip",
+  "what": "Every attachment used to show twice: as a tile in Attachments and again as a big picture in Activity. Now Activity has one line per attachment, and Attachments is a tighter strip with a small \"+ Add\" button; with no attachments it is one line instead of a dashed drop box.",
+  "views": [
+   {
+    "label": "Attachments",
+    "look": "Attachments: big tiles and a big Add tile on the left; smaller tiles and a small + Add on the right",
+    "start": "/b/TmpqgBSKI_Q?ticket=n9Uk9SPG9g4",
+    "steps": [
+     {
+      "waitFor": "[role=dialog] dl"
+     },
+     {
+      "focus": "[role=dialog]"
+     }
+    ]
+   },
+   {
+    "label": "Activity",
+    "look": "Activity: each attachment shown again as a big picture on the left; one line each on the right (click the name to view it)",
+    "start": "/b/TmpqgBSKI_Q?ticket=n9Uk9SPG9g4",
+    "steps": [
+     {
+      "waitFor": "[role=dialog] dl"
+     },
+     {
+      "focus": "[role=dialog]"
+     },
+     {
+      "waitFor": "text=Yes, added the totals row. Screenshots above."
+     },
+     {
+      "scroll": [
+       "text=Yes, added the totals row. Screenshots above."
+      ]
+     }
+    ]
+   },
+   {
+    "label": "None yet",
+    "look": "A ticket with no attachments: dashed drop box on the left; one line with + Add on the right",
+    "start": "/b/TmpqgBSKI_Q?ticket=1Ljp9nE1vmo",
+    "steps": [
+     {
+      "waitFor": "[role=dialog] dl"
+     },
+     {
+      "focus": "[role=dialog]"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 115,
+  "area": "Ticket dialog",
+  "title": "Plan approval shows the model the run will use",
+  "what": "When a plan waits for approval, the box said \"Will run at Sonnet · low (Jev's pick)\" while the Runs with buttons showed something else. Now the buttons show what the run will really use, with the Jev badge. The plan is also no longer repeated in Activity while it waits.",
+  "views": [
+   {
+    "label": "Approval box",
+    "look": "Purple box: left says \"Will run at Sonnet · low\" but the buttons say Opus / medium; right the buttons say Sonnet / low with the Jev badge",
+    "start": "/b/TmpqgBSKI_Q?ticket=emy-3LUd4Zk",
+    "profile": "B-ticket1-jev-pick",
+    "steps": [
+     {
+      "waitFor": "[role=dialog] dl"
+     },
+     {
+      "focus": "[role=dialog]"
+     }
+    ]
+   },
+   {
+    "label": "Activity",
+    "look": "Activity: the whole plan repeated on the left; one line \"… shown above\" on the right",
+    "start": "/b/TmpqgBSKI_Q?ticket=emy-3LUd4Zk",
+    "profile": "B-ticket1-jev-pick",
+    "steps": [
+     {
+      "waitFor": "[role=dialog] dl"
+     },
+     {
+      "focus": "[role=dialog]"
+     },
+     {
+      "scroll": [
+       "#activity-heading"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 116,
+  "area": "Ticket dialog",
+  "title": "Ticket properties reordered",
+  "what": "Epic and Tags moved up under Assignee, and all agent settings now sit together under a small \"Agent\" heading, model first. On boards without the agent there is no Agent heading. The footer no longer shows the internal version number (\"· v2\").",
+  "views": [
+   {
+    "label": "Agent board",
+    "look": "Right column: on the right Epic and Tags sit near the top, agent rows are grouped under AGENT, and the footer has no \"· v2\"",
+    "start": "/b/TmpqgBSKI_Q?ticket=n9Uk9SPG9g4",
+    "steps": [
+     {
+      "waitFor": "[role=dialog] dl"
+     },
+     {
+      "focus": "[role=dialog]"
+     }
+    ]
+   },
+   {
+    "label": "No agent",
+    "look": "Board without the agent: Epic and Tags moved up, no Agent heading, no \"· v3\" in the footer (Due date was dropped by a later change)",
+    "start": "/b/K6DK90xwi4E?ticket=ZlsmaTjS1kI",
+    "steps": [
+     {
+      "waitFor": "[role=dialog] dl"
+     },
+     {
+      "focus": "[role=dialog]"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "pr": 117,
+  "area": "Ticket dialog",
+  "title": "Loading and error states instead of blanks",
+  "what": "If a ticket's activity couldn't load, Activity was just empty, as if nothing had happened. Now it shows grey placeholder lines while loading and \"Couldn't load the activity.\" with Retry. A link to a deleted ticket now says so, and the pull request page says it is loading instead of staying blank.",
+  "views": [
+   {
+    "label": "Activity fails",
+    "look": "Activity couldn't load: left is just empty; right says so with Retry (click it: grey placeholders, then the message again)",
+    "start": "/b/TmpqgBSKI_Q?ticket=Pg7VKreZIPA",
+    "profile": "B-ticket1-activity-fails",
+    "before": {
+     "steps": [
+      {
+       "waitFor": "[role=dialog] dl"
+      },
+      {
+       "focus": "[role=dialog]"
+      },
+      {
+       "wait": 7500
+      }
+     ]
+    },
+    "after": {
+     "steps": [
+      {
+       "waitFor": "[role=dialog] dl"
+      },
+      {
+       "focus": "[role=dialog]"
+      },
+      {
+       "wait": 3000
+      },
+      {
+       "waitFor": "[role=dialog] button :: Retry"
+      }
+     ]
+    }
+   },
+   {
+    "label": "Deleted ticket",
+    "look": "Opened a link to a ticket that no longer exists: right shows a toast saying so (↻ restarts the side to see it again)",
+    "start": "/b/TmpqgBSKI_Q?ticket=doesNotExist1",
+    "steps": [
+     {
+      "waitFor": "text=Write the release notes for 2.0"
+     }
+    ]
+   },
+   {
+    "label": "Pull request loading",
+    "look": "Pull request page while it loads (6 s here): left is blank; right says \"Loading the pull request…\"",
+    "start": "/b/-f_n-DUFVYQ/pr/1",
+    "profile": "B-ticket1-pr-slow",
+    "steps": [
+     {
+      "wait": 800
+     }
+    ]
+   }
+  ]
+ }
+]

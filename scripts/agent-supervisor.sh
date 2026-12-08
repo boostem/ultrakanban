@@ -21,7 +21,8 @@
 # that checkout to origin's default branch (whatever it had checked out, keeping its local changes in a stash and
 # commits of its own on a backup branch), rebuilds and restarts the board (ultrakanban.service's compose project), and
 # reports how it went. Every poll it checks in with the checkout's version and how many commits it is behind origin (fetched
-# every UPDATE_FETCH_SECONDS), which the app shows next to the button.
+# every UPDATE_FETCH_SECONDS), which the app shows next to the button. How it does that is shared with deploy/updater.sh,
+# in scripts/app-update.sh.
 #
 # And every CLAUDE_USAGE_SECONDS it reads how much of the Claude plan's usage limits is used, with your claude login (as
 # /usage in claude does), and reports it to the board for the overview. The board can't: it runs in a container.
@@ -55,8 +56,8 @@ systemd=1
 [[ -z ${NO_SYSTEMD:-} ]] && systemctl --user show-environment >/dev/null 2>&1 || systemd=
 # The installed files and where they come from in the checkout.
 INSTALLED=(bin/agent-loop.sh:scripts/agent-loop.sh bin/agent-board.sh:scripts/agent-board.sh
-  bin/agent-supervisor.sh:scripts/agent-supervisor.sh skill/SKILL.md:.claude/skills/ultrakanban/SKILL.md
-  skill/WORKER.md:.claude/skills/ultrakanban/WORKER.md)
+  bin/agent-supervisor.sh:scripts/agent-supervisor.sh bin/app-update.sh:scripts/app-update.sh
+  skill/SKILL.md:.claude/skills/ultrakanban/SKILL.md skill/WORKER.md:.claude/skills/ultrakanban/WORKER.md)
 for part in triage board ci checkout run tickets; do
   INSTALLED+=("bin/agent-loop/$part.sh:scripts/agent-loop/$part.sh")
 done
@@ -123,105 +124,28 @@ update_scripts() {
   fi
 }
 
-# Posts to the board's update status (see reportAppUpdateSchema): `report <json>`. Prints the status it answers with.
-report() {
-  curl -sf -X POST "$KANBAN/api/system/update/status" -H 'Content-Type: application/json' \
-    -H 'X-Actor: agent-supervisor' -d "$1"
-}
-
-# The checkout's version and commit, and how far its default branch is behind and ahead of origin, as report fields.
-checkout_state() {
-  local checkout=$1 branch=$2 behind ahead
-  behind=$(git -C "$checkout" rev-list --count "$branch..origin/$branch" 2>/dev/null) || behind=null
-  ahead=$(git -C "$checkout" rev-list --count "origin/$branch..$branch" 2>/dev/null) || ahead=null
-  jq -nc --arg version "$(git -C "$checkout" log -1 --format='%h %s' 2>/dev/null)" --argjson behind "$behind" \
-    --argjson ahead "$ahead" --arg commit "$(git -C "$checkout" rev-parse HEAD 2>/dev/null)" \
-    '{version: (if $version == "" then null else $version end), behind: $behind, ahead: $ahead,
-      commit: (if $commit == "" then null else $commit end)}'
-}
-
 last_fetch=
 interrupted=1
-# Checks in with the board, and updates it when someone has asked for that.
+# The checkout ultrakanban runs from (install-services.sh's), while check_in has one.
+app_checkout=
+# Checks in with the board, and updates it when someone has asked for that (scripts/app-update.sh, shared with
+# deploy/updater.sh). That file is read again every time, as update_scripts may replace it; an older version of this
+# script, which didn't install it, installs this one, so it may be missing until update_scripts has run once: then this
+# reports nothing.
 check_in() {
-  local checkout branch fields status
-  { read -r checkout; } 2>/dev/null <"$AGENT_HOME/installed-from" || return 0
-  branch=$(git -C "$checkout" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null) || branch=origin/main
-  branch=${branch#origin/}
-  if [[ -z $last_fetch ]] || ((SECONDS - last_fetch >= UPDATE_FETCH_SECONDS)); then
-    GIT_TERMINAL_PROMPT=0 timeout 60 git -C "$checkout" fetch --quiet origin "$branch" 2>/dev/null
-    last_fetch=$SECONDS
-  fi
-  fields=$(checkout_state "$checkout" "$branch")
-  status=$(report "$fields") || return 0
-  # An update this script was doing when it stopped (it doesn't restart itself until it has reported on one).
-  if [[ -n $interrupted && $(jq -r .state <<<"$status") == running ]]; then
-    report '{"state":"failed","message":"The agent supervisor stopped during the update. Ask for it again."}' >/dev/null
-  fi
-  interrupted=
-  [[ $(jq -r .state <<<"$status") == requested ]] && update_board "$checkout" "$branch"
-}
-
-# Before update_board moves the checkout to origin's branch, keeps what that would drop: local changes in a git stash,
-# and commits that would be on no branch any more (the default branch's own, or a detached HEAD's) on a backup branch.
-# Adds where to update_board's kept: `keep_local_work <git command for the checkout...>`.
-keep_local_work() {
-  local stamp output count identity=()
-  stamp=$(date -u +%Y%m%d-%H%M%S)
-  # The stash commit needs an author.
-  "$@" config user.email >/dev/null ||
-    identity=(-c user.name=ultrakanban-updater -c user.email=updater@ultrakanban.invalid)
-  if [[ -n $("$@" status --porcelain --untracked-files=no) ]]; then
-    if ! output=$("$@" ${identity[@]+"${identity[@]}"} stash push --quiet --message "ultrakanban update $stamp" 2>&1)
-    then
-      update_failed "Couldn't stash the checkout's local changes: $(tail -c 1500 <<<"$output")"
-      return 1
-    fi
-    kept+="${kept:+, and }its local changes in the git stash \"ultrakanban update $stamp\""
-  fi
-  count=$("$@" rev-list --count "origin/$branch..refs/heads/$branch" 2>/dev/null) || count=0
-  if ((count > 0)); then
-    "$@" branch "ultrakanban-backup-$stamp" "refs/heads/$branch" || {
-      update_failed "Couldn't keep $branch's own commits on the branch ultrakanban-backup-$stamp."
-      return 1
-    }
-    kept+="${kept:+, and }$count commit(s) of $branch's own on the branch ultrakanban-backup-$stamp"
-  fi
-  "$@" symbolic-ref --quiet HEAD >/dev/null && return
-  count=$("$@" rev-list --count HEAD --not --branches --remotes 2>/dev/null) || count=0
-  if ((count > 0)); then
-    "$@" branch "ultrakanban-backup-$stamp-detached" HEAD || {
-      update_failed "Couldn't keep the detached HEAD's commits on the branch ultrakanban-backup-$stamp-detached."
-      return 1
-    }
-    kept+="${kept:+, and }the detached HEAD's $count commit(s) on the branch ultrakanban-backup-$stamp-detached"
-  fi
+  { read -r app_checkout; } 2>/dev/null <"$AGENT_HOME/installed-from" || return 0
+  # shellcheck source=app-update.sh
+  source "${self%/*}/app-update.sh" 2>/dev/null || return 0
+  update_actor=agent-supervisor
+  update_git=(env GIT_TERMINAL_PROMPT=0 git -C "$app_checkout")
+  check_in_update "The agent supervisor"
 }
 
 # Moves the checkout to origin's default branch, whatever it had checked out, then rebuilds and restarts the board on
-# it: `update_board <checkout> <branch>`. It keeps what that would drop (see keep_local_work), and says where.
+# it: `update_board <branch>`. It keeps what that would drop (see keep_local_work), and says where.
 update_board() {
-  local checkout=$1 branch=$2 output compose running commit waited=0 kept=
-  update_failed() {
-    echo "update failed: $1"
-    report "$(jq -nc --arg message "$1${kept:+ Kept $kept.}" \
-      --argjson fields "$(checkout_state "$checkout" "$branch")" '$fields + {state: "failed", message: $message}')" >/dev/null
-  }
-  # Taking the request fails when it was withdrawn meanwhile.
-  report "$(jq -nc --arg message "Updating $checkout to origin/$branch" '{state: "running", message: $message}')" \
-    >/dev/null || return 0
-  echo "updating ultrakanban: moving $checkout to origin/$branch"
-
-  if ! output=$(GIT_TERMINAL_PROMPT=0 timeout 300 git -C "$checkout" fetch --quiet origin "$branch" 2>&1); then
-    update_failed "git fetch origin $branch failed: $(tail -c 1500 <<<"$output")"
-    return
-  fi
-  last_fetch=$SECONDS
-  keep_local_work git -C "$checkout" || return
-  if ! output=$(git -C "$checkout" checkout --quiet -B "$branch" "origin/$branch" 2>&1); then
-    update_failed "git checkout -B $branch origin/$branch failed: $(tail -c 1500 <<<"$output")"
-    return
-  fi
+  local branch=$1 checkout=$app_checkout output compose commit kept=
+  update_checkout "$checkout" || return 0
 
   if ! systemctl --user cat ultrakanban.service >/dev/null 2>&1; then
     update_failed "Moved to $(git -C "$checkout" log -1 --format='%h %s'), but the board doesn't run as ultrakanban.service \
@@ -238,28 +162,14 @@ update_board() {
   fi
   echo "rebuilding and restarting the board"
   # --force-recreate: podman-compose builds the new image with a plain --build but keeps the old container running.
-  # ULTRAKANBAN_COMMIT: the commit the app is built from, so the app and this script can tell it runs this one.
+  # ULTRAKANBAN_COMMIT: the commit the app is built from, so the app and finish_update can tell it runs this one.
   commit=$(git -C "$checkout" rev-parse HEAD)
   if ! output=$(ULTRAKANBAN_COMMIT=$commit "${compose[@]}" -f "$checkout/docker-compose.yml" up -d --build \
     --force-recreate 2>&1); then
     update_failed "Rebuilding the board failed: $(tail -c 1500 <<<"$output")"
     return
   fi
-  # The app restarts with the new build; wait for it to answer again, so the report gets through.
-  until running=$(curl -sf "$KANBAN/api/system/update") || ((waited >= 300)); do
-    sleep 5
-    ((waited += 5))
-  done
-  running=$(jq -r '.runningCommit // empty' <<<"$running" 2>/dev/null)
-  if [[ -n $running && $running != "$commit" ]]; then
-    update_failed "Rebuilt the board on ${commit:0:7}, but it still runs ${running:0:7}. Restart it yourself: \
-${compose[*]} -f $checkout/docker-compose.yml up -d --force-recreate"
-    return
-  fi
-  echo "updated ultrakanban to $(git -C "$checkout" log -1 --format='%h %s')"
-  report "$(jq -nc --arg message "Updated to $(git -C "$checkout" log -1 --format='%h %s')${kept:+; kept $kept}" \
-    --argjson fields "$(checkout_state "$checkout" "$branch")" '$fields + {state: "done", message: $message}')" \
-    >/dev/null || echo "couldn't report the update to $KANBAN"
+  finish_update "$commit" "${compose[*]} -f $checkout/docker-compose.yml up -d --force-recreate"
 }
 
 last_usage=

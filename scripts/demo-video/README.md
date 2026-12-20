@@ -63,6 +63,13 @@ may be missing: the render then says what is, and goes on with what there is.
   and the track's title, artist and license. The file is at 120 BPM with its first downbeat at 0; `start` is where
   each cut begins in it, in seconds (a whole number of bars).
 
+**The music** is committed (`src/demo/audio/music/track.m4a`, CC BY 4.0: `CREDITS.md` there has the track, why it was
+chosen and two others). `npm run demo:music` makes it and `music.json` again from the original: `fetch-music.mjs`
+downloads it from its pinned address, checks its SHA-256, cuts it to its first downbeat, stretches it to 120 BPM
+(`rubberband`, else `atempo`), trims it and checks that its onsets at bars 1, 32 and 100 are within 30 ms of the grid
+(`beat-grid.mjs`, which also measures a file's tempo). `-- --candidate 2` prepares another candidate, `--preview
+<file.mp4>` its loudest 30 seconds with a click on every beat for the first 10.
+
 The mix:
 
 1. **Effects.** Each sound is decoded once by ffmpeg to 48 kHz stereo float samples and added, in Node, into one buffer

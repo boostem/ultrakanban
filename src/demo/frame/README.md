@@ -136,6 +136,8 @@ Of several, it is the first one that is visible and not behind an open dialog. C
 - An action on something that isn't there fails with an error in the console, and the film goes on.
 - The app reacts after the action has returned: a dialog that a click opens is there for the next frame's actions, not
   for the same `useAt`.
+- What the app saves needs a handler that answers as the server does. Typing in a ticket's description sends
+  `PATCH /tickets/:id`, and without one the app shows an error toast.
 - Key presses are events only: Enter doesn't press a focused button, and typing goes through `type`.
 - A link out of the app (a pull request on GitHub) really opens.
 - Focus rings are only drawn around text fields, as for somebody who uses the mouse.

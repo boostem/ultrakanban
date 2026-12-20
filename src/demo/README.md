@@ -159,6 +159,10 @@ The log is emptied when the film starts over or jumps. The ids are in `audio/ids
 | `type`        | one key of a keyboard            | typing, every few characters                 |
 | `switch`      | a light switch                   | the theme changing                           |
 
+`audio/sfx.json` has each id's file and the gain it is mixed at. The files are in `audio/sfx/` (CC0, `CREDITS.md` there
+says who made each), with the second candidates of some in `alternates/`. `scripts/demo-video/make-sfx.sh` cuts them from
+the originals, and `?scene=_sounds` shows them one bar each.
+
 ## `window.__demo`
 
 What a script uses to drive the page. It describes the film that is open: with `?scene=`, that one scene.

@@ -57,12 +57,12 @@ at a scale of at most 3. `useSafeArea()` is the area `useCamera` takes by defaul
 `useCamera(id, shots)` gives the camera of the current frame. A shot is `{ at, to }`, in the order of `at` (frames of the
 scene), with these options:
 
-| option                        | what it does                                                              |
-| ----------------------------- | ------------------------------------------------------------------------- |
-| `to`                          | `'wide'` (the whole frame), a target (below), or a rectangle of the frame |
-| `move`, `frames`              | another move or length than the usual one                                 |
-| `push: false`                 | the camera stands still after this shot                                   |
-| `area`, `padding`, `maxScale` | as for `cameraOn`                                                         |
+| option                        | what it does                                                                                                                 |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `to`                          | `'wide'` (the whole frame), a target (below), a list of targets (the rectangle around them all), or a rectangle of the frame |
+| `move`, `frames`              | another move or length than the usual one                                                                                    |
+| `push: false`                 | the camera stands still after this shot                                                                                      |
+| `area`, `padding`, `maxScale` | as for `cameraOn`                                                                                                            |
 
 The first shot is where the camera starts. A target is measured once, on the frame its move starts. If the app doesn't
 have it yet, the camera waits for it and says so in the console. A change made with `update` or a click is drawn a moment
@@ -118,6 +118,9 @@ The component using it renders on every frame. Read rectangles while rendering; 
 | `scrollTo(target or y)`          | brings an element to the middle, or scrolls the page (or the open dialog) down to `y` |
 | `update(fn)`                     | changes the world, which reaches the app as a live update                             |
 
+The app draws what an action or an `update` changes on the next frame (`APP_LAG`): make it `APP_LAG` frames before the
+beat its result should land on, and play its sound on the beat.
+
 ### Targets
 
 | target                              | what it finds                                                                |
@@ -126,6 +129,7 @@ The component using it renders on every frame. Read rectangles while rendering; 
 | `{ text: 'Add ticket' }`            | the smallest element with this text: exactly, or else as a part of its text  |
 | `{ role: 'button', name: 'Theme' }` | by ARIA role and accessible name, found the same way; `name` can be left out |
 | `{ ticket: 12 }`                    | a ticket's card on the board, by its number                                  |
+| `{ ticket: 12, text: '2/4' }`       | the smallest element with this text inside that card, found as `text` is     |
 
 Of several, it is the first one that is visible and not behind an open dialog. Case doesn't matter.
 

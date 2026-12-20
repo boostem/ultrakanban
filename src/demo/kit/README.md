@@ -47,6 +47,8 @@ The background every scene stands on, and its entrance: the content settles from
 - `theme`: `dark` (default) or `light`. The kit inside follows (`useTheme()`).
 - `caption`: the slot for captions, which take no part in the entrance. `children`: the content.
 - `from`: the frame of the entrance.
+- `scrim`: `bottom` or `top` fades the content into the background behind the captions, for captions over the app;
+  `scrimUntil` is the frame it has faded out by, for a part of the scene without captions.
 
 ```tsx
 <SceneShell caption={<Caption until={beats(8)} />}>…</SceneShell>

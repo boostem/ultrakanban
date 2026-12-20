@@ -27,7 +27,14 @@ declare global {
   }
 }
 
-export type Params = { cut: CutId; scene: string | null; seconds: number; guides: boolean; render: boolean }
+export type Params = {
+  cut: CutId
+  scene: string | null
+  seconds: number
+  guides: boolean
+  render: boolean
+  music: boolean
+}
 
 export function readParams(search: string): Params {
   const params = new URLSearchParams(search)
@@ -37,6 +44,8 @@ export function readParams(search: string): Params {
     seconds: Number(params.get('t')) || 0,
     guides: params.get('guides') === '1',
     render: params.get('render') === '1',
+    // One scene in a loop has no music, unless it is asked for.
+    music: !params.get('scene') || params.get('music') === '1',
   }
 }
 

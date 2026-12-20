@@ -34,6 +34,7 @@ captions can be read in their scene's time.
 | the scene bar  | jumps to a scene's start (there are no jumps into a scene: it starts from its frame 0) |
 | Safe area      | draws the area text may stand in                                                       |
 | Long / Short   | switches the cut, staying at the same scene                                            |
+| Sound, `M`     | turns the [preview's sound](#the-previews-sound) on and off                            |
 
 It also shows the scene's id and frame, and the bar and beat of the film.
 
@@ -42,8 +43,26 @@ It also shows the scene's id and frame, and the bar and beat of the film.
 | `?cut=long\|short` | the cut (default `long`)                                                                               |
 | `?scene=<id>`      | plays only that scene, in a loop                                                                       |
 | `?t=<seconds>`     | starts at the scene that contains it                                                                   |
+| `?music=1`         | with `?scene=`, plays the music too                                                                    |
 | `?guides=1`        | draws the safe area                                                                                    |
 | `?render=1`        | for the render script: no controls, no loop, scale 1, waiting at frame 0 until `window.__demo.start()` |
+
+## The preview's sound
+
+`audio/player.ts` makes the preview audible, so that a scene can be judged with its sound without rendering it. It
+reads the same two manifests as the render (`audio/sfx.json` and `audio/music.json`, see
+[`scripts/demo-video`](../../scripts/demo-video/README.md#the-sound)) and finds them and the files with
+`import.meta.glob` (`audio/sources.ts`), so the page builds and plays silently when any of them is missing, with
+nothing in the console. With `?render=1` the player isn't made at all.
+
+- **The switch.** The Sound button, or `M`, is off at first: a browser only plays sound after a click or key press. Its
+  state is kept in `sessionStorage` for the tab; after a reload it is on again, and the sound starts at your next
+  click or key press (a click on the switch itself turns it off). "no sound files" beside it means there is nothing to play.
+- **Effects.** Every cue (`onCue`) plays its sound's buffer, at the cue's gain times the file's, in the frame it is
+  recorded: `?scene=_clock` ticks on every beat.
+- **Music.** It follows the stage's clock: while the film plays, it plays from `start[cut]` plus the film's time (the
+  frame over 30). Pausing stops it, and a jump to another scene (or a scene that was loading, then showed) puts it where
+  the render would have it, within 50 ms. With `?scene=` it is off unless `?music=1`.
 
 ## Making a scene
 

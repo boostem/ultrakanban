@@ -1,5 +1,6 @@
-import { Pause, Play, SkipBack, SkipForward } from 'lucide-react'
+import { Pause, Play, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react'
 import { useSyncExternalStore, type ComponentProps } from 'react'
+import type { Player } from './audio/player'
 import { CUTS, type CutId } from './config'
 import type { Session } from './session'
 import { gridAt } from './stage/motion'
@@ -7,18 +8,21 @@ import { accent, color, font, hairline, radius, space, type } from './stage/toke
 
 type Props = {
   session: Session
+  player: Player
   guides: boolean
   onGuides: (on: boolean) => void
   onCut: (cut: CutId) => void
 }
 
 /** The preview's controls, drawn outside the stage's box. */
-export function Controls({ session, guides, onGuides, onCut }: Props) {
+export function Controls({ session, player, guides, onGuides, onCut }: Props) {
   const { playback, cut } = session
   const playing = useSyncExternalStore(playback.subscribe, () => playback.playing)
   const frame = useSyncExternalStore(playback.subscribe, () => playback.globalFrame)
   const { scene, index } = playback.current
   const { bar, beat } = gridAt(frame)
+  const sound = useSyncExternalStore(player.subscribe, () => player.enabled)
+  const empty = useSyncExternalStore(player.subscribe, () => player.empty)
   return (
     <div
       // A click leaves the keyboard focus alone, so that space goes on to play and pause.
@@ -65,6 +69,15 @@ export function Controls({ session, guides, onGuides, onCut }: Props) {
             {` · frame ${frame - scene.startFrame}/${scene.frames} · bar ${bar} · beat ${beat}`}
           </span>
         </div>
+        {empty && <span style={{ color: color.muted.dark }}>no sound files</span>}
+        <ControlButton
+          aria-label="Sound"
+          aria-pressed={sound}
+          title={`Sound ${sound ? 'on' : 'off'} (M)`}
+          onClick={() => player.toggle()}
+        >
+          {sound ? <Volume2 /> : <VolumeX />}
+        </ControlButton>
         <ControlButton aria-pressed={guides} onClick={() => onGuides(!guides)}>
           Safe area
         </ControlButton>

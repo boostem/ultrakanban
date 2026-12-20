@@ -8,6 +8,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 import { build } from 'vite'
+import { mixAudio } from './audio.mjs'
 import { encode } from './encode.mjs'
 import { RenderError } from './errors.mjs'
 import { openFilm } from './film.mjs'
@@ -33,6 +34,12 @@ function readOptions() {
         'frames-dir': string,
         poster: string,
         chapters: { type: 'boolean', default: false },
+        'no-audio': { type: 'boolean', default: false },
+        'no-music': { type: 'boolean', default: false },
+        music: { type: 'boolean', default: false },
+        'require-music': { type: 'boolean', default: false },
+        'audio-only': { type: 'boolean', default: false },
+        'audio-dir': string,
       },
     }).values
   } catch (error) {
@@ -50,6 +57,11 @@ function readOptions() {
   if (!['long', 'short', 'all'].includes(cut)) throw new RenderError(`--cut is long, short or all, not “${cut}”`)
   if (out && cut === 'all') throw new RenderError('--out names one video, but --cut all makes two')
   if (out && path.extname(out) !== '.mp4') throw new RenderError('--out must be an .mp4 file')
+  if (values['no-audio'] && values['audio-only'])
+    throw new RenderError('--no-audio and --audio-only exclude each other')
+  if (values['no-music'] && (values.music || values['require-music'])) {
+    throw new RenderError('--no-music leaves the music out, which --music and --require-music ask for')
+  }
   return {
     cuts: cut === 'all' ? ['long', 'short'] : [cut],
     scene,
@@ -62,6 +74,15 @@ function readOptions() {
     framesDir: values['frames-dir'],
     poster: number('poster', {}),
     chapters,
+    audio: !values['no-audio'],
+    audioOnly: values['audio-only'],
+    // A part of a cut has no music, unless it is asked for.
+    music:
+      values.music ||
+      values['require-music'] ||
+      (!values['no-music'] && !scene && values.from === undefined && values.to === undefined),
+    requireMusic: values['require-music'],
+    audioDir: path.resolve(values['audio-dir'] ?? path.join(ROOT, 'src/demo/audio')),
   }
 }
 
@@ -139,6 +160,40 @@ function outputFile({ out, scene, from, to }, cut, end) {
   return path.join(ROOT, 'out', `${name.join('-')}.mp4`)
 }
 
+/** Where a scene starts in its cut, in seconds; 0 for one that isn't in it, such as `_clock`. */
+async function sceneStart(browser, origin, cut, scene) {
+  const page = await browser.newPage()
+  try {
+    await page.goto(`${origin}/demo.html?${new URLSearchParams({ render: '1', cut })}`)
+    const found = await page.evaluate((id) => {
+      const { fps, scenes } = window.__demo
+      const row = scenes.find((candidate) => candidate.id === id)
+      return row ? row.startFrame / fps : 0
+    }, scene)
+    return found
+  } finally {
+    await page.close()
+  }
+}
+
+async function addSound(out, options, cut) {
+  if (!options.audio) return
+  console.log(`${cut}: mixing the sound`)
+  const result = await mixAudio(findFfmpeg(), {
+    video: out,
+    audioDir: options.audioDir,
+    music: options.music,
+    requireMusic: options.requireMusic,
+    warn: (message) => console.warn(`${cut}: ${message}`),
+  })
+  if (!result.silent) {
+    const { effects, music, measured } = result
+    console.log(
+      `${cut}: sound effects: ${effects}, music: ${music ? 'yes' : 'no'}, measured at ${measured.input_i} LUFS`,
+    )
+  }
+}
+
 async function renderCut(cut, options, { browser, ffmpeg, origin }) {
   const { scene, fps, scale, from = 0, poster } = options
   const film = await openFilm(browser, { origin, cut, scene, from, scale, fail })
@@ -185,7 +240,9 @@ async function renderCut(cut, options, { browser, ffmpeg, origin }) {
   // An error may still be on its way from the page, which has answered since.
   if (failure) throw failure
   await encoder.finish()
-  await writeFile(besideOut('.cues.json'), `${JSON.stringify({ fps, frames: total, cut, cues }, null, 2)}\n`)
+  // Where the video starts in the cut, for the music.
+  const start = (scene ? await sceneStart(browser, origin, cut, scene) : 0) + from
+  await writeFile(besideOut('.cues.json'), `${JSON.stringify({ fps, frames: total, cut, start, cues }, null, 2)}\n`)
   if (options.chapters) {
     const lines = film.scenes
       .map(({ title, startFrame, frames }) => ({
@@ -198,11 +255,28 @@ async function renderCut(cut, options, { browser, ffmpeg, origin }) {
     await writeFile(besideOut('.txt'), lines.join(''))
   }
   await film.close()
+  await addSound(out, options, cut)
   return out
+}
+
+/** Mixes the sound again, from videos that are there with their `.cues.json`. */
+async function audioOnly(options) {
+  const files = []
+  for (const cut of options.cuts) {
+    if (!options.out && options.from !== undefined && options.to === undefined) {
+      throw new RenderError('With --audio-only, a part from --from on needs --to or --out to find its video')
+    }
+    const out = outputFile(options, cut, options.to)
+    if (!existsSync(out)) throw new RenderError(`There is no video ${out} to mix the sound of`)
+    await addSound(out, { ...options, audio: true }, cut)
+    files.push(out)
+  }
+  return files
 }
 
 async function main() {
   const options = readOptions()
+  if (options.audioOnly) return audioOnly(options)
   const executablePath = findChromium()
   const ffmpeg = findFfmpeg()
 

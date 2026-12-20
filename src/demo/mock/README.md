@@ -97,3 +97,30 @@ const handlers: Handlers = {
 `world` is the world when the call came in; `update` changes it as above, and the app hears of it once the handler
 returns. A write without a handler answers 204 with a warning in the console: scenes mostly change the world from their
 timeline and don't need the answer.
+
+## The contract test
+
+`contract.test.ts` guards that the mock answers like the real server. The types catch a missing required field, but not a
+value the server always sends and the story leaves `null`, a key only one builder or one story object lacks, or a list
+that carries more than the real one: a scene then shows a gap or a dash no user ever sees. The test seeds the real app
+(`server/test-app.ts`, with its fake GitHub and Jev) through its API, asks it and `route` the same ten `GET`s (the boards
+list, a board, a ticket's activity and run records, a board's plans, a plan, the overview and its activity, the setup
+status and the agent services), for the story's world at `working` and `shipped`, and compares the shapes: every field of
+the server's answer has to be in the mock's, with the same JSON type. A field only the mock has is printed, and fails
+only if the type in `@shared/domain` doesn't have it.
+
+A list has the shape all its elements share, so one object that lacks a field is found, and activity entries are compared
+by their type. `null` and an empty list match anything, so the test also prints the fields the story never fills in.
+
+It runs with `npm test`, or on its own, which prints those lines too:
+
+```sh
+ULTRAKANBAN_DB=:memory: npx tsx --test src/demo/mock/contract.test.ts
+```
+
+When it fails after the API changed, the message names the answer and the path, such as `board.autoMerge (missing)`:
+
+1. Give the field a default in `builders.ts` (or `empty.ts`), so every world has it.
+2. Then set it in the story (`../story/`), where a scene would show something other than the default.
+3. Don't change the comparison to get it to pass. If the seed has nothing to show for a new field (the test passes and
+   the story's gap goes unnoticed), add it to `seed()`.

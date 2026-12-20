@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CUTS, FPS, type CutId } from './config'
+import type { Player } from './audio/player'
+import { createBrowserPlayer } from './audio/sources'
 import { Controls } from './Controls'
 import { extraSceneIds } from './scenes'
 import { createSession, type Params, type Session } from './session'
@@ -11,9 +13,11 @@ import { cutTimeline } from './timeline'
 export function Demo({ params, initialSession }: { params: Params; initialSession: Session | null }) {
   const [session, setSession] = useState(initialSession)
   const [guides, setGuides] = useState(params.guides)
+  // The render has no sound of its own: nothing of the player is made for it.
+  const [player] = useState(() => (params.render ? null : createBrowserPlayer()))
 
   if (!session) return <UnknownScene params={params} />
-  if (params.render) return <Stage session={session} scale={1} guides={guides} />
+  if (!player) return <Stage session={session} scale={1} guides={guides} />
 
   const switchCut = (cut: CutId) => {
     // Go on at the same scene, or at the one after it when this cut doesn't have it.
@@ -27,17 +31,29 @@ export function Demo({ params, initialSession }: { params: Params; initialSessio
     if (next && !session.playback.playing) next.playback.pause()
     setSession(next)
   }
-  return <Preview key={session.cut} session={session} guides={guides} onGuides={setGuides} onCut={switchCut} />
+  return (
+    <Preview
+      key={session.cut}
+      session={session}
+      player={player}
+      music={params.music}
+      guides={guides}
+      onGuides={setGuides}
+      onCut={switchCut}
+    />
+  )
 }
 
 type PreviewProps = {
   session: Session
+  player: Player
+  music: boolean
   guides: boolean
   onGuides: (on: boolean) => void
   onCut: (cut: CutId) => void
 }
 
-function Preview({ session, guides, onGuides, onCut }: PreviewProps) {
+function Preview({ session, player, music, guides, onGuides, onCut }: PreviewProps) {
   const area = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(0)
   const { width, height } = CUTS[session.cut]
@@ -51,6 +67,8 @@ function Preview({ session, guides, onGuides, onCut }: PreviewProps) {
     return () => observer.disconnect()
   }, [width, height])
 
+  useEffect(() => player.attach(session, music), [player, session, music])
+
   useEffect(() => {
     const { playback } = session
     const onKeyDown = (event: KeyboardEvent) => {
@@ -63,6 +81,8 @@ function Preview({ session, guides, onGuides, onCut }: PreviewProps) {
         playback.jumpTo(Math.max(0, playback.current.index - 1))
       } else if (event.key === 'ArrowRight') {
         if (playback.current.index < playback.scenes.length - 1) playback.jumpTo(playback.current.index + 1)
+      } else if (event.key === 'm' || event.key === 'M') {
+        if (!event.repeat) player.toggle()
       } else {
         return
       }
@@ -70,7 +90,7 @@ function Preview({ session, guides, onGuides, onCut }: PreviewProps) {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [session])
+  }, [session, player])
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh', background: '#000' }}>
@@ -88,7 +108,7 @@ function Preview({ session, guides, onGuides, onCut }: PreviewProps) {
           <Stage session={session} scale={scale} guides={guides} />
         </div>
       </div>
-      <Controls session={session} guides={guides} onGuides={onGuides} onCut={onCut} />
+      <Controls session={session} player={player} guides={guides} onGuides={onGuides} onCut={onCut} />
     </div>
   )
 }

@@ -19,9 +19,21 @@ import {
   useTheme,
   type Rect,
 } from '../../kit'
+import { useSound } from '../../audio/cues'
 import { useCut, useFrame } from '../../stage/clock'
-import { bars, beats } from '../../stage/motion'
-import { color, font, hairline, radius, space, type, type Theme } from '../../stage/tokens'
+import { bars, beats, interpolate } from '../../stage/motion'
+import {
+  accentGradient,
+  color,
+  font,
+  hairline,
+  motion,
+  radius,
+  space,
+  stroke,
+  type,
+  type Theme,
+} from '../../stage/tokens'
 import { STORYBOARD } from '../../storyboard'
 
 /*
@@ -63,9 +75,33 @@ export default function KitScene() {
   const content = <Page from={from} area={safeRect(cut)} wide={cut.width > cut.height} />
   const isCaption = CAPTION_PAGES.includes(Page)
   return (
-    <SceneShell key={page} theme={THEMES[Math.floor(page / PAGES.length)]} from={from} caption={isCaption && content}>
-      {!isCaption && content}
-    </SceneShell>
+    <>
+      <SceneShell key={page} theme={THEMES[Math.floor(page / PAGES.length)]} from={from} caption={isCaption && content}>
+        {!isCaption && content}
+      </SceneShell>
+      <PageProgress from={from} />
+    </>
+  )
+}
+
+/**
+ * How far the page has come, as a hairline along the bottom edge. A page rests once its components have arrived, and
+ * the film never stands still (`demo:check` fails a scene that does), so the style sheet keeps one thing moving.
+ */
+function PageProgress({ from }: { from: number }) {
+  const progress = interpolate(useFrame(), [from, from + PAGE_FRAMES], [0, 1])
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: 0,
+        bottom: 0,
+        width: `${progress * 100}%`,
+        height: stroke.hair * 2,
+        background: accentGradient,
+        opacity: 0.6,
+      }}
+    />
   )
 }
 
@@ -100,7 +136,7 @@ function CalloutPage({ from, area, wide }: PageProps) {
     [{ ...size, x: area.x, y: area.y }, 'claimed by claude/opus'],
     [{ ...size, x: right, y: area.y + space(26) }, 'what it is doing now'],
     [{ x: area.x, y: area.y + space(wide ? 60 : 62), width: area.width, height: space(10) }, 'many agents, one board'],
-    [{ ...size, x: right + space(12), y: bottom + space(4) }, 'it moves to Done when it is merged'],
+    [{ ...size, x: right + space(12), y: bottom + space(4) }, 'done once merged'],
   ]
   return rects.map(([rect, text], i) => (
     <div key={text}>
@@ -159,6 +195,7 @@ function StampPage({ from, area, wide }: PageProps) {
 
 function NumbersPage({ from, area }: PageProps) {
   const theme = useTheme()
+  useSound(from + beats(3) + motion.land, 'pop')
   const middle = area.y + area.height / 2
   return (
     <>
@@ -174,7 +211,8 @@ function NumbersPage({ from, area }: PageProps) {
           gap: space(3),
         }}
       >
-        <Counter value={1284} from={from + beats(1)} size={160} />
+        {/* At most three sounds a second: the counter and the chips are silent but for the first chip. */}
+        <Counter value={1284} from={from + beats(1)} size={160} sound={false} />
         <span style={{ ...type[48], fontWeight: font.weight.label, color: color.muted[theme] }}>merged</span>
       </div>
       <Chips
@@ -182,6 +220,7 @@ function NumbersPage({ from, area }: PageProps) {
         center={{ x: area.x + area.width / 2, y: middle + space(14) }}
         from={from + beats(3)}
         until={from + beats(7)}
+        sound={false}
       />
     </>
   )
@@ -196,6 +235,8 @@ function TerminalPage({ from, area, wide }: PageProps) {
       rect={rect}
       title="lumen"
       from={from}
+      // Its typing would be more than three sounds a second.
+      sound={false}
       lines={[
         { at: from + beats(1), type: 'git clone https://github.com/Tinfold/ultrakanban' },
         { at: from + beats(5), print: "Cloning into 'ultrakanban'...", tone: 'muted' },

@@ -40,6 +40,7 @@ function readOptions() {
         'require-music': { type: 'boolean', default: false },
         'audio-only': { type: 'boolean', default: false },
         'audio-dir': string,
+        probe: string,
       },
     }).values
   } catch (error) {
@@ -62,6 +63,7 @@ function readOptions() {
   if (values['no-music'] && (values.music || values['require-music'])) {
     throw new RenderError('--no-music leaves the music out, which --music and --require-music ask for')
   }
+  if (values.probe && cut === 'all') throw new RenderError('--probe names one file, but --cut all makes two videos')
   return {
     cuts: cut === 'all' ? ['long', 'short'] : [cut],
     scene,
@@ -83,8 +85,12 @@ function readOptions() {
       (!values['no-music'] && !scene && values.from === undefined && values.to === undefined),
     requireMusic: values['require-music'],
     audioDir: path.resolve(values['audio-dir'] ?? path.join(ROOT, 'src/demo/audio')),
+    probe: values.probe,
   }
 }
+
+/** How often `--probe` measures the whole page, in frames of the video. */
+const PROBE_EVERY = 15
 
 function findProgram(names) {
   for (const name of names) {
@@ -221,6 +227,16 @@ async function renderCut(cut, options, { browser, ffmpeg, origin }) {
   // After a pause, Chromium can hand out an old picture.
   for (let i = 0; i < 3; i++) await film.screenshot()
 
+  // The scenes and their frames in the video, for `--probe`.
+  const toVideo = (filmFrame) => Math.round((filmFrame / film.fps - from) * fps)
+  const scenes = film.scenes.map(({ id, startFrame, frames }) => ({
+    id,
+    startFrame: toVideo(startFrame),
+    frames: toVideo(startFrame + frames) - toVideo(startFrame),
+  }))
+  const lastFrames = new Set(scenes.map(({ startFrame, frames }) => startFrame + frames - 1))
+  const probes = []
+
   const encoder = encode(ffmpeg, { out, fps, width: film.width, height: film.height })
   await cleanUpAtEnd(encoder.stop)
   for (let i = 0; i < total; i++) {
@@ -229,6 +245,11 @@ async function renderCut(cut, options, { browser, ffmpeg, origin }) {
     await encoder.write(png)
     if (framesDir) await writeFile(path.join(framesDir, `${String(i).padStart(5, '0')}.png`), png)
     if (i === posterFrame) await writeFile(besideOut('.png'), png)
+    // After the picture, and only reading the page: what is measured is what the video shows.
+    if (options.probe) {
+      const full = i % PROBE_EVERY === 0 || lastFrames.has(i) || i === total - 1
+      probes.push({ frame: i, full, ...(await film.probe(full)) })
+    }
     if (Math.floor((i + 1) / fps) > Math.floor(i / fps) || i === total - 1) {
       console.log(`${cut}: ${clockTime((i + 1) / fps)} of ${clockTime(total / fps)}`)
     }
@@ -243,6 +264,12 @@ async function renderCut(cut, options, { browser, ffmpeg, origin }) {
   // Where the video starts in the cut, for the music.
   const start = (scene ? await sceneStart(browser, origin, cut, scene) : 0) + from
   await writeFile(besideOut('.cues.json'), `${JSON.stringify({ fps, frames: total, cut, start, cues }, null, 2)}\n`)
+  if (options.probe) {
+    const { width, height } = film
+    const visible = scenes.filter(({ startFrame, frames }) => startFrame + frames > 0 && startFrame < total)
+    const probe = { fps, frames: total, cut, width, height, scenes: visible, probes }
+    await writeFile(path.resolve(options.probe), JSON.stringify(probe))
+  }
   if (options.chapters) {
     const lines = film.scenes
       .map(({ title, startFrame, frames }) => ({

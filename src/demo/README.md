@@ -67,6 +67,8 @@ nothing in the console. With `?render=1` the player isn't made at all.
 
 ## Making a scene
 
+[`scenes/README.md`](scenes/README.md) has how to build one, step by step, with `03-agents-claim` as the example.
+
 A scene is a folder `scenes/<id>/`, with the id of its storyboard row, with `long.tsx` and `short.tsx`: each has a React
 component as its default export, the scene in that cut. Scenes are found by their path, so there is no list to add them
 to. Until a file exists, its row shows a `PlaceholderScene` (`data-placeholder` on its root).
@@ -92,6 +94,7 @@ Hooks, from `stage/clock.tsx`:
 | `useGlobalFrame()`    | the frame within the whole film                          |
 | `useCut()`            | `{ id, width, height, safe }`                            |
 | `useAt(frame, fn)`    | runs `fn` once, when the scene's clock reaches the frame |
+| `useTimeline(steps)`  | `useAt` for a list of `{ at, run }`, made from an array  |
 | `useLoading(promise)` | registers loading work                                   |
 
 Frames can be skipped in the preview when the computer is slow, but no `useAt` is: those that are due run in frame order.

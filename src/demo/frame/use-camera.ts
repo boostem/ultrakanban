@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { useCut, useFrame, useSceneFrames } from '../stage/clock'
-import { blurAt, cameraAt, nextStop, type Camera, type MoveName, type Rect, type Stop } from './camera'
+import { around, blurAt, cameraAt, nextStop, type Camera, type MoveName, type Rect, type Stop } from './camera'
 import { useFrameStore } from './frame-store'
 import { describeTarget, type Target } from './targets'
 
 export type Shot = {
   /** The frame of the scene the move starts. */
   at: number
-  /** The whole frame, an element of the app, or a rectangle of the frame. */
-  to: 'wide' | Target | Rect
+  /** The whole frame, an element of the app, several (the rectangle around them all), or a rectangle of the frame. */
+  to: 'wide' | Target | readonly Target[] | Rect
   /** By default a punch-in when the shot is closer than the last one, a pull-back when it is wider, else a glide. */
   move?: MoveName
   /** The length of the move, when its usual one doesn't do. */
@@ -52,7 +52,8 @@ export function useCamera(id: string, shots: readonly Shot[]): Camera {
   const wide = { x: 0, y: 0, ...size }
   track.follow(shots, frame, safeArea, (to) => {
     if (to === 'wide') return wide
-    return typeof to === 'object' && 'width' in to ? to : store.handle.rectInFrame(to)
+    if (Array.isArray(to)) return around(to.map((target: Target) => store.handle.rectInFrame(target)))
+    return typeof to === 'object' && 'width' in to ? (to as Rect) : store.handle.rectInFrame(to as Target)
   })
 
   const { stops } = track
@@ -79,7 +80,10 @@ class ShotTrack {
         this.stops.push(nextStop(this.stops, rect, { area, ...options, at: this.late ? frame : options.at }))
       } else {
         if (!this.late && this.next > 0) {
-          console.warn(`The camera waits for ${describeTarget(to as Target)}, due at frame ${options.at}`)
+          const what = Array.isArray(to)
+            ? to.map((target: Target) => describeTarget(target)).join(', ')
+            : describeTarget(to as Target)
+          console.warn(`The camera waits for ${what}, due at frame ${options.at}`)
         }
         this.late = true
         const following = shots[this.next + 1]

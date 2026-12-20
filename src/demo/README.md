@@ -64,6 +64,7 @@ Hooks, from `stage/clock.tsx`:
 | --------------------- | -------------------------------------------------------- |
 | `useFrame()`          | the frame within the scene, from 0                       |
 | `useSceneFrames()`    | the scene's length in this cut, in frames                |
+| `useSceneCaptions()`  | the scene's captions in this cut, from the storyboard    |
 | `useGlobalFrame()`    | the frame within the whole film                          |
 | `useCut()`            | `{ id, width, height, safe }`                            |
 | `useAt(frame, fn)`    | runs `fn` once, when the scene's clock reaches the frame |
@@ -101,7 +102,8 @@ between the themes has a `dark` and a `light` value.
 
 - `font` (weights 700 for display type and 500 for labels, nothing else), `type` (a scale of styles to spread:
   `...type[112]`), `space(n)` (n × 8), `radius`
-- `color`, `accent` and `accentGradient` (the film's only colours beside the app's own), `hairline`, `shadow`, `glass`
+- `color`, `accent` and `accentGradient` (the film's only colours beside the app's own), `glow`, `hairline`, `stroke`,
+  `shadow`, `glass`, `sheen`
 - `motion`: the frames and the easing of each kind of move. Use the one for the role, not one curve for everything:
 
 | role              | token                                          | note                                                 |
@@ -109,11 +111,20 @@ between the themes has a `dark` and a `light` value.
 | something arrives | `snap`, `pop`                                  | `pop` is for `spring()` and overshoots by about 3 %  |
 | something leaves  | `exit`                                         | half an arrival                                      |
 | words, items      | `stagger`                                      | frames between one and the next                      |
+| clear to solid    | `focus`                                        | the opacity and the blur of an arrival               |
+| the sound         | `land`                                         | the frame of an arrival its sound plays on           |
+| annotations       | `draw`, `trace`, `breathe`, `sheen`, `count`   | used by the kit                                      |
+| an impact         | `shake`, `flash`                               | for the film's three or four biggest moments         |
 | the camera        | `punchIn`, `pullBack`, `glide`, `push`, `blur` | linear is for `push` and progress bars only          |
 | the cursor        | `hop`, `cross`, `press`, `release`, `ripple`   |                                                      |
 | a result at rest  | `settle`                                       | at least this long before the next action or the cut |
 
 Position and scale may overshoot; opacity, colour, numbers and the cursor never do.
+
+## The kit
+
+`kit/` has what is drawn over the app: the scene's background, captions, callouts, the cursor, stamps and more. Its
+`README.md` has the rules of the film's look and each component's props. `?scene=_kit` shows them all.
 
 ## The beat grid
 

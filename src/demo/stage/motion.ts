@@ -4,6 +4,7 @@ export type Easing = (t: number) => number
 
 export const linear: Easing = (t) => t
 export const easeOutExpo: Easing = (t) => (t >= 1 ? 1 : 1 - 2 ** (-10 * t))
+export const easeOutCubic: Easing = (t) => 1 - (1 - t) ** 3
 export const easeOutBack: Easing = (t) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2
 export const easeInCubic: Easing = (t) => t ** 3
 export const easeInOutCubic: Easing = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2)

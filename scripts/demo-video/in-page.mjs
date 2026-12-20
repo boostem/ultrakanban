@@ -134,3 +134,78 @@ export async function drawFrame({ time, timeout }) {
   )
   return Promise.race([window.__demo.idle().then(() => true), realFrame().then(() => false)])
 }
+
+/**
+ * What `check.mjs` measures on a frame, after its picture is taken; it only reads. In stage px: every element of the
+ * kit (`data-kit`) with its rectangle, opacity and the size of its smallest type, the app frames on screen with their
+ * `data-camera-scale`, and whether a `data-placeholder` shows. Without `full`, only the kit's captions and callouts and
+ * the camera scales.
+ */
+export function probeFrame({ full }) {
+  const stage = document.querySelector('[data-stage]')
+  const box = stage.getBoundingClientRect()
+  /** Stage px per CSS px: 1 in a render, which draws the stage at its own size. */
+  const zoom = box.width / stage.offsetWidth
+  const round = (value) => Math.round(value * 100) / 100
+
+  /** Its opacity on screen: its own times that of everything around it. */
+  const opacityOf = (element) => {
+    let opacity = 1
+    for (let node = element; node && node !== document.documentElement; node = node.parentElement) {
+      const style = getComputedStyle(node)
+      if (style.display === 'none' || style.visibility === 'hidden') return 0
+      opacity *= Number(style.opacity)
+    }
+    return opacity
+  }
+  const rectOf = (element) => {
+    const rect = element.getBoundingClientRect()
+    return {
+      x: round((rect.left - box.left) / zoom),
+      y: round((rect.top - box.top) / zoom),
+      width: round(rect.width / zoom),
+      height: round(rect.height / zoom),
+    }
+  }
+  /** The smallest type in it with text of its own, in stage px: transforms around it (a scale) count. */
+  const fontSizeOf = (element) => {
+    // The scales of the transforms between it and the stage, its own included.
+    let scale = 1
+    for (let node = element; node && node !== stage; node = node.parentElement) {
+      const style = getComputedStyle(node)
+      if (style.transform !== 'none') {
+        const { a, b, c, d } = new DOMMatrixReadOnly(style.transform)
+        scale *= Math.sqrt(Math.abs(a * d - b * c))
+      }
+      if (style.scale !== 'none') {
+        const [x, y = x] = style.scale.split(' ').map(Number)
+        scale *= Math.sqrt(Math.abs(x * y))
+      }
+    }
+    let smallest = null
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent.trim()) continue
+      const size = Number.parseFloat(getComputedStyle(node.parentElement).fontSize)
+      smallest = smallest === null ? size : Math.min(smallest, size)
+    }
+    return smallest === null ? null : round(smallest * scale)
+  }
+  const textOf = (element) => element.textContent.replace(/\s+/g, ' ').trim()
+
+  const cameras = [...document.querySelectorAll('[data-camera-scale]')]
+    .filter((element) => opacityOf(element) > 0)
+    .map((element) => ({ id: element.dataset.appFrame ?? '', scale: Number(element.dataset.cameraScale) }))
+  const selector = full ? '[data-kit]' : '[data-kit="caption"], [data-kit="callout"]'
+  const kit = [...document.querySelectorAll(selector)]
+    .map((element) => ({ element, opacity: round(opacityOf(element)) }))
+    .filter(({ opacity }) => opacity > 0)
+    .map(({ element, opacity }) => {
+      const kind = element.dataset.kit
+      if (!full) return { kind, opacity, text: textOf(element) }
+      return { kind, opacity, rect: rectOf(element), fontSize: fontSizeOf(element), text: textOf(element) }
+    })
+  if (!full) return { cameras, kit }
+  const placeholder = [...document.querySelectorAll('[data-placeholder]')].some((element) => opacityOf(element) > 0)
+  return { cameras, kit, placeholder }
+}

@@ -1,5 +1,5 @@
 import { RenderError } from './errors.mjs'
-import { drawFrame, keepRealTime, takeOverMotion } from './in-page.mjs'
+import { drawFrame, keepRealTime, probeFrame, takeOverMotion } from './in-page.mjs'
 
 /** A Tuesday mid-morning, so that the dates the app shows look like a working day. */
 const START = '2027-01-12T10:42:00Z'
@@ -113,6 +113,8 @@ export async function openFilm(browser, { origin, cut, scene, from, scale, fail 
     step,
     screenshot,
     cues: () => page.evaluate(() => window.__demo.cues()),
+    /** What `check.mjs` measures on the frame that is drawn: `probeFrame` in `in-page.mjs`. */
+    probe: (full) => page.evaluate(probeFrame, { full }),
     close: () => context.close(),
   }
 }

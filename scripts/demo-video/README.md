@@ -32,6 +32,7 @@ Both cuts take about 7 minutes on an ordinary computer, about 20 frames a second
 | `--require-music`        | stops when `music.json` or its file is missing, instead of warning; implies `--music`                 |
 | `--audio-only`           | no render: mixes the sound again for the video that is there, from its `.cues.json`                   |
 | `--audio-dir <dir>`      | reads `sfx.json` and `music.json` from there instead of `src/demo/audio`                              |
+| `--probe <file.json>`    | also measures the page as it renders, for `check.mjs` (below); not with `--cut all`                   |
 
 YouTube only shows chapters when there are at least three, each of 10 seconds or more.
 
@@ -92,10 +93,69 @@ ffmpeg -i out/long-_clock.mp4 -af ebur128=peak=true -f null -    # −14 LUFS, a
 
 `_clock` has a `tick` on every beat, which comes out on the music's clicks.
 
+## Checking a render
+
+Nobody watches the video before it is finished: whoever makes a scene checks it. `check.mjs` renders, measures what can
+be measured and lays out the rest as pictures to look at.
+
+```sh
+npm run demo:check -- --scene 03-agents-claim            # one scene, in the long cut
+npm run demo:check -- --cut all --scene 03-agents-claim  # in both cuts
+npm run demo:check -- --cut all --twice                  # both whole cuts, each rendered twice
+```
+
+| option                   | what it does                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------- |
+| `--cut long\|short\|all` | the cut (default `long`); a scene that isn't in a cut is skipped for it, with a line saying so    |
+| `--scene <id>`           | only that scene; also one that isn't in the film, such as `_kit`                                  |
+| `--twice`                | renders a second time and compares (rule 9)                                                       |
+| `--strip [<s>]`          | writes a motion strip of the moment `<s>`, counted as `--from` is; without it, of each first move |
+| `--no-build`             | uses `dist-demo` as it is                                                                         |
+
+It renders through `render.mjs` into `out/<cut>-<name>.mp4` (`<name>` is the scene's id, or `film`), keeps the frames
+in `out/<cut>-<name>.frames/` and probes the page while it renders (`--probe`): on every 15th frame and on each scene's
+last frame, it notes in stage px the rectangle, opacity and smallest type of every element with `data-kit`, the
+`data-camera-scale` of every app frame on screen and whether a `data-placeholder` shows; on every frame, the captions
+and callouts on screen with their text, and the camera scales. Then it prints a line per rule, with the scene and the
+time of each finding, writes the same to `out/<cut>-<name>.check.json`, and exits with 1 when a rule fails (2 when it
+couldn't check).
+
+| rule              | what fails                                                                                                                                                                                                            |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Format         | not the cut's size, 30 fps, H.264, yuv420p and exactly the storyboard's seconds; once `src/demo/audio/sfx.json` or `music.json` exists, no AAC audio at 48 kHz in stereo                                              |
+| 2. No placeholder | a `PlaceholderScene` on any probed frame                                                                                                                                                                              |
+| 3. Safe area      | a `caption`, `title-card`, `callout`, `chips`, `stamp`, `logo` or `phone-notification` outside the cut's safe area while its opacity is above 0.5                                                                     |
+| 4. Type sizes     | captions under 40 px in the long cut and 48 px in the short one, callouts and chips under 22 px and 26 px, transforms included                                                                                        |
+| 5. Never parked   | more than 45 identical frames in a row in the long cut, 20 in the short one; except at the end of `21-outro`                                                                                                          |
+| 6. Clean cuts     | a kit element half-way in or out (an opacity between 0.05 and 0.95) on a scene's last frame                                                                                                                           |
+| 7. Sound          | more than three cues in 30 frames, or two on one frame; with sound, a true peak above −1.5 dB, and for a whole cut a loudness other than −14 LUFS (±0.5). The loudness of a scene is only reported                    |
+| 8. Camera         | a warning: in the long cut, an app frame on screen for more than 5 seconds without a zoom of 15 % (from its first frame, a zoom's start or to its last frame); in the short cut, a scene whose app frame doesn't zoom |
+| 9. Same twice     | with `--twice`: a second render with other frames or other decoded audio                                                                                                                                              |
+| 10. Time to read  | a warning: a caption or callout up (above an opacity of 0.5) for less than its `readFrames`, half a second and 0.3 s a word                                                                                           |
+
+A zoom is a move of the camera, faster than its slow push, that changes its scale by 15 % or more. The camera line lists
+them, so that it also shows what the film does.
+
+**Contact sheets.** From the kept frames, one a second of a scene (of a whole cut, one every 2 seconds of the long one
+and every second of the short one), each with its scene and time on it:
+
+- `out/<cut>-<name>.sheet-<n>.png`, 20 frames a sheet, 640 px wide in the long cut and 360 px in the short one: the
+  width a phone shows the video at. What can't be read here can't be read in the video.
+- `out/<cut>-<name>.overview.png`: all of them small on one sheet, for the rhythm of the whole.
+
+**Motion strips.** A frame a second can't show a move. `out/<cut>-<name>.strip-<s>.png` has the twelve frames from that
+moment on, numbered, reading left to right: the blur of the fast frames, the overshoot, the frame it lands on, anything
+caught half-way.
+
+**How to use it.** Run it on your scene in both cuts and fix what fails. Then read every contact sheet as an image and
+fix what is crowded, cut off, too small, soft or dull, look at the overview for the rhythm, and read a strip of every
+move that matters (`--strip` gives the first of each scene, `--strip <s>` any other). `scenes/_check-fail` has one of
+each fault, so the check itself can be checked: it has to fail on rules 3 to 7 and warn on rule 10.
+
 ## How it works
 
 `render.mjs` reads the options and has the main loop, `film.mjs` drives the page, `in-page.mjs` is what runs inside it,
-`serve.mjs` serves `dist-demo`, `encode.mjs` runs ffmpeg and `audio.mjs` mixes the sound. For each frame of the video the script:
+`serve.mjs` serves `dist-demo`, `encode.mjs` runs ffmpeg and `audio.mjs` mixes the sound. `check.mjs` runs `render.mjs` and checks what it made. For each frame of the video the script:
 
 1. moves the page's clock on, which runs the timers that are due;
 2. runs the animation frames, once;

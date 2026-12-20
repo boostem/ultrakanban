@@ -1,4 +1,4 @@
-import { easeInCubic, easeInOutCubic, easeOutBack, easeOutExpo, linear, POP_SPRING } from './motion'
+import { easeInCubic, easeInOutCubic, easeOutBack, easeOutCubic, easeOutExpo, linear, POP_SPRING } from './motion'
 
 /*
  * The look of everything the demo draws itself. The frame, the kit and the scenes take every size, colour, radius,
@@ -44,6 +44,14 @@ export const color = {
   muted: { dark: '#a1a1a1', light: '#737373' },
   /** The empty part of a progress bar. */
   track: { dark: 'rgb(255 255 255 / 0.12)', light: 'rgb(0 0 0 / 0.08)' },
+  /** Only for what went well and what failed. */
+  success: { dark: '#34d399', light: '#047857' },
+  failure: { dark: '#f87171', light: '#b91c1c' },
+  /** What a spotlight lays over the rest of the stage. */
+  dim: { dark: 'rgb(0 0 0 / 0.64)', light: 'rgb(10 10 10 / 0.4)' },
+  /** The faint grid of a scene's background, and the shade at its edges. */
+  grid: { dark: 'rgb(255 255 255 / 0.035)', light: 'rgb(0 0 0 / 0.04)' },
+  vignette: { dark: 'rgb(0 0 0 / 0.6)', light: 'rgb(0 0 0 / 0.06)' },
 } satisfies Record<string, Themed<string>>
 
 /** A value for `border`. */
@@ -66,7 +74,30 @@ export const shadow = {
 
 /** Tailwind's violet-500 (the app's plan lane) and pink-500: the film's only colours beside the app's own. */
 export const accent = 'oklch(60.6% 0.25 292.717)'
-export const accentGradient = `linear-gradient(90deg, ${accent}, oklch(65.6% 0.241 354.308))`
+export const accentEnd = 'oklch(65.6% 0.241 354.308)'
+export const accentGradient = `linear-gradient(90deg, ${accent}, ${accentEnd})`
+
+/** The soft lights of a scene's background: the accent's two colours, very thin. */
+export const glow = {
+  violet: { dark: 'oklch(60.6% 0.25 292.717 / 0.2)', light: 'oklch(60.6% 0.25 292.717 / 0.12)' },
+  pink: { dark: 'oklch(65.6% 0.241 354.308 / 0.12)', light: 'oklch(65.6% 0.241 354.308 / 0.08)' },
+} satisfies Record<string, Themed<string>>
+
+/** The band of light of a sheen. On a light surface only its soft edges show. */
+export const sheen: Themed<string> = {
+  dark: 'linear-gradient(100deg, transparent, rgb(255 255 255 / 0.22), transparent)',
+  light:
+    'linear-gradient(100deg, transparent, rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.9), rgb(0 0 0 / 0.07), transparent)',
+}
+
+/** The film's white flash: its opacity is `motion.flash.opacity`. */
+export const flashColor = '#ffffff'
+
+/** Widths of drawn lines. */
+export const stroke = { hair: 2, ring: 4 } as const
+
+/** The height of the cursor: 1.5 times a real pointer's 24 px. */
+export const cursorSize = 36
 
 /** A translucent panel for callouts and chips: a style to spread. */
 export const glass: Themed<{ background: string; backdropFilter: string }> = {
@@ -87,6 +118,26 @@ export const motion = {
   exit: { frames: 4, easing: easeInCubic },
   /** Between the words of a caption or the items of a list. */
   stagger: 2,
+  /** How an arrival goes from clear to solid and, for type, from blurred (stage px) to sharp. */
+  focus: { frames: 4, blur: 6, easing: easeOutCubic },
+  /** An arrival has landed this many frames after it starts: nine tenths of `snap` are done. Its sound plays there. */
+  land: 3,
+  /** The content of a scene, right after the cut. */
+  enter: { frames: 6, scale: 1.04, easing: easeOutExpo },
+  // Annotations
+  /** A leader line. */
+  draw: { frames: 6, easing: easeOutExpo },
+  /** The outline of a ring, then its one breath. */
+  trace: { frames: 10, easing: easeInOutCubic },
+  breathe: { frames: 15, easing: easeInOutCubic },
+  sheen: { frames: 12, easing: easeInOutCubic },
+  /** A number rolling to its value. */
+  count: { frames: 15, easing: easeOutExpo },
+  /** Typing in a terminal: a character every `frames`, a key sound every `soundEvery` characters. */
+  type: { frames: 1, soundEvery: 3 },
+  // Impacts
+  shake: { frames: 3, amplitude: 8 },
+  flash: { frames: 2, opacity: 0.15 },
   // Camera
   punchIn: { frames: 10, easing: easeOutExpo },
   pullBack: { frames: 14, easing: easeInOutCubic },
@@ -103,6 +154,8 @@ export const motion = {
   press: { frames: 2, scale: 0.88, easing: easeInCubic },
   release: { frames: 5, easing: easeOutBack },
   ripple: { frames: 16, easing: easeOutExpo },
+  /** The most blur, in stage px, along the cursor's way at its fastest. */
+  cursorBlur: 4,
   /** The least time a result stays on screen, at rest, before the next action or the cut. */
   settle: 12,
 } as const

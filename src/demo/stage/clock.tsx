@@ -43,6 +43,11 @@ export function useSceneFrames(): number {
   return useScene().scene.frames
 }
 
+/** The scene's captions in the current cut, from the storyboard. */
+export function useSceneCaptions(): string[] {
+  return useScene().scene.captions
+}
+
 /** The frame within the whole film. It also works outside a scene, such as in an overlay of the stage. */
 export function useGlobalFrame(): number {
   const { playback } = useStage()

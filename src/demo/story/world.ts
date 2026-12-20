@@ -7,6 +7,8 @@ import {
   type JevSuggestion,
   type MergePlan,
   type OverviewActivity,
+  type Plan,
+  type PlanDetail,
   type RunRecord,
   type Ticket,
   totalTokens,
@@ -307,7 +309,7 @@ export function storyWorldAt(now: number): DemoWorld {
         state.attachments.map(({ at, ...attachment }) => ({ ...attachment, createdAt: iso(at) })),
       ]),
     ),
-    plans: plan ? { [BOARD]: [plan] } : {},
+    plans: plan ? { [BOARD]: [listed(plan)] } : {},
     planDetails: plan ? { [PLAN]: plan } : {},
     mergePlans: { [BOARD]: mergePlan(lumen) },
     agentSuggestions: Object.fromEntries(
@@ -324,6 +326,12 @@ export function storyWorldAt(now: number): DemoWorld {
     setup: storySetup('ready', iso(now)),
     agentServices: storyAgentServices(details, iso(now)),
   })
+}
+
+/** A plan as the board's list of them has it: without what only its own page shows. */
+function listed(detail: PlanDetail): Plan {
+  const { revisions: _revisions, comments: _comments, feedback: _feedback, tickets: _tickets, ...plan } = detail
+  return plan
 }
 
 /** The story's world at one of its moments. */

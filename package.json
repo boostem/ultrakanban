@@ -9,6 +9,8 @@
     "dev:api": "tsx watch --disable-warning=ExperimentalWarning server/index.ts",
     "dev:web": "vite",
     "build": "tsc -b && vite build",
+    "demo": "vite --config vite.demo.config.ts --open /demo.html",
+    "demo:build": "vite build --config vite.demo.config.ts",
     "start": "NODE_ENV=production node --experimental-strip-types --disable-warning=ExperimentalWarning server/index.ts",
     "test": "ULTRAKANBAN_DB=:memory: tsx --test --disable-warning=ExperimentalWarning \"server/**/*.test.ts\" \"src/**/*.test.ts\"",
     "typecheck": "tsc -b",

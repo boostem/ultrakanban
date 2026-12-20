@@ -17,6 +17,7 @@ type DemoHandle = {
   ready: Promise<void>
   idle(): Promise<void>
   start(): void
+  skipGap(): void
   cues(): Cue[]
 }
 
@@ -70,6 +71,7 @@ export function createSession({ cut, scene, seconds: start, render }: Params): S
     ready: playback.ready(),
     idle: () => playback.idle(),
     start: () => playback.play(),
+    skipGap: () => playback.skipGap(),
     cues: cueLog,
   }
   if (!render) playback.play()

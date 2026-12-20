@@ -1,0 +1,106 @@
+# Rendering the demo video
+
+`render.mjs` turns the demo page ([`src/demo`](../../src/demo/README.md)) into a silent MP4, one frame at a time. How long
+a frame takes to draw doesn't matter, so the video is smooth on any computer and the same on every run.
+
+```sh
+npm run demo:render -- --cut all            # both videos
+npm run demo:render -- --scene 01-hook      # one scene, to see how it came out
+```
+
+Both cuts take about 7 minutes on an ordinary computer, about 20 frames a second. It needs Node 22, `ffmpeg` with libx264 on `PATH`, and Chromium: `$CHROMIUM`, or the first of `chromium`,
+`chromium-browser` and `google-chrome` on `PATH`. Nothing is downloaded.
+
+## Options
+
+| option                   | what it does                                                                                          |
+| ------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `--cut long\|short\|all` | the cut (default `long`); `all` renders the long one and then the short one                           |
+| `--scene <id>`           | only that scene; also one that isn't in the film, such as `_clock`                                    |
+| `--from <s>`, `--to <s>` | only this part, in seconds of the film, or of the scene with `--scene`                                |
+| `--fps <n>`              | frames per second of the video (default 30, which the film is made in)                                |
+| `--scale <n>`            | draws this many times larger and scales down (default 1); 2 gives sharper text                        |
+| `--out <file.mp4>`       | where the video goes; not with `--cut all`                                                            |
+| `--no-build`             | uses `dist-demo` as it is, instead of building the page first                                         |
+| `--frames-dir <dir>`     | keeps the pictures, as `00000.png` and so on; `--cut all` makes a folder for each cut in it           |
+| `--poster <s>`           | also writes a picture of this moment, counted as `--from` is; with `--scale 2` it has the double size |
+| `--chapters`             | also writes the scenes and their start times, as YouTube reads them in a video's description          |
+
+YouTube only shows chapters when there are at least three, each of 10 seconds or more.
+
+## Where the files go
+
+| what is rendered      | where                                                         |
+| --------------------- | ------------------------------------------------------------- |
+| a whole cut           | `~/Videos/ultrakanban-demo-<cut>.mp4`                         |
+| `--scene`             | `out/<cut>-<scene id>.mp4` in the repository (ignored by git) |
+| `--from`, `--to`      | `out/<cut>-<from>-<to>.mp4`                                   |
+| `--scene` with a part | `out/<cut>-<scene id>-<from>-<to>.mp4`                        |
+
+Beside the video, with the same name:
+
+- `.cues.json`: the sound cues, `{ fps, frames, cut, cues: [{ frame, id, gain }] }`, with the frames counted from the
+  video's first one
+- `.png` with `--poster`, `.txt` with `--chapters`
+
+The video is called `.mp4.part` until it is complete, so a render that fails leaves the last good one alone.
+
+## How it works
+
+`render.mjs` reads the options and has the main loop, `film.mjs` drives the page, `in-page.mjs` is what runs inside it,
+`serve.mjs` serves `dist-demo` and `encode.mjs` runs ffmpeg. For each frame of the video the script:
+
+1. moves the page's clock on, which runs the timers that are due;
+2. runs the animation frames, once;
+3. waits until the page stands still;
+4. puts the CSS animations at the video's time;
+5. waits for `window.__demo.idle()`, takes the picture and hands it to ffmpeg.
+
+It takes plain screenshots (`Page.captureScreenshot`) of the system's Chromium. The stricter way, the
+`HeadlessExperimental.beginFrame` command of `chrome-headless-shell`, wasn't needed: the frames already come out the same.
+
+**The clock.** Playwright's fake clock replaces `Date`, the timers and `performance.now()` in the page and its iframes. It
+stands at Tuesday, 12 January 2027, 10:42 UTC when the page loads and only moves by the script. Every render starts at
+that time, also one with `--from`. Two things are done differently from `page.clock`'s own way:
+
+- It runs animation frames every 16 ms, which doesn't fit a frame of the video, so the film would skip one now and then.
+  `in-page.mjs` has a `requestAnimationFrame` that runs once per frame.
+- It rounds every step up to a whole millisecond, which adds up to a second per minute. The script gives it whole steps
+  to the video's own time.
+
+**Standing still.** Answers of the mock API, React's commits, observers and fonts run on real time. The page is ready when
+nothing in it has changed for three drawn frames, no request is open and no loading work is pending. While a scene loads
+(`useLoading`, such as an `AppFrame` starting the app), the clock moves on 10 ms at a time and the film stands still
+(`window.__demo.skipGap()`), so the clock runs a little ahead of the video after that. It always runs ahead by the same
+amount, because each of those steps waits until the page stands still.
+
+**CSS animations and transitions** run on real time too. Each one in `document.getAnimations()` is paused and set to the
+time since the frame it was first seen in. One that has reached its end is finished, so that the app gets its
+`transitionend` or `animationend`: a closing dialog waits for that.
+
+**What is switched off**, because it can't be set to a moment:
+
+- smooth scrolling (`behavior: 'smooth'`) jumps to its end
+- the text cursor doesn't blink
+
+Videos and animated pictures (GIF, animated WebP or SVG) play on real time: don't use them in a scene.
+
+**The render fails**, with the reason, when the page has an error, calls `console.error` or asks for anything that isn't
+its own. The browser, ffmpeg and the server are stopped however it ends, also on Ctrl+C.
+
+## When two renders differ
+
+The scene `_render-check` shows everything that has to follow the video's time: the film's frame, a CSS animation, a
+transition, an interval, an iframe's animation frames, and the date. Render it twice and compare:
+
+```sh
+npm run demo:render -- --scene _render-check --frames-dir out/a
+npm run demo:render -- --scene _render-check --frames-dir out/b --no-build
+diff -rq out/a out/b && echo same
+```
+
+- **It differs too:** the cause is the browser or this script. Look at which row of the first different frame it is.
+  A new Chromium or other fonts change the pictures, so only compare renders of the same computer.
+- **Only your scene differs:** compare its frames the same way, then look for what the clock doesn't reach in the place
+  where they differ: `Math.random()`, a worker, a video or animated picture, or work that ends at a time of its own and
+  isn't registered with `useLoading`.

@@ -7,7 +7,10 @@ out, too).
 ```sh
 npm run demo        # opens the preview, /demo.html
 npm run demo:build  # builds the page into dist-demo
+npm run demo:render -- --cut all  # renders both videos into ~/Videos
 ```
+
+[`scripts/demo-video`](../../scripts/demo-video/README.md) has the render script's options and how it works.
 
 ## The two cuts
 
@@ -50,7 +53,8 @@ to. Until a file exists, its row shows a `PlaceholderScene` (`data-placeholder` 
 
 A folder whose id starts with `_` is an extra scene that isn't in the film, opened with `?scene=`. It may have one of the
 two files, which is then used in both cuts. It is 8 seconds long, or as long as its file says with
-`export const seconds = 20`. `scenes/_clock` is an example of everything below.
+`export const seconds = 20`. `scenes/_clock` is an example of everything below, and `scenes/_render-check` is for
+testing the render script.
 
 ### The clock rule
 
@@ -167,4 +171,5 @@ What a script uses to drive the page. It describes the film that is open: with `
 | `ready`                         | a promise: the fonts have loaded and the first scene's loading work is done |
 | `idle()`                        | a promise: no scene, the hidden next one included, has loading work pending |
 | `start()`                       | starts playing                                                              |
+| `skipGap()`                     | the film stands still for the time since its last frame                     |
 | `cues()`                        | the sound cues so far                                                       |

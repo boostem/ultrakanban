@@ -27,6 +27,12 @@ type Rule = keyof typeof RULES
 /** The files that may break a rule, and which ones. */
 const ALLOWED: Record<string, Rule[]> = {
   'stage/clock.tsx': ['requestAnimationFrame'],
+  // Waits for the app to have loaded, before the scene starts.
+  'frame/app-entry.tsx': ['setTimeout'],
+  // The mock data's times are relative to now, as the app shows them.
+  'mock/builders.ts': ['Date.now'],
+  'mock/empty.ts': ['Date.now', 'new Date()'],
+  'mock/router.ts': ['Date.now'],
   'determinism.test.ts': Object.keys(RULES) as Rule[],
 }
 

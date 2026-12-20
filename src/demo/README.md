@@ -1,7 +1,7 @@
 # Demo video
 
-The launch trailer of ultrakanban, made from the real app on mock data. This folder, `demo.html` and
-`vite.demo.config.ts` are a page of their own: none of it is in the app's build (`src/app.css` keeps its Tailwind classes
+The launch trailer of ultrakanban, made from the real app on mock data. This folder, `demo.html`, `demo-app.html` and
+`vite.demo.config.ts` are pages of their own: none of it is in the app's build (`src/app.css` keeps its Tailwind classes
 out, too).
 
 ```sh
@@ -87,6 +87,11 @@ A scene is mounted one second before it starts, hidden and with its clock stoppe
 Use that time to load. `useLoading(promise)` makes the preview hold at the scene's frame 0 until the promise settles.
 Pass the same promise on every render (make it in `useState` or outside the component). A render isn't held: its script
 waits for `window.__demo.idle()` instead.
+
+### The app
+
+`frame/README.md` has the app in a scene: `AppFrame`, its camera and its named moves, and how a scene clicks and types in
+the app. `mock/README.md` has the data it shows.
 
 ## Design tokens
 

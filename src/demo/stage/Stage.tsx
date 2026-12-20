@@ -27,7 +27,7 @@ export function Stage({ session, scale, guides }: { session: Session; scale: num
           position: 'relative',
           width,
           height,
-          overflow: 'hidden',
+          overflow: 'clip',
           background: color.background.dark,
           transform: `scale(${scale})`,
           transformOrigin: '0 0',
@@ -54,7 +54,7 @@ function SceneLayer({ instance, visible }: { instance: SceneInstance; visible: b
         style={{
           position: 'absolute',
           inset: 0,
-          overflow: 'hidden',
+          overflow: 'clip',
           opacity: visible ? 1 : 0,
           zIndex: visible ? 1 : 0,
         }}

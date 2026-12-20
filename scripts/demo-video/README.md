@@ -1,6 +1,7 @@
 # Rendering the demo video
 
-`render.mjs` turns the demo page ([`src/demo`](../../src/demo/README.md)) into a silent MP4, one frame at a time. How long
+`render.mjs` turns the demo page ([`src/demo`](../../src/demo/README.md)) into an MP4, one frame at a time, and then
+mixes its sound ([below](#the-sound)). How long
 a frame takes to draw doesn't matter, so the video is smooth on any computer and the same on every run.
 
 ```sh
@@ -25,6 +26,12 @@ Both cuts take about 7 minutes on an ordinary computer, about 20 frames a second
 | `--frames-dir <dir>`     | keeps the pictures, as `00000.png` and so on; `--cut all` makes a folder for each cut in it           |
 | `--poster <s>`           | also writes a picture of this moment, counted as `--from` is; with `--scale 2` it has the double size |
 | `--chapters`             | also writes the scenes and their start times, as YouTube reads them in a video's description          |
+| `--no-audio`             | leaves the video silent                                                                               |
+| `--no-music`             | the sound effects only                                                                                |
+| `--music`                | the music also under a part (`--scene`, `--from`, `--to`), which has none otherwise                   |
+| `--require-music`        | stops when `music.json` or its file is missing, instead of warning; implies `--music`                 |
+| `--audio-only`           | no render: mixes the sound again for the video that is there, from its `.cues.json`                   |
+| `--audio-dir <dir>`      | reads `sfx.json` and `music.json` from there instead of `src/demo/audio`                              |
 
 YouTube only shows chapters when there are at least three, each of 10 seconds or more.
 
@@ -39,16 +46,49 @@ YouTube only shows chapters when there are at least three, each of 10 seconds or
 
 Beside the video, with the same name:
 
-- `.cues.json`: the sound cues, `{ fps, frames, cut, cues: [{ frame, id, gain }] }`, with the frames counted from the
-  video's first one
+- `.cues.json`: the sound cues, `{ fps, frames, cut, start, cues: [{ frame, id, gain }] }`, with the frames counted from
+  the video's first one; `start` is where the video begins in the cut, in seconds
 - `.png` with `--poster`, `.txt` with `--chapters`
 
 The video is called `.mp4.part` until it is complete, so a render that fails leaves the last good one alone.
 
+## The sound
+
+`audio.mjs` mixes it after the frames are encoded, from two manifests in `src/demo/audio` (or `--audio-dir`). Both
+may be missing: the render then says what is, and goes on with what there is.
+
+- **`sfx.json`**: `{ "<SoundId>": { "file": "sfx/<id>.ogg", "gain": 0.8 } }`, the files relative to it. The ids are
+  `SOUND_IDS` in `src/demo/audio/ids.ts`. A cue whose sound has no file is left out, with one warning per id.
+- **`music.json`**: `{ "file": "music/track.m4a", "bpm": 120, "start": { "long": 0, "short": 32 }, "gain": 0.5, … }`
+  and the track's title, artist and license. The file is at 120 BPM with its first downbeat at 0; `start` is where
+  each cut begins in it, in seconds (a whole number of bars).
+
+The mix:
+
+1. **Effects.** Each sound is decoded once by ffmpeg to 48 kHz stereo float samples and added, in Node, into one buffer
+   as long as the video, at each cue's time (`frame / fps`) and gain (the cue's times the file's).
+2. **Music.** From `start[cut]` plus where the video begins in the cut, at its gain, as long as the video, with a 50 ms
+   fade in and a 1.5 s fade out. A part of a cut has it only with `--music`.
+3. **Master.** The two together, then `loudnorm` to −14 LUFS integrated in two passes: the first measures, the second
+   applies the measured values (`linear=true`), so every run gives the same sound. Its true peak is aimed at −2 dBTP,
+   so that it is at most −1.5 dBTP after the AAC encoder. AAC at 192 kb/s, 48 kHz stereo, muxed in with the video
+   stream copied as it is.
+
+**Testing it** without the real sounds: `test-sounds.mjs` writes stand-ins, a short sine beep of its own pitch for each
+id and a click track at 120 BPM (louder on each bar's first beat) as the music.
+
+```sh
+node scripts/demo-video/test-sounds.mjs out/sounds
+npm run demo:render -- --scene _clock --music --audio-dir out/sounds
+ffmpeg -i out/long-_clock.mp4 -af ebur128=peak=true -f null -    # −14 LUFS, a peak of −1.5 dB or under
+```
+
+`_clock` has a `tick` on every beat, which comes out on the music's clicks.
+
 ## How it works
 
 `render.mjs` reads the options and has the main loop, `film.mjs` drives the page, `in-page.mjs` is what runs inside it,
-`serve.mjs` serves `dist-demo` and `encode.mjs` runs ffmpeg. For each frame of the video the script:
+`serve.mjs` serves `dist-demo`, `encode.mjs` runs ffmpeg and `audio.mjs` mixes the sound. For each frame of the video the script:
 
 1. moves the page's clock on, which runs the timers that are due;
 2. runs the animation frames, once;

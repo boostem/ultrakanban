@@ -33,6 +33,14 @@ const ALLOWED: Record<string, Rule[]> = {
   'mock/builders.ts': ['Date.now'],
   'mock/empty.ts': ['Date.now', 'new Date()'],
   'mock/router.ts': ['Date.now'],
+  // Shows that the render script holds these still, for the app's sake.
+  'scenes/_render-check/long.tsx': [
+    'setInterval',
+    'requestAnimationFrame',
+    'new Date()',
+    'a CSS transition',
+    'a CSS animation',
+  ],
   'determinism.test.ts': Object.keys(RULES) as Rule[],
 }
 

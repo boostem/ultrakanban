@@ -44,7 +44,8 @@ const AGENTS = beats(12)
 // 3. 7–8 s: the camera on the header, landing at 7 s as the switch turns green.
 const HEADER_IN = beats(14) - motion.punchIn.frames
 const SWITCH = beats(14)
-const CALLOUT = SWITCH - 12
+// Early enough to be up for its reading time before the cut.
+const CALLOUT = SWITCH - 16
 
 /*
  * The page is taller than the frame, so it scrolls, as a person would: down to the Claude step while the camera glides

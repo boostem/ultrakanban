@@ -33,8 +33,8 @@ const CHIPS = beats(13)
 const STEP_BACK = CHIPS - motion.pullBack.frames
 const CAPTION = beats(12)
 
-/** How much of the field's width its close-up frames, in the app's px: the address and the label above it. */
-const FIELD_WIDTH = 340
+/** How much of the field's width its close-up frames, in the app's px: the label, the address and its hint, in the left area. */
+const FIELD_WIDTH = 440
 
 /**
  * Where each banner stands under the one before, from the phone's top, in stage px. The first one drops in from above
@@ -57,6 +57,8 @@ export default function NotificationsLong() {
   // Only the top of the phone is shown: its banners drop in from the top edge.
   const phoneTop: Rect = { x: 0, y: 0, width: PHONE.width, height: 600 }
   // Set well back, so that its coming up is a punch-in.
+  const phoneCloser: Rect = { ...phoneTop, height: 500 }
+  const closer: Rect = { x: right.x - 64, y: right.y, width: right.width + 64, height: right.height }
   const setBack: Rect = { x: right.x + 96, y: right.y + 128, width: right.width - 192, height: right.height - 256 }
 
   const settings = useFrameHandle('settings')
@@ -77,6 +79,8 @@ export default function NotificationsLong() {
   const phoneCamera = useCamera('phone', [
     { at: 0, to: phoneTop, area: setBack },
     { at: PHONE_IN, to: phoneTop, area: right },
+    // Closer as the settings step back: the banners widen to the safe area's edge and stay where they are.
+    { at: STEP_BACK, to: phoneCloser, area: closer, frames: motion.pullBack.frames },
   ])
 
   useTimeline([
@@ -89,7 +93,8 @@ export default function NotificationsLong() {
   // The phone's pane and the settings' pane on the stage, for what is drawn over them.
   const phone = project(phoneCamera, PHONE_SCREEN)
   const pane = project(settingsCamera, DESKTOP_SCREEN)
-  const shown = interpolate(frame, [PHONE_IN, PHONE_IN + motion.snap.frames], [0, 1], motion.snap)
+  // From the frame before its move, so that the move is seen from its start.
+  const shown = interpolate(frame, [PHONE_IN - 1, PHONE_IN - 1 + motion.snap.frames], [0, 1], motion.snap)
   const dimmed = interpolate(frame, [STEP_BACK, CHIPS], [0, 1], motion.pullBack)
   const frames = { world, actor: PERSON, route: `/b/${BOARD}` }
   return (

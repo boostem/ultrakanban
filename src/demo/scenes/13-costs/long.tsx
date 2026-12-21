@@ -39,7 +39,9 @@ const PUNCH_USAGE = beats(6) - motion.punchIn.frames
 // 2. 3.5–7 s: a cut to the chart, scrolled to as it lands (the page is only there a frame later); the table comes up
 //    from 5 s, landing at 5.5 s, and sorts by cost at 6.5 s.
 const CUT = beats(7)
-const TABLE_AT = beats(11) - motion.pullBack.frames
+/** The pull-back to the table, a little slower than usual: it starts within 5 s of the scene's first move. */
+const TABLE_MOVE = motion.pullBack.frames + 3
+const TABLE_AT = beats(11) - TABLE_MOVE
 const TABLE_LANDS = beats(11)
 const SORT = beats(13)
 /** Where the callouts go on the chart and on the table: their labels land on a beat's end, and stay for their reading time. */
@@ -93,7 +95,12 @@ export default function CostsLong() {
     { at: PUNCH_CARD, to: targets.card, area: above, maxScale: 2.6 },
     { at: PUNCH_USAGE, to: usage ?? targets.usageValue, area: above },
     { at: CUT, to: CHART_SHOT, area: roomy, move: 'cut' },
-    { at: TABLE_AT, to: tableShot ? lifted(tableShot, SCROLL.table - SCROLL.chart) : targets.table, area: stage },
+    {
+      at: TABLE_AT,
+      to: tableShot ? lifted(tableShot, SCROLL.table - SCROLL.chart) : targets.table,
+      area: stage,
+      frames: TABLE_MOVE,
+    },
     { at: PUNCH_BARS, to: barsShot ? lifted(barsShot, -SCROLL.table) : targets.session, area: roomy },
   ])
   const tilt = interpolate(frame, [0, PUNCH_CARD], [1, 0], motion.glide)
@@ -104,7 +111,7 @@ export default function CostsLong() {
     { at: PUNCH_USAGE, run: () => playSound('whoosh') },
     { at: CUT - 1, run: () => app.navigate(USAGE_ROUTE) },
     { at: CUT, run: () => playSound('hit') },
-    ...scrollSteps(app, TABLE_AT, motion.pullBack.frames, SCROLL.chart, SCROLL.table),
+    ...scrollSteps(app, TABLE_AT, TABLE_MOVE, SCROLL.chart, SCROLL.table),
     { at: TABLE_AT, run: () => playSound('whoosh') },
     ...scrollSteps(app, PUNCH_BARS, motion.punchIn.frames, SCROLL.table, SCROLL.top),
     { at: PUNCH_BARS, run: () => playSound('whoosh') },

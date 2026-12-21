@@ -682,6 +682,13 @@ export const MIGRATIONS = [
   ALTER TABLE token_usage ADD COLUMN plan_id TEXT REFERENCES plans(id) ON DELETE SET NULL;
   CREATE INDEX token_usage_plan ON token_usage(plan_id) WHERE plan_id IS NOT NULL;
   `,
+  // Repeating tickets: the setting as JSON {schedule, timeZone, end}, how many times the ticket was sent back, and when
+  // repeat was turned on or its schedule or time zone last changed.
+  `
+  ALTER TABLE tickets ADD COLUMN repeat TEXT;
+  ALTER TABLE tickets ADD COLUMN repeat_runs INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE tickets ADD COLUMN repeat_since TEXT;
+  `,
 ]
 
 export const databasePath = process.env.ULTRAKANBAN_DB ?? 'data/ultrakanban.db'

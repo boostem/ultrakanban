@@ -168,6 +168,12 @@ person reads it and closes the ticket. Open a pull request only if the ticket al
 **A parent whose sub-tickets are all finished needs no pull request either** when nothing is left to do: check the
 sub-tickets did what it asked, then submit it with a summary as the comment and no `pullRequest`.
 
+**Repeating tickets** (`repeat` set) are worked again each time the board sends them back from the done column. When
+`repeat.runs` is above 0, the activity before the latest `repeated` entry is from earlier runs: background, not work
+done for this run. Do the work again from the current default branch, on a new branch with a new name and a new pull
+request. With nothing to change, or research rather than a code change as the result, submit it with no `pullRequest`
+and a `comment` on what you checked, what you found and did not find, and why.
+
 ## 7. Answer review feedback
 
 After submitting, check both places for feedback until the pull request is merged or you are told to stop.
@@ -268,6 +274,17 @@ curl -s -X POST $KANBAN/api/boards/$BOARD/tickets \
   -H 'Content-Type: application/json' -H "X-Actor: $ME" \
   -d '{"title":"...","description":"markdown, use - [ ] for steps","column":"Todo","priority":"high","tags":["bug"],"agentModel":"sonnet","agentEffort":"medium"}'
 ```
+
+To have a ticket worked again and again, add `repeat`: a `schedule`, either an interval
+(`{"kind":"interval","every":2,"unit":"weeks"}`; `minutes`, `hours`, `days`, `weeks` or `months`) or a five-field cron
+expression (`{"kind":"cron","expression":"0 9 * * 1"}`, Mondays at 9:00); optionally a `timeZone` (IANA name, else the
+server's) and an `end` (`{"after":5}` repeats or `{"on":"2027-06-30"}`, else never):
+
+```json
+"repeat": { "schedule": { "kind": "cron", "expression": "0 9 * * 1" }, "timeZone": "Europe/Berlin" }
+```
+
+It goes back to Todo only from the done column, and can't be a sub-ticket or have any.
 
 ### Choosing the model and effort
 

@@ -1,4 +1,4 @@
-import { ArchiveIcon, CircleOffIcon, LayersIcon, ListFilterIcon, RepeatIcon, UserRoundXIcon, XIcon } from 'lucide-react'
+import { CircleOffIcon, LayersIcon, ListFilterIcon, RepeatIcon, UserRoundXIcon, XIcon } from 'lucide-react'
 import { PriorityIcon } from '@/components/common/PriorityIcon'
 import { ColorDot } from '@/components/common/TagChip'
 import { UserAvatar } from '@/components/common/UserAvatar'
@@ -29,13 +29,9 @@ const keepOpen = (event: Event) => event.preventDefault()
 interface FilterMenuProps {
   filter: TicketFilter
   onChange: (filter: TicketFilter) => void
-  /** Tickets archived for having been done a while; the menu only offers to show them when there are some. */
-  archivedCount: number
-  showArchived: boolean
-  onShowArchivedChange: (showArchived: boolean) => void
 }
 
-export function FilterMenu({ filter, onChange, archivedCount, showArchived, onShowArchivedChange }: FilterMenuProps) {
+export function FilterMenu({ filter, onChange }: FilterMenuProps) {
   const { detail, assignees, ticketsById } = useBoardContext()
   const models = modelsOf([...ticketsById.values()])
   const count = activeFilterCount(filter)
@@ -193,20 +189,6 @@ export function FilterMenu({ filter, onChange, archivedCount, showArchived, onSh
             <RepeatIcon className="text-muted-foreground" />
             Repeating
           </DropdownMenuCheckboxItem>
-          {archivedCount > 0 && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuCheckboxItem
-                checked={showArchived}
-                onSelect={keepOpen}
-                onCheckedChange={(checked) => onShowArchivedChange(checked === true)}
-              >
-                <ArchiveIcon className="text-muted-foreground" />
-                Show archived
-                <span className="ml-auto text-xs text-muted-foreground tabular-nums">{archivedCount}</span>
-              </DropdownMenuCheckboxItem>
-            </>
-          )}
           {count > 0 && (
             <>
               <DropdownMenuSeparator />

@@ -53,7 +53,8 @@ agent draft it, comment on it and have it revise it as often as you like:
 
 1. The agent loop picks the plan up between its tickets' feedback and claiming a new ticket (`PLANS=1`, the default),
    and runs claude on it at `PLAN_EFFORT` (`high` by default) with the plan's model or the board's. The run reads the
-   repository but changes nothing in it, and posts the plan's first revision: a markdown write-up and a proposal.
+   repository but changes nothing in it, and posts the plan's first revision: a markdown write-up and a proposal. A
+   goal that calls for recurring work can get [repeating tickets](#repeating-tickets), created with their schedule.
 2. On the plan's page, comment on any block of the write-up (the + beside it, or select text) or on any proposed
    ticket. Comments are drafts until you **Send feedback**; then the agent answers each one, in its thread, in a new
    revision. Runs on a plan carry on one claude session, so a revision doesn't explore the repository all over again.

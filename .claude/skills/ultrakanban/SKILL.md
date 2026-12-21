@@ -379,7 +379,13 @@ change no code while planning: read the repository as much as you need, nothing 
         "agentEffort": "medium"
       },
       { "key": "T2", "title": "Settings toggle", "description": "…", "epic": "E1", "blockedBy": ["T1", "#12"] },
-      { "key": "T3", "title": "Toggle docs", "description": "…", "parent": "T2" }
+      { "key": "T3", "title": "Toggle docs", "description": "…", "parent": "T2" },
+      {
+        "key": "T4",
+        "title": "Monthly dependency update",
+        "description": "…",
+        "repeat": { "schedule": { "kind": "cron", "expression": "0 9 1 * *" }, "timeZone": "Europe/Berlin" }
+      }
     ],
     "questions": ["Should the theme follow the system setting by default?"]
   },
@@ -397,6 +403,13 @@ change no code while planning: read the repository as much as you need, nothing 
   Colors: gray, red, orange, amber, green, teal, blue, indigo, violet, pink. `priority`: none, low, medium, high,
   urgent. `estimate`: S, M, L. `agentModel`/`agentEffort`: set them on every ticket, from what that ticket takes (see
   "Choosing the model and effort"), unless the board routes with Jev.
+- **`repeat`** makes a ticket repeat, such as a monthly dependency update: `{ "schedule", "timeZone"?, "end"? }`, as
+  on any ticket. `schedule` is `{ "kind": "cron", "expression": "0 9 1 * *" }` (five fields: here 09:00 on the 1st of
+  each month) or `{ "kind": "interval", "every": 2, "unit": "weeks" }` (minutes, hours, days, weeks or months, counted
+  from when it is done); `end` is `{ "after": 5 }` repeats or `{ "on": "YYYY-MM-DD" }`. Propose one only when the goal
+  calls for recurring work, and say in the body how often it runs and why. For set times, use the time zone the goal
+  gives; if it gives none, leave `timeZone` out and say in the body that the server's applies. The first run isn't
+  scheduled: it is worked like any other new ticket. A repeating ticket can't have a `parent` or sub-tickets.
 - **Granularity**: `coarse` is a handful of big tickets; `balanced` is tickets one agent run can finish in one pull
   request; `fine` is small, independent steps that can run in parallel.
 - Each ticket is worked later by an agent that never saw the plan: its description must stand on its own, with

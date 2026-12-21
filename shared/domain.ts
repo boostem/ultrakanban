@@ -859,8 +859,9 @@ export interface Ticket {
   /** When the ticket entered its current column. */
   movedAt: string
   /**
-   * Whether it is archived: it has been in the board's done column for longer than the board's `archiveDoneDays`, or
-   * was archived with the rest of its column (`POST /columns/:id/archive`) and hasn't moved since.
+   * Whether it is archived: it has been in the board's done column for longer than the board's `archiveDoneDays`
+   * (counted from when it was unarchived, if it was), or was archived, on its own (`POST /tickets/:id/archive`) or with
+   * the rest of its column (`POST /columns/:id/archive`), and hasn't been moved or unarchived since.
    */
   archived: boolean
   /**
@@ -1258,10 +1259,14 @@ export type Activity =
   | ActivityBase<'moved', { from: string; to: string }>
   | ActivityBase<'claimed', { assignee: string }>
   | ActivityBase<'released', { assignee: string }>
-  /** Archived with the rest of `column` (`POST /columns/:id/archive`). */
-  | ActivityBase<'archived', { column: string }>
   /** A repeating ticket was sent back to be worked again, by `schedule` or a person; `run` is `Repeat.runs` since. */
   | ActivityBase<'repeated', { run: number }>
+  /**
+   * Archived in `column`: with the rest of it (`POST /columns/:id/archive`), or on its own when `single`
+   * (`POST /tickets/:id/archive`, or the bulk update).
+   */
+  | ActivityBase<'archived', { column: string; single?: true }>
+  | ActivityBase<'unarchived', { column: string }>
   /** `pullRequestComment`: the URL of the same comment posted on the pull request. */
   | ActivityBase<'comment', { body: string; pullRequestComment?: string }>
   | ActivityBase<'plan', { body: string; estimate: TicketSize; held: boolean }>
@@ -1282,6 +1287,7 @@ export const ACTIVITY_TYPES = [
   'released',
   'archived',
   'repeated',
+  'unarchived',
   'comment',
   'plan',
   'approved',

@@ -124,7 +124,8 @@ export default function SetupLong() {
     { rect: app.rect(targets.claude), from: CLAUDE },
     { rect: app.rect(targets.agents), from: AGENTS },
   ]
-  const switchRect = app.rect(targets.agentsSwitch)
+  // In any state: the callout's label is drawn before the switch turns green, and lands as it does.
+  const switchRect = app.rect(targets.agentsSwitchAnyState)
   const push = interpolate(frame, [0, CUT], [1, 1.05])
   const terminal: Rect = {
     x: safe.x + (safe.width - 1360) / 2,

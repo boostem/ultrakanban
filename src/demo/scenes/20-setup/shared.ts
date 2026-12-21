@@ -30,6 +30,8 @@ export const targets = {
   claude: 'main section:nth-of-type(5)',
   /** The header's agents switch, once the supervisor has reported. */
   agentsSwitch: { role: 'button', name: 'Stop the agents' },
+  /** The same switch in any state ("Start the agents", "Stop or restart the agents", "Stop the agents"). */
+  agentsSwitchAnyState: { role: 'button', name: 'the agents' },
 } as const satisfies Record<string, Target>
 
 /** The stage px at the bottom of the safe area that the camera leaves to the captions and the scene's scrim. */

@@ -4,6 +4,8 @@
 - **Columns**: add, rename, recolor, reorder by drag or menu, WIP limits, delete (optionally moving tickets)
 - **Tickets**: markdown description in a rich editor (headings, lists, checklists, code, links), priority,
   assignee, due date, tags, comments, full activity history, shareable links (`?ticket=<id>`)
+- **Repeating tickets**: send a finished ticket back to be worked again after an interval, on set days or by a cron
+  expression (see [Repeating tickets](agents.md#repeating-tickets))
 - **View**: search, filter by priority/tag/assignee, sort by manual order, priority, due date, recency or title
   (saved per board)
 - **Attachments**: screenshots, screen recordings and any other files (archives, logs) on tickets (upload, drag and

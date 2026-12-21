@@ -6,7 +6,7 @@
   assignee, due date, tags, comments, full activity history, shareable links (`?ticket=<id>`)
 - **Repeating tickets**: send a finished ticket back to be worked again after an interval, on set days or by a cron
   expression (see [Repeating tickets](agents.md#repeating-tickets))
-- **View**: search, filter by priority/tag/assignee, sort by manual order, priority, due date, recency or title
+- **View**: search, filter by priority/tag/assignee/repeating, sort by manual order, priority, due date, recency or title
   (saved per board)
 - **Attachments**: screenshots, screen recordings and any other files (archives, logs) on tickets (upload, drag and
   drop or paste); screenshots and recordings are shown in the ticket and its activity, other files are downloads
@@ -17,6 +17,9 @@
   see which fail, and the ticket lists the failing checks with links and an excerpt of why they failed
 - **Sub-tickets**: agents split a big ticket into sub-tickets that link back to it; its card shows how many are done,
   and the agent comes back to it only once they all are
+- **Repeating tickets**: a ticket can go back from Done to be worked again after a number of minutes, hours, days, weeks
+  or months, on set days at a time, or by a cron expression, until a date, for a number of times or for good. A teal badge
+  shows its schedule, and **Run now** sends it back right away
 - **Epics**: group the tickets of a larger feature, sub-tickets included, in a bar above the columns with each epic's
   progress; click one to see only its tickets (filter by epic), or select several tickets and set their epic in one go. An epic is done once all its tickets are, and agents filing several
   tickets for one feature put them in an epic

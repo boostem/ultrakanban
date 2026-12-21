@@ -31,6 +31,7 @@ const FIELD_LABELS: Record<string, string> = {
   agentEffort: 'agent effort',
   agentModel: 'agent model',
   tags: 'tags',
+  repeat: 'repeat setting',
 }
 
 const PULL_REQUEST_EVENTS = {
@@ -95,7 +96,7 @@ function describe(entry: Exclude<Activity, { type: 'comment' | 'plan' | 'attachm
     case 'unarchived':
       return <>unarchived this</>
     case 'repeated':
-      return <>sent this back to be worked again (repeat {entry.data.run})</>
+      return <>sent this back to run again (run {entry.data.run})</>
     case 'approved':
       return <>approved the plan{entry.data.estimate && <> (size {entry.data.estimate})</>}</>
     case 'stopped':

@@ -67,8 +67,8 @@
   per completed ticket
 - **Archiving**: archived tickets are listed in a compact **Archived** lane next to the done column, which folds to a
   strip, so the done column and the board agents read stay small. Drag a ticket into the lane to archive it and back
-  out to unarchive it, use the ticket's menu or a bulk change, or, per board, have tickets archived once they have been
-  done for a number of days. Search and filters apply to the lane too
+  out to unarchive it, use the ticket's menu or a bulk change, or have tickets archived once they have been done for a number
+  of days: 31 by default, set per board (empty means never). Search and filters apply to the lane too
 - **Overview**: a dashboard across all boards (`/overview`): which agents are working on what right now, time
   worked, tokens used and tickets completed per agent, activity, work time and token usage per day (by type and by model, e.g. Opus or Haiku), per-board counts
   and a cross-board feed; stale or duplicate agents can be cleared from it

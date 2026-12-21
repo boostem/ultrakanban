@@ -867,6 +867,25 @@ describe('archiving done tickets', () => {
     assert.equal((await later(8, () => call<Ticket>('GET', `/tickets/${done.id}`))).body.archived, true)
   })
 
+  test('archives after 31 days on a new board, and never with null', async () => {
+    const { body: created } = await call<BoardDetail['board']>('POST', '/boards', { name: 'New' })
+    assert.equal(created.archiveDoneDays, 31)
+
+    await call('PATCH', `/boards/${boardId}`, { doneColumn: 'Done' })
+    const done = await addTicket({ title: 'Done', column: 'Doing' })
+    await call('POST', `/tickets/${done.id}/move`, { column: 'Done', force: true })
+    const archivedAfter = async (days: number) =>
+      (await later(days, () => call<Ticket>('GET', `/tickets/${done.id}`))).body.archived
+    assert.equal(await archivedAfter(30), false)
+    assert.equal(await archivedAfter(32), true)
+
+    const updated = await call<BoardDetail['board']>('PATCH', `/boards/${boardId}`, { archiveDoneDays: null })
+    assert.equal(updated.body.archiveDoneDays, null)
+    assert.equal(await archivedAfter(32), false)
+    const never = await call<BoardDetail['board']>('POST', '/boards', { name: 'Never', archiveDoneDays: null })
+    assert.equal(never.body.archiveDoneDays, null)
+  })
+
   test('counts from when the ticket entered the done column, and never archives without the setting', async () => {
     const old = await addTicket({ title: 'Old', column: 'Doing' })
     await later(30, async () => {

@@ -641,7 +641,8 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
                 </div>
                 <Hint>
                   Moves tickets that have been in the done column that long to the Archived lane next to it, and leaves
-                  them out of the board agents read. Leave empty to only archive tickets by hand.
+                  them out of the board agents read. The default is 31 days; leave empty to never archive them
+                  automatically.
                 </Hint>
               </div>
             </Group>

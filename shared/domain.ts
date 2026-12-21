@@ -56,6 +56,8 @@ export const AGENT_DEFAULTS = {
   ciModel: 'sonnet',
   ciEffort: 'medium',
 } as const
+/** Days after which a new board archives the tickets in its done column (`archiveDoneDays`). */
+export const DEFAULT_ARCHIVE_DONE_DAYS = 31
 /** Most runs a board's agent can work at once; each one needs its own git worktree and counts against Claude usage. */
 export const AGENT_MAX_CONCURRENCY = 8
 

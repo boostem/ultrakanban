@@ -565,7 +565,7 @@ interface BoardSummary {
   autoMerge: boolean // the server merges pull requests in review once they are ready (see Pull request workflow)
   ignoreBillingFailures: boolean // auto-merge ignores checks that failed only because of billing (see Pull request workflow)
   deleteMergedBranches: boolean // the server deletes pull requests' branches once they are merged (see Pull request workflow)
-  archiveDoneDays: number | null // days in the done column after which tickets are archived, 1-3650 (never when null)
+  archiveDoneDays: number | null // days in the done column after which tickets are archived, 1-3650; 31 on a new board (never when null)
   approvalSize: 'S' | 'M' | 'L' | null // smallest estimate at which the agent waits for approval of its plan (never when null)
   notifyUrl: string | null // where to notify people when a ticket needs them: ntfy, Discord or webhook URL (see Boards)
   agentCleanupRequestedAt: string | null // when someone last asked its agent to clear its build output (see Disk usage)
@@ -631,7 +631,8 @@ A ticket with `agentUltracode` on is worked with Claude Code's `ultracode` setti
 '{"ultracode":true}'`): its runs orchestrate multi-agent workflows for the work, which is more thorough but uses many
 times the tokens. Runs only to fix merge conflicts or failing CI never use it.
 
-With `archiveDoneDays` set, tickets that have been in the board's done column for longer than that many days are
+`archiveDoneDays` is 31 by default: a board created without it gets 31, and `null` means never. With it set, tickets that have been
+in the board's done column for longer than that many days are
 archived (`archived: true`): `GET /boards/:boardId` leaves them out, so the board agents read stays small, and says
 how many it left out in `archivedCount`. `?archived=true` includes them (and `archivedCount` is then 0). They are still
 returned by `GET /boards/:boardId/tickets` (search with `q` included), `GET /tickets/:ticketId` and the board export.

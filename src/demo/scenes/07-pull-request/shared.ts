@@ -1,11 +1,10 @@
 import type { PullRequest, Ticket } from '@shared/domain'
 import type { Rect } from '../../frame/camera'
 import { ago, boardDetail } from '../../mock/builders'
-import type { Handlers } from '../../mock/router'
 import { withBoard, type DemoWorld } from '../../mock/world'
 import { space } from '../../stage/tokens'
 import { BOARD, NUMBERS, TICKETS } from '../../story/ids'
-import { columnId, jevSuggestion, storyWorldAt } from '../../story/world'
+import { columnId, storyWorldAt } from '../../story/world'
 
 /*
  * What both cuts of the scene share: the world's changes and the targets. The scene follows #66 (the app shell) as the
@@ -126,9 +125,4 @@ export function reviewWorld(checks: 'pending' | 'passing'): DemoWorld {
   const world = openingWorld()
   const submitted = submit(world)
   return checks === 'pending' ? submitted : pass(submitted)
-}
-
-/** The ticket's dialog asks for Jev's pick as it opens, for a ticket that has none yet to show. */
-export const handlers: Handlers = {
-  'POST /boards/:boardId/jev-suggestion': () => ({ status: 200, json: jevSuggestion }),
 }

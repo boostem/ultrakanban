@@ -10,7 +10,7 @@ import { useFrame, useTimeline } from '../../stage/clock'
 import { beats, interpolate } from '../../stage/motion'
 import { color, motion, radius } from '../../stage/tokens'
 import { BOARD, PERSON } from '../../story/ids'
-import { banners, CAMERA_ROOM, openingWorld, targets, useAppAnimationsSettled, useSettingsOpened } from './shared'
+import { banners, CAMERA_ROOM, openingWorld, targets, useSettingsOpened } from './shared'
 
 /*
  * The long cut, 8 seconds, in two frames side by side: the board's real settings on the left, on Notifications with
@@ -33,8 +33,14 @@ const CHIPS = beats(13)
 const STEP_BACK = CHIPS - motion.pullBack.frames
 const CAPTION = beats(12)
 
-/** Where each banner stands under the one before, from the phone's top, in stage px. */
-const STACK = [0, 248, 496] as const
+/** How much of the field's width its close-up frames, in the app's px: the label, the address and its hint, in the left area. */
+const FIELD_WIDTH = 440
+
+/**
+ * Where each banner stands under the one before, from the phone's top, in stage px. The first one drops in from above
+ * its place: it starts low enough to stay inside the safe area on the way.
+ */
+const STACK = [40, 288, 536] as const
 
 const PHONE_SCREEN = { x: 0, y: 0, ...PHONE } as const
 const DESKTOP_SCREEN = { x: 0, y: 0, ...DESKTOP } as const
@@ -50,16 +56,22 @@ export default function NotificationsLong() {
   const right: Rect = { x: safe.x + 1120, y: safe.y, width: safe.width - 1120, height: above + 56 }
   // Only the top of the phone is shown: its banners drop in from the top edge.
   const phoneTop: Rect = { x: 0, y: 0, width: PHONE.width, height: 600 }
-  const setBack: Rect = { x: right.x + 48, y: right.y + 64, width: right.width - 96, height: right.height - 128 }
+  // Set well back, so that its coming up is a punch-in.
+  const phoneCloser: Rect = { ...phoneTop, height: 500 }
+  const closer: Rect = { x: right.x - 64, y: right.y, width: right.width + 64, height: right.height }
+  const setBack: Rect = { x: right.x + 96, y: right.y + 128, width: right.width - 192, height: right.height - 256 }
 
   const settings = useFrameHandle('settings')
   useSettingsOpened(settings)
-  useAppAnimationsSettled('settings')
+  // The label and the start of the field under it, closer than the section's text: stepping back to that is a zoom.
+  const label = settings.rectInFrame(targets.label)
+  const hint = settings.rectInFrame(targets.hint)
+  const field = label && hint ? { ...label, width: FIELD_WIDTH, height: hint.y + hint.height - label.y } : null
 
   const settingsCamera = useCamera('settings', [
     { at: 0, to: targets.dialog, area: left },
     // The field with its label and its hint: where the address goes.
-    { at: FIELD_IN, to: [targets.label, targets.hint], area: left, maxScale: 2.4 },
+    { at: FIELD_IN, to: field ?? [targets.label, targets.hint], area: left, maxScale: 2.4 },
     // The section's description: when it sends.
     { at: SECTION_IN, to: targets.section, area: left },
     { at: STEP_BACK, to: targets.dialog, area: left },
@@ -67,6 +79,8 @@ export default function NotificationsLong() {
   const phoneCamera = useCamera('phone', [
     { at: 0, to: phoneTop, area: setBack },
     { at: PHONE_IN, to: phoneTop, area: right },
+    // Closer as the settings step back: the banners widen to the safe area's edge and stay where they are.
+    { at: STEP_BACK, to: phoneCloser, area: closer, frames: motion.pullBack.frames },
   ])
 
   useTimeline([
@@ -79,7 +93,8 @@ export default function NotificationsLong() {
   // The phone's pane and the settings' pane on the stage, for what is drawn over them.
   const phone = project(phoneCamera, PHONE_SCREEN)
   const pane = project(settingsCamera, DESKTOP_SCREEN)
-  const shown = interpolate(frame, [PHONE_IN, PHONE_IN + motion.snap.frames], [0, 1], motion.snap)
+  // From the frame before its move, so that the move is seen from its start.
+  const shown = interpolate(frame, [PHONE_IN - 1, PHONE_IN - 1 + motion.snap.frames], [0, 1], motion.snap)
   const dimmed = interpolate(frame, [STEP_BACK, CHIPS], [0, 1], motion.pullBack)
   const frames = { world, actor: PERSON, route: `/b/${BOARD}` }
   return (

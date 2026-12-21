@@ -8,7 +8,7 @@ import { interpolate } from '../../stage/motion'
 import { motion } from '../../stage/tokens'
 import { PERSON } from '../../story/ids'
 import { BeatChip } from './BeatChip'
-import { inBeat, STARTS, useAppAnimationsSettled, workingWorld, useRoom } from './shared'
+import { inBeat, STARTS, workingWorld, useRoom } from './shared'
 import { BOARD } from '../../story/ids'
 
 /*
@@ -28,7 +28,6 @@ const SHOT_HEIGHT = 340
 export function Phone() {
   const frame = useFrame()
   const [world] = useState(workingWorld)
-  useAppAnimationsSettled('phone')
   const room = useRoom()
   const camera = useCamera('phone', [
     { at: 0, to: 'wide', area: room },

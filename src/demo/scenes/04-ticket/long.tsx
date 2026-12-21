@@ -13,7 +13,6 @@ import {
   band,
   CAMERA_ROOM,
   dialog,
-  handlers,
   newScroll,
   openingWorld,
   partOf,
@@ -22,7 +21,6 @@ import {
   runShot,
   scrollSteps,
   targets,
-  useAppAnimationsOnClock,
   useDialogLoaded,
 } from './shared'
 
@@ -38,8 +36,7 @@ const landing = (beat: number) => beat - motion.draw.frames - motion.land
 const shown = (from: number, text: string) =>
   from + readFrames(text) + motion.draw.frames + motion.land + motion.exit.frames
 
-// 1. 0–3 s: the dialog opens, wide; the punch-in onto its top lands at 1 s; the plan scrolled up by 1.5 s.
-const PUNCH_A = beats(2) - motion.punchIn.frames
+// 1. 0–3 s: close on the dialog's top from the cut; the plan scrolled up by 1.5 s.
 const SCROLL_PLAN = beats(2)
 const PLAN_AT = landing(beats(3))
 const PLAN_TEXT = "the agent's plan"
@@ -71,15 +68,14 @@ export default function TicketLong() {
   const [scroll] = useState(newScroll)
   const app = useFrameHandle('app')
   useDialogLoaded(app)
-  useAppAnimationsOnClock('app')
   const safe = useSafeArea()
   const above = { ...safe, height: safe.height - CAMERA_ROOM.long }
   const box = app.rectInFrame(dialog)
   const line = app.rectInFrame(targets.run)
   const camera = useCamera('app', [
-    { at: 0, to: 'wide' },
-    // The dialog's top: title, description and checklist; then the plan, scrolled into the same band.
-    { at: PUNCH_A, to: box ? band(box, 360) : dialog, area: above },
+    // It opens close on the dialog's top (the scenes around it open wide): title, description and checklist; then the
+    // plan, scrolled into the same band.
+    { at: 0, to: box ? band(box, 360) : null, area: above },
     // The run's line and what unfolds under it: the final message.
     { at: PUNCH_B, to: line ? runShot(line, 640, 300) : targets.run, area: above, maxScale: 2.6 },
     // The tool calls, scrolled up into the dialog's band.
@@ -96,7 +92,7 @@ export default function TicketLong() {
     ...scrollSteps(app, scroll, { at: TOOL_CALLS, frames: beats(1), target: targets.toolCalls, y: 30 }),
     ...scrollSteps(app, scroll, { at: SCROLL_FAILED, frames: beats(1), target: targets.failedRun, y: 90 }),
     ...scrollSteps(app, scroll, { at: SCROLL_SHOT, frames: beats(1), target: targets.screenshot, y: 170 }),
-    ...[PUNCH_A, PUNCH_B, TOOL_CALLS, PUNCH_C, PULL_B].map((at) => ({ at, run: () => playSound('whoosh') })),
+    ...[PUNCH_B, TOOL_CALLS, PUNCH_C, PULL_B].map((at) => ({ at, run: () => playSound('whoosh') })),
   ])
   useAt(OPEN - APP_LAG, () => app.click(targets.run))
   useAt(VIEW - APP_LAG, () => app.click(targets.screenshot))
@@ -116,7 +112,7 @@ export default function TicketLong() {
         </>
       }
     >
-      <AppFrame id="app" {...DESKTOP} world={world} handlers={handlers} route={ROUTE} actor={PERSON} camera={camera} />
+      <AppFrame id="app" {...DESKTOP} world={world} route={ROUTE} actor={PERSON} camera={camera} />
       {plan && <Callout text={PLAN_TEXT} rect={plan} side="top" from={PLAN_AT} until={shown(PLAN_AT, PLAN_TEXT)} />}
       {run && <Cursor path={[{ at: OPEN, to: run, click: true }]} until={PUNCH_B + motion.punchIn.frames} />}
       {/* The three numbers of one run stay up together once they have landed: one thing to read beside the caption. */}

@@ -11,7 +11,6 @@ import { motion } from '../../stage/tokens'
 import { BOARD, PERSON } from '../../story/ids'
 import {
   CAMERA_ROOM,
-  finishAnimations,
   handlers,
   openingWorld,
   reading,
@@ -47,8 +46,6 @@ export default function SteerShort() {
   ])
 
   useTimeline([
-    // See `finishAnimations`: on every frame, as the world changes under the dialog.
-    ...Array.from({ length: 60 }, (_, at) => ({ at, run: finishAnimations })),
     { at: TO_THREAD, run: () => playSound('whoosh') },
     // Not `APP_LAG` early: the camera's move lands on this beat, and an update made on its last but one frame shows
     // differently on it from one render to the next. The step turns on the frame after the beat.

@@ -7,6 +7,9 @@ import type { Rect } from './camera'
  */
 export type Target = string | { text: string } | { role: string; name?: string } | { ticket: number; text?: string }
 
+/** A column of the board, by its name: `column('Review')`. */
+export const column = (name: string): Target => `section[aria-label="${name}"]`
+
 export const describeTarget = (target: Target) => (typeof target === 'string' ? `"${target}"` : JSON.stringify(target))
 
 /** The element a target means, or null when the page doesn't have it. Of several, the first one a person could use. */

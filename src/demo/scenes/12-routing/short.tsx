@@ -9,7 +9,7 @@ import { useTimeline } from '../../stage/clock'
 import { beats, readFrames } from '../../stage/motion'
 import { motion } from '../../stage/tokens'
 import { BOARD, PERSON } from '../../story/ids'
-import { CAMERA_ROOM, CARDS, handlers, openingWorld, targets, untilReady, useBoardScrolledTo } from './shared'
+import { CAMERA_ROOM, CARDS, openingWorld, targets } from './shared'
 
 /*
  * The short cut, 4 seconds: one moment, framed for a phone. The desktop board, close on the top of Done, where three
@@ -40,12 +40,11 @@ const jevBadge = targets.badge(CARDS.offlineQueue.number, CARDS.offlineQueue.jev
 export default function RoutingShort() {
   const [world] = useState(openingWorld)
   const app = useFrameHandle('app')
-  const scrolled = useBoardScrolledTo(app, targets.done, targets.done, DESKTOP.width)
   const safe = useSafeArea()
   // The cards stand in the left part of the safe area, above the caption; their callouts in the right part.
   const left = { ...safe, width: safe.width * CARD_SHARE, height: safe.height - CAMERA_ROOM.short }
   const camera = useCamera('app', [
-    { at: 0, to: scrolled ? targets.card(STEPS[0].card.number) : untilReady, area: left, maxScale: 2.4 },
+    { at: 0, to: targets.card(STEPS[0].card.number), area: left, maxScale: 2.4 },
     ...STEPS.slice(1).map(({ card, at }) => ({
       at: at - motion.glide.frames,
       to: targets.card(card.number),
@@ -66,10 +65,10 @@ export default function RoutingShort() {
         id="app"
         {...DESKTOP}
         world={world}
-        handlers={handlers}
         route={`/b/${BOARD}`}
         actor={PERSON}
         camera={camera}
+        scrollTo={targets.done}
       />
       {STEPS.map((step, i) => {
         const rect = rects[i]

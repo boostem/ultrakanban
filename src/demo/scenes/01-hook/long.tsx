@@ -9,23 +9,25 @@ import { useFrame, useTimeline } from '../../stage/clock'
 import { beats, interpolate } from '../../stage/motion'
 import { motion } from '../../stage/tokens'
 import { BOARD, PERSON } from '../../story/ids'
-import { Scroller } from './Scroller'
 import { Veil } from './Veil'
-import { APP_STORAGE, hop, HOPS, hopFrames, openingWorld } from './shared'
+import { APP_STORAGE, hop, HOPS, hopFrames, openingWorld, SCROLL_TO } from './shared'
 import { Terminals } from './Terminals'
 import { PULL_BACK } from './windows'
 
 /*
- * The long cut, 12 seconds. 0–8 s: terminals slam in on the beats and pile up (see Terminals), caption 1 and then 2,
+ * The long cut, 14 seconds. 0–8 s: terminals slam in on the beats and pile up (see Terminals), caption 1 and then 2,
  * and a riser from 6.5 s. 8 s: the smash cut to the Lumen board, tilted, with tickets hopping from column to column
- * by themselves, one every 7 or 8 frames, while the camera pushes in. 9 s: the logo; 10 s: the last caption; the last
- * 15 frames are still.
+ * by themselves, one every 7 or 8 frames, while the camera pushes in. 9 s: the logo; 10 s: the last caption, up to the
+ * cut (it takes nearly 3 s to read); 11.5 s: the hops are over and the camera moves in slowly under the logo, landing
+ * at 13 s.
  */
 
 const CUT = beats(16) // 8 s
 const LOGO = beats(18) // 9 s
 const LAST_CAPTION = beats(20) // 10 s
-const HOLD = beats(23) // the last second stands still: the hops are over by here
+const HOLD = beats(23) // the hops are over by here
+/** The slow move in under the logo: a quarter closer, over a bar and a half. */
+const CLOSER = { at: HOLD, frames: beats(3) }
 const HOP_AT = hopFrames(CUT + 7, HOPS.length)
 /** The hops that carry a sound: those on a beat, but for the one the logo's impact is on. */
 const HOP_SOUNDS = [beats(17), beats(19), beats(21), beats(22)]
@@ -38,6 +40,7 @@ export default function HookLong() {
   const camera = useCamera('app', [
     { at: 0, to: 'wide' },
     { at: CUT, to: 'wide', move: 'cut' },
+    { ...CLOSER, to: { x: 128, y: 72, width: DESKTOP.width - 256, height: DESKTOP.height - 144 }, move: 'punchIn' },
   ])
   // Turned at first, and turning back as the camera pushes in.
   const tilt = interpolate(frame, [CUT, HOLD], [1, 0.45], motion.glide)
@@ -84,13 +87,13 @@ export default function HookLong() {
           route={`/b/${BOARD}`}
           actor={PERSON}
           storage={APP_STORAGE}
+          scrollTo={SCROLL_TO}
           camera={camera}
           tilt={{ x: 5 * tilt, y: -10 * tilt }}
         />
       </div>
       <Flash at={CUT} />
       {/* The logo stands on the board dimmed behind it. */}
-      <Scroller id="app" />
       <Veil at={LOGO} />
       <Logo at={LOGO} />
     </SceneShell>

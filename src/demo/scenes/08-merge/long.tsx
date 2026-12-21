@@ -10,7 +10,6 @@ import { useTimeline } from '../../stage/clock'
 import { beats } from '../../stage/motion'
 import { motion } from '../../stage/tokens'
 import { BOARD, PERSON } from '../../story/ids'
-import { useAppAnimationsOnClock } from '../04-ticket/shared'
 import { MergedCount } from './MergedCount'
 import {
   CAMERA_ROOM,
@@ -22,7 +21,6 @@ import {
   openingWorld,
   REVIEW,
   targets,
-  useBoardOnReview,
 } from './shared'
 
 /*
@@ -60,8 +58,6 @@ const RUN_LINE = 40
 export default function MergeLong() {
   const [world] = useState(openingWorld)
   const app = useFrameHandle('app')
-  useBoardOnReview(app, DESKTOP.width)
-  useAppAnimationsOnClock('app')
   const safe = useSafeArea()
   const above = { ...safe, height: safe.height - CAMERA_ROOM.long }
   // Where the buttons stand while the cursor goes to them, measured once the camera has landed.
@@ -72,7 +68,7 @@ export default function MergeLong() {
   const columns = columnsShot(app)
   const last = app.rectInFrame(targets.card(CONFLICTING.number))
   const camera = useCamera('app', [
-    // The whole frame: the first shot is measured while the scene is mounted early, before the board is scrolled.
+    // The whole frame, scrolled to Review.
     { at: 0, to: 'wide', area: above },
     // Review's header and its first three cards, down to the one that waits for its checks.
     { at: PUNCH_IN, to: [targets.reviewHeader, targets.card(REVIEW.checks)], area: above },
@@ -133,6 +129,8 @@ export default function MergeLong() {
         route={`/b/${BOARD}`}
         actor={PERSON}
         camera={camera}
+        // The desktop frame shows four of the board's six columns: Review is half past its right edge, Done beyond it.
+        scrollTo={targets.review}
       />
       {stacked && (
         <Callout text={`waits for #${REVIEW.base} to merge first`} rect={stacked} side="right" {...STACKED} />

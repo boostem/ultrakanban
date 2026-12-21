@@ -9,9 +9,8 @@ import { useFrame, useTimeline } from '../../stage/clock'
 import { beats, interpolate } from '../../stage/motion'
 import { motion } from '../../stage/tokens'
 import { BOARD, PERSON } from '../../story/ids'
-import { Scroller } from './Scroller'
 import { Veil } from './Veil'
-import { APP_STORAGE, hop, HOPS, hopFrames, openingWorld } from './shared'
+import { APP_STORAGE, hop, HOPS, hopFrames, openingWorld, SCROLL_TO } from './shared'
 
 /*
  * The short cut, 4 seconds: the board at desktop width, tilted, with tickets hopping from column to column from the
@@ -54,10 +53,10 @@ export default function HookShort() {
         route={`/b/${BOARD}`}
         actor={PERSON}
         storage={APP_STORAGE}
+        scrollTo={SCROLL_TO}
         camera={camera}
         tilt={{ x: 6 * tilt, y: -14 * tilt }}
       />
-      <Scroller id="app" />
       <Veil at={LOGO} />
       <Logo at={LOGO} />
     </SceneShell>

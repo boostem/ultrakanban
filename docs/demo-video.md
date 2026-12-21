@@ -4,7 +4,7 @@ A launch trailer for ultrakanban, made from the real app on mock data, in two cu
 
 | cut     | size      | length     | for                      |
 | ------- | --------- | ---------- | ------------------------ |
-| `long`  | 1920×1080 | about 3:38 | YouTube                  |
+| `long`  | 1920×1080 | about 3:40 | YouTube                  |
 | `short` | 1080×1920 | 60 seconds | Shorts, Reels and TikTok |
 
 Both run at 30 fps, are cut to music at 120 BPM (a bar is 2 seconds) and have sound effects. Everything lives in

@@ -23,7 +23,6 @@ import {
   columnsShot,
   merge,
   targets,
-  useAppAnimationsSettled,
   useSettingsOpened,
 } from './shared'
 
@@ -78,7 +77,6 @@ export default function LocalReposLong() {
   const files = useFrameHandle('files')
   const convo = useFrameHandle('convo')
   useSettingsOpened(board)
-  useAppAnimationsSettled('board')
   const safe = useSafeArea()
   const above = { ...safe, height: safe.height - CAMERA_ROOM.long }
   const [mergeAt, setMergeAt] = useState<Rect | null>(null)

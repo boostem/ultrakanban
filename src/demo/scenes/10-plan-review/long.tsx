@@ -25,7 +25,6 @@ import {
   revised,
   showPlus,
   targets,
-  useAppAnimationsOnClock,
   usePrepared,
 } from './shared'
 
@@ -85,7 +84,6 @@ export default function PlanReviewLong() {
   const [handlers] = useState(() => makeHandlers(landing(LEFT, 0)))
   const app = useFrameHandle('app')
   const board = useFrameHandle('board')
-  useAppAnimationsOnClock('app')
   usePrepared(
     app,
     targets.block(ENGINE_LINE),
@@ -134,7 +132,8 @@ export default function PlanReviewLong() {
       to: ticketChanges ? { ...ticketChanges, height: ticketChanges.height + DIFF } : targets.ticketChanges,
       area: above,
     },
-    { at: TO_APPROVE, to: targets.approve, area: above, maxScale: 1.8 },
+    // Back a step to the header's button, so that the approval dialog is a punch-in again.
+    { at: TO_APPROVE, to: targets.approve, area: above, maxScale: 1.5 },
     {
       at: DIALOG_IN,
       to:

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { playSound } from '../../audio/cues'
 import { AppFrame } from '../../frame/AppFrame'
 import { around, type Rect } from '../../frame/camera'
@@ -34,8 +34,14 @@ const TO_DIALOG = beats(2) - motion.punchIn.frames
 const TYPE_FROM = beats(2)
 const TYPE_FRAMES = 26
 const CREATE = beats(4)
-/** The ticket's own dialog opens over the board once the new-ticket dialog has closed; a person closes it. */
+/**
+ * The ticket's own dialog opens over the board once the new-ticket dialog has closed; a person closes it. Its code is
+ * loaded when it opens, so it comes a number of frames after the create that depends on the computer: it is closed on
+ * the first frame it is there, from this one on.
+ */
 const CLOSE_TICKET = CREATE + 3
+/** The ticket dialog, by its activity, which the new-ticket dialog doesn't have. */
+const TICKET_DIALOG = '[role="dialog"] section[aria-labelledby="activity-heading"]'
 // 2. 3–5.5 s: the camera pulls back to the board, the cursor picks the card (3 s) and takes it to In Progress (4 s).
 const TO_BOARD = beats(6) - motion.pullBack.frames
 const PICK = beats(6)
@@ -97,6 +103,7 @@ export default function BoardLong() {
   // Turned at first; flat before the camera points at the dialog.
   const tilt = interpolate(frame, [0, TO_DIALOG - 2], [1, 0], motion.glide)
 
+  const ticketClosed = useRef(false)
   useTimeline([
     { at: OPEN - APP_LAG, run: () => app.press('c') },
     { at: TO_DIALOG, run: () => playSound('whoosh') },
@@ -106,7 +113,14 @@ export default function BoardLong() {
     })),
     { at: CREATE - APP_LAG, run: () => app.press('Enter', { meta: true }) },
     { at: CREATE + 2, run: () => playSound('pop', { gain: 0.6 }) },
-    { at: CLOSE_TICKET, run: () => app.press('Escape') },
+    ...Array.from({ length: TO_BOARD - CLOSE_TICKET }, (_, i) => ({
+      at: CLOSE_TICKET + i,
+      run: () => {
+        if (ticketClosed.current || !app.rectInFrame(TICKET_DIALOG)) return
+        ticketClosed.current = true
+        app.press('Escape')
+      },
+    })),
     { at: TO_BOARD, run: () => playSound('whoosh') },
     { at: TO_COLUMN, run: () => playSound('whoosh') },
     { at: MOVE - APP_LAG, run: () => app.update(toInProgress(NEW_NUMBER)) },

@@ -11,7 +11,7 @@ import { interpolate } from '../../stage/motion'
 import { motion } from '../../stage/tokens'
 import { BOARD, PERSON } from '../../story/ids'
 import { BeatChip } from './BeatChip'
-import { bulkWorld, handlers, inBeat, SELECTED, STARTS, targets, useAppAnimationsSettled, useRoom } from './shared'
+import { bulkWorld, handlers, inBeat, SELECTED, STARTS, targets, useRoom } from './shared'
 
 /*
  * Beat 1, 0–2 s: bulk edits. `x` turns selecting on as the beat starts, the camera is on the bulk bar by the beat at
@@ -40,7 +40,6 @@ export function Bulk() {
   const frame = useFrame()
   const [world] = useState(bulkWorld)
   const app = useFrameHandle('bulk')
-  useAppAnimationsSettled('bulk')
   const room = useRoom()
 
   const bar = app.rectInFrame(targets.bar)

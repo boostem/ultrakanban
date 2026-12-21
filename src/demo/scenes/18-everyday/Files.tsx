@@ -10,17 +10,7 @@ import { useFrame, useTimeline } from '../../stage/clock'
 import { motion } from '../../stage/tokens'
 import { PERSON } from '../../story/ids'
 import { BeatChip } from './BeatChip'
-import {
-  FILES_ROUTE,
-  filesWorld,
-  handlers,
-  inBeat,
-  STARTS,
-  targets,
-  useAppAnimationsSettled,
-  useHeldUntil,
-  useRoom,
-} from './shared'
+import { FILES_ROUTE, filesWorld, handlers, inBeat, STARTS, targets, useHeldUntil, useRoom } from './shared'
 
 /*
  * Beat 2, 2–4 s: files. The ticket's dialog is open with a screenshot and a log attached; the camera punches in onto
@@ -39,7 +29,6 @@ export function Files() {
   const [world] = useState(filesWorld)
   const app = useFrameHandle('files')
   useHeldUntil(app, targets.logFile)
-  useAppAnimationsSettled('files')
   const room = useRoom()
 
   const both = around([app.rectInFrame(targets.screenshot), app.rectInFrame(targets.logFile)])

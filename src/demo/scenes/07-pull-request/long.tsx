@@ -11,8 +11,7 @@ import { beats, interpolate } from '../../stage/motion'
 import { motion } from '../../stage/tokens'
 import { BOARD, PERSON } from '../../story/ids'
 // The app's dialog fades in over 100 ms of the browser's time: scene 04 puts it on the scene's clock.
-import { useAppAnimationsOnClock } from '../04-ticket/shared'
-import { CAMERA_ROOM, fail, fix, handlers, merge, openingWorld, pass, submit, targets, topOf } from './shared'
+import { CAMERA_ROOM, fail, fix, merge, openingWorld, pass, submit, targets, topOf } from './shared'
 
 /*
  * The long cut, 12 seconds: a running card goes to Review and its pull request shows pending checks; the checks fail
@@ -53,7 +52,6 @@ const CALLOUT_ROOM = 80
 
 export default function PullRequestLong() {
   const frame = useFrame()
-  useAppAnimationsOnClock('app')
   const [world] = useState(openingWorld)
   const app = useFrameHandle('app')
   const safe = useSafeArea()
@@ -89,8 +87,6 @@ export default function PullRequestLong() {
   const tilt = interpolate(frame, [beats(0.5), SUBMIT - 3], [1, 0], motion.glide)
 
   useTimeline([
-    // The board is wider than the frame: Review and Done are past its right edge until it scrolls to them.
-    { at: 0, run: () => app.scrollTo(targets.review) },
     { at: SUBMIT - APP_LAG, run: () => app.update(submit) },
     { at: SUBMIT, run: () => playSound('slide-metal') },
     { at: PUNCH_IN, run: () => playSound('whoosh') },
@@ -127,11 +123,12 @@ export default function PullRequestLong() {
         id="app"
         {...DESKTOP}
         world={world}
-        handlers={handlers}
         route={`/b/${BOARD}`}
         actor={PERSON}
         camera={camera}
         tilt={{ x: 6 * tilt, y: -12 * tilt }}
+        // The board is wider than the frame: Review and Done are past its right edge until it scrolls to them.
+        scrollTo={targets.review}
       />
       {card && (
         <>

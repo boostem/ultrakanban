@@ -1,17 +1,16 @@
 import { useLayoutEffect, useState } from 'react'
 import type { Activity, Attachment, Ticket } from '@shared/domain'
-import { FPS } from '../../config'
 import type { Rect } from '../../frame/camera'
 import type { Target } from '../../frame/targets'
 import { boardDetail } from '../../mock/builders'
 import type { Handlers } from '../../mock/router'
 import { withBoard, type DemoWorld } from '../../mock/world'
 import { useSafeArea } from '../../frame/use-camera'
-import { useFrame, useLoading } from '../../stage/clock'
+import { useLoading } from '../../stage/clock'
 import { bars } from '../../stage/motion'
 import { space } from '../../stage/tokens'
 import { BOARD, NUMBERS, TICKETS } from '../../story/ids'
-import { columnId, jevSuggestion, storyWorld } from '../../story/world'
+import { columnId, storyWorld } from '../../story/world'
 
 /*
  * What the four beats of the scene share: the worlds they open on, what the bulk move does to the world, the targets
@@ -129,7 +128,6 @@ export const handlers: Handlers = {
     })
     return { status: 200, json: { tickets: moved } }
   },
-  'POST /boards/:id/jev-suggestion': () => ({ status: 200, json: jevSuggestion }),
 }
 
 /** The id of the column the bulk move goes to. */
@@ -145,24 +143,6 @@ export const grow = (rect: Rect, by: number): Rect => ({
 
 type Handle = {
   rectInFrame: (target: Target) => Rect | null
-}
-
-/**
- * Puts the app's own CSS animations on the scene's clock, as `15-notifications` does: what is there while the scene is
- * mounted early (a dialog, the app's first paint) is shown as it ends, all the way in on frame 0; what comes later
- * takes the same frames in every render.
- */
-export function useAppAnimationsSettled(id: string) {
-  const frame = useFrame()
-  const [firstSeen] = useState(() => new WeakMap<Animation, number>())
-  useLayoutEffect(() => {
-    const iframe = document.querySelector<HTMLIFrameElement>(`[data-app-frame="${id}"] iframe`)
-    for (const animation of iframe?.contentDocument?.getAnimations() ?? []) {
-      if (!firstSeen.has(animation)) firstSeen.set(animation, frame === 0 ? -FPS : frame)
-      animation.pause()
-      animation.currentTime = ((frame - firstSeen.get(animation)!) * 1000) / FPS
-    }
-  })
 }
 
 /** Holds the scene at its frame 0 until something is in the app (its dialog, its attachments). */

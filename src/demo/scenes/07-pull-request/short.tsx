@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { playSound } from '../../audio/cues'
 import { AppFrame } from '../../frame/AppFrame'
-import { around, type Rect } from '../../frame/camera'
+import { around } from '../../frame/camera'
 import { DESKTOP } from '../../frame/sizes'
 import { useCamera, useSafeArea } from '../../frame/use-camera'
 import { APP_LAG, useFrameHandle } from '../../frame/use-frame-handle'
@@ -24,12 +24,6 @@ const MERGE = beats(4)
 const PUNCH_IN = beats(5) - motion.punchIn.frames
 const STAMP = beats(5)
 
-/**
- * The card as the board stands once it has scrolled to Review (frame 0 of the scroll's action), in the frame's px. The
- * first shot is made before that scroll has happened, so it can't measure the card: it is given where it will be.
- */
-const CARD: Rect = { x: 504, y: 190, width: 272, height: 143 }
-
 /** How much of the two columns the pull-back shows, from their tops in the app's px. */
 const COLUMN_TOP = 420
 
@@ -42,7 +36,7 @@ export default function PullRequestShort() {
   const card = app.rect(targets.card)
   const camera = useCamera('app', [
     // The card with its pull request's chip and its checks, as big as the frame lets it be.
-    { at: 0, to: CARD, area: above, maxScale: 2.8 },
+    { at: 0, to: targets.card, area: above, maxScale: 2.8 },
     // Review and Done, down to their first cards: the card is about to cross from one to the other.
     { at: PULL_BACK, to: columns ? topOf(columns, COLUMN_TOP) : 'wide', area: above, frames: motion.pullBack.frames },
     // The card in Done, close, as the stamp lands on it.
@@ -50,8 +44,6 @@ export default function PullRequestShort() {
   ])
 
   useTimeline([
-    // The board is wider than the frame: Review and Done are past its right edge until it scrolls to them.
-    { at: 0, run: () => app.scrollTo(targets.review) },
     { at: PASS - APP_LAG, run: () => app.update(pass) },
     { at: PASS, run: () => playSound('success') },
     { at: PULL_BACK, run: () => playSound('whoosh') },
@@ -62,7 +54,16 @@ export default function PullRequestShort() {
 
   return (
     <SceneShell scrim="bottom" caption={<Caption index={0} />}>
-      <AppFrame id="app" {...DESKTOP} world={world} route={`/b/${BOARD}`} actor={PERSON} camera={camera} />
+      <AppFrame
+        id="app"
+        {...DESKTOP}
+        world={world}
+        route={`/b/${BOARD}`}
+        actor={PERSON}
+        camera={camera}
+        // The board is wider than the frame: Review and Done are past its right edge until it scrolls to them.
+        scrollTo={targets.review}
+      />
       <Stamp text="Merged" at={STAMP} center={card ?? undefined} />
     </SceneShell>
   )

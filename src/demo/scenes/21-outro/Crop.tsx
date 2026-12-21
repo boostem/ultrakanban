@@ -1,13 +1,11 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { AppFrame } from '../../frame/AppFrame'
 import { DESKTOP } from '../../frame/sizes'
 import { useCamera, type Shot } from '../../frame/use-camera'
 import { APP_LAG, useFrameHandle } from '../../frame/use-frame-handle'
-import { useFrame, useLoading, useTimeline } from '../../stage/clock'
+import { useFrame, useTimeline } from '../../stage/clock'
 import { BOARD, PERSON } from '../../story/ids'
-import { useAppAnimationsOnClock } from '../04-ticket/shared'
-import { untilScrolled, useBoardOnReview } from '../08-merge/shared'
-import { merged, openingWorld } from './shared'
+import { merged, openingWorld, targets } from './shared'
 import type { DemoWorld } from '../../mock/world'
 
 type Handle = ReturnType<typeof useFrameHandle>
@@ -30,43 +28,16 @@ function Layer({ from, until, children }: { from: number; until: number; childre
   )
 }
 
-/**
- * Scrolls the board sideways to bring `target` to the middle of the frame while the scene loads, and holds the scene at
- * frame 0 until that is drawn: the desktop frame shows four of the board's columns, and a close shot of the one at its
- * edge would show the frame's edge. With `null` it does nothing.
- */
-function useBoardCentered(app: Handle, target: string | null): boolean {
-  const [scrolled] = useState(() => {
-    let resolve!: () => void
-    const promise = new Promise<void>((onResolve) => (resolve = onResolve))
-    return { promise, resolve }
-  })
-  useLoading(scrolled.promise)
-  const asked = useRef(false)
-  const isCentered = () => {
-    const rect = target ? app.rectInFrame(target) : null
-    return !target || (!!rect && Math.abs(rect.x + rect.width / 2 - DESKTOP.width / 2) < DESKTOP.width / 8)
-  }
-  const centered = isCentered()
-  useLayoutEffect(() => {
-    if (!centered && !asked.current && app.rectInFrame(target!)) {
-      asked.current = true
-      app.scrollTo(target!)
-    }
-    // The scroll is instant, but not a change the frame's handle hears of: measure again here. The scene's next render
-    // (once the clock starts) gives the first shot the board where it now is.
-    if (isCentered()) scrolled.resolve()
-  })
-  return centered
-}
-
 type Props = {
   id: string
   from: number
   until: number
   /** The camera's shots, from the frame's handle. */
   shots: (app: Handle) => Shot[]
-  /** The board's column to bring to the middle of the frame. */
+  /**
+   * The board's column to bring to the middle of the frame: the desktop frame shows four of the board's columns, and a
+   * close shot of the one at its edge would show the frame's edge.
+   */
   center?: string
   /** The world, `openingWorld` by default. */
   world?: () => DemoWorld
@@ -76,14 +47,18 @@ type Props = {
 export function Crop({ id, from, until, shots, center, world: makeWorld = openingWorld }: Props) {
   const [world] = useState(makeWorld)
   const app = useFrameHandle(id)
-  const centered = useBoardCentered(app, center ?? null)
-  useAppAnimationsOnClock(id)
-  const list = shots(app)
-  // Until the board is scrolled the first shot waits for a target that isn't there.
-  const camera = useCamera(id, centered ? list : [{ ...list[0], to: untilScrolled }, ...list.slice(1)])
+  const camera = useCamera(id, shots(app))
   return (
     <Layer from={from} until={until}>
-      <AppFrame id={id} {...DESKTOP} world={world} route={`/b/${BOARD}`} actor={PERSON} camera={camera} />
+      <AppFrame
+        id={id}
+        {...DESKTOP}
+        world={world}
+        route={`/b/${BOARD}`}
+        actor={PERSON}
+        camera={camera}
+        scrollTo={center}
+      />
     </Layer>
   )
 }
@@ -97,15 +72,19 @@ type MergeProps = Props & {
 export function MergeCrop({ id, from, until, mergeAt, shots }: MergeProps) {
   const [world] = useState(openingWorld)
   const app = useFrameHandle(id)
-  const scrolled = useBoardOnReview(app, DESKTOP.width)
-  useAppAnimationsOnClock(id)
-  const list = shots(app)
-  // Until the board is scrolled the first shot waits for a target that isn't there.
-  const camera = useCamera(id, scrolled ? list : [{ ...list[0], to: untilScrolled }, ...list.slice(1)])
+  const camera = useCamera(id, shots(app))
   useTimeline([{ at: mergeAt - APP_LAG, run: () => app.update(merged) }])
   return (
     <Layer from={from} until={until}>
-      <AppFrame id={id} {...DESKTOP} world={world} route={`/b/${BOARD}`} actor={PERSON} camera={camera} />
+      <AppFrame
+        id={id}
+        {...DESKTOP}
+        world={world}
+        route={`/b/${BOARD}`}
+        actor={PERSON}
+        camera={camera}
+        scrollTo={targets.review}
+      />
     </Layer>
   )
 }

@@ -21,7 +21,6 @@ import {
   targets,
   topOf,
   useAgentApiOpened,
-  useAppAnimationsSettled,
 } from './shared'
 
 /*
@@ -59,7 +58,6 @@ export default function AnyAgentLong() {
   const board = useFrameHandle('board')
   const dialog = useFrameHandle('dialog')
   useAgentApiOpened(dialog)
-  useAppAnimationsSettled('dialog')
 
   const safe = useSafeArea()
   // Above the captions and their scrim: the terminal on the left, the board on the right, the dialog all across.

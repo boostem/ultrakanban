@@ -11,7 +11,6 @@ import { motion } from '../../stage/tokens'
 import { PERSON } from '../../story/ids'
 import {
   CAMERA_ROOM,
-  handlers,
   openingWorld,
   partOf,
   ROUTE,
@@ -19,7 +18,6 @@ import {
   RUN_NUMBERS,
   runShot,
   targets,
-  useAppAnimationsOnClock,
   useDialogLoaded,
 } from './shared'
 
@@ -39,7 +37,6 @@ export default function TicketShort() {
   const [world] = useState(openingWorld)
   const app = useFrameHandle('app')
   useDialogLoaded(app)
-  useAppAnimationsOnClock('app')
   const safe = useSafeArea()
   const above = { ...safe, height: safe.height - CAMERA_ROOM.short }
   const line = app.rectInFrame(targets.run)
@@ -57,7 +54,7 @@ export default function TicketShort() {
   const run = app.rect(targets.run)
   return (
     <SceneShell scrim="bottom" caption={<Caption index={0} sound={false} />}>
-      <AppFrame id="app" {...PHONE} world={world} handlers={handlers} route={ROUTE} actor={PERSON} camera={camera} />
+      <AppFrame id="app" {...PHONE} world={world} route={ROUTE} actor={PERSON} camera={camera} />
       {run &&
         RUN_NUMBERS.map(({ text, part, side }, i) => (
           <Callout

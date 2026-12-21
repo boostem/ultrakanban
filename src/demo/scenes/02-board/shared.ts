@@ -5,7 +5,7 @@ import type { Handlers } from '../../mock/router'
 import { withBoard, type DemoWorld } from '../../mock/world'
 import { space } from '../../stage/tokens'
 import { BOARD, NUMBERS, TICKETS } from '../../story/ids'
-import { columnId, jevSuggestion, storyWorld } from '../../story/world'
+import { columnId, storyWorld } from '../../story/world'
 
 /*
  * What both cuts of the scene share. The scene opens on the story at `planned` (the plan approved, its tickets in
@@ -68,8 +68,6 @@ export const topOf = (rect: Rect, height: number): Rect => ({ ...rect, height: M
  * adds it to the board, in the column the dialog says, and answers with it, as the server does.
  */
 export const handlers: Handlers = {
-  // The dialog asks Jev for a model and effort while the title is typed; the story has its answer.
-  'POST /boards/:boardId/jev-suggestion': () => ({ status: 200, json: jevSuggestion }),
   'POST /boards/:boardId/tickets': ({ body, world, update }) => {
     const input = body as CreateTicketInput
     const detail = world.boardDetails![BOARD]

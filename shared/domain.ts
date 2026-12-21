@@ -1118,6 +1118,11 @@ export interface PlanTicket {
   /** The model and effort the board's agent should work it at; null follows the board (or Jev). */
   agentModel: string | null
   agentEffort: AgentEffort | null
+  /**
+   * When it repeats, as `repeat` is set on a ticket (without a `timeZone`, the server's applies); null or left out (as
+   * in revisions stored before plans had it) when it doesn't.
+   */
+  repeat?: (Pick<Repeat, 'schedule'> & Partial<Pick<Repeat, 'timeZone' | 'end'>>) | null
 }
 
 /** What approving a plan creates: the structured part of a revision, which its markdown body explains. */

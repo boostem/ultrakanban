@@ -760,6 +760,7 @@ const planTicketSchema = z.object({
   estimate: ticketSize.nullable().default(null),
   agentModel: agentModel.default(null),
   agentEffort: agentEffort.default(null),
+  repeat: repeatSchema.nullable().default(null),
 })
 
 /** What a plan revision proposes (see `PlanProposal`). */

@@ -891,6 +891,7 @@ interface PlanProposal {
     estimate?: 'S' | 'M' | 'L' | null
     agentModel?: string | null
     agentEffort?: AgentEffort | null
+    repeat?: { schedule; timeZone?; end? } | null // as on a ticket: see Repeating tickets
   }[] // 1 to 100
   questions: string[] // what the agent needs answered; it plans on its best assumptions meanwhile
 }
@@ -900,13 +901,17 @@ A proposal is turned down when keys repeat, a reference names nothing (an epic, 
 isn't on the board), or tickets wait for each other in a circle (a parent waits for its sub-tickets, so one can't be
 blocked by its parent).
 
+A ticket with `repeat` set is created as a [repeating ticket](#repeating-tickets), with the `repeating` tag. It takes the
+same value as a ticket's `repeat`, checked the same way (without `timeZone`, the server's applies), and such a ticket
+can't have a `parent` or sub-tickets in the plan. Revisions stored before plans had the field don't have it.
+
 `feedback` (on `PlanDetail`) is what the next revision answers: the comments sent since the run that wrote the latest
 revision started, other than the agent's, in threads that aren't resolved. Comments are ordered as they were sent,
 not by time, so one sent as a run starts is never lost. A person replying in a resolved thread opens it again.
 
 **Approving** creates, in one transaction, the plan's new tags with their colors, its epics (reusing the board's of
 the same title), and its tickets in `column` (the plan's `targetColumn`, else the board's first column), parents
-before their sub-tickets, with their priority, tags, epic, model and effort. Blockers go into the descriptions as
+before their sub-tickets, with their priority, tags, epic, model, effort and repeat. Blockers go into the descriptions as
 `Blocked by #12, #13`, so the board's agent works the tickets in order, and each description ends with a link back to
 the plan. Tickets in `exclude` are left out, along with blockers and parents that refer to them, and epics left
 empty. `409 plan_outdated` when the board changed so the revision no longer holds up (a `#12` it waits for was

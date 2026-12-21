@@ -10,17 +10,7 @@ import { useFrame, useTimeline } from '../../stage/clock'
 import { beats } from '../../stage/motion'
 import { motion } from '../../stage/tokens'
 import { PERSON } from '../../story/ids'
-import {
-  BOARD_ROUTE,
-  CAMERA_ROOM,
-  createdCount,
-  landing,
-  makeHandlers,
-  PLAN_ROUTE,
-  revised,
-  targets,
-  useAppAnimationsOnClock,
-} from './shared'
+import { BOARD_ROUTE, CAMERA_ROOM, createdCount, landing, makeHandlers, PLAN_ROUTE, revised, targets } from './shared'
 
 /*
  * The short cut, 4 seconds: revision 2 of the plan on a phone, close on its Approve button; the cursor presses it at
@@ -49,7 +39,6 @@ export default function PlanReviewShort() {
   const [handlers] = useState(() => makeHandlers(() => landing([], 0)()))
   const app = useFrameHandle('app')
   const board = useFrameHandle('board')
-  useAppAnimationsOnClock('app')
   const safe = useSafeArea()
   const above = { ...safe, height: safe.height - CAMERA_ROOM.short }
   const [approveAt, setApproveAt] = useState<Rect | null>(null)

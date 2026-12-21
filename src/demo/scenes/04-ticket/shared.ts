@@ -3,15 +3,13 @@ import type { Activity, Attachment } from '@shared/domain'
 import type { Rect } from '../../frame/camera'
 import type { useFrameHandle } from '../../frame/use-frame-handle'
 import type { Target } from '../../frame/targets'
-import { FPS } from '../../config'
-import { useFrame, useLoading } from '../../stage/clock'
+import { useLoading } from '../../stage/clock'
 import { interpolate } from '../../stage/motion'
 import { motion, space } from '../../stage/tokens'
 import { withBoard, type DemoWorld } from '../../mock/world'
 import { boardDetail } from '../../mock/builders'
 import { BOARD, NUMBERS, TICKETS } from '../../story/ids'
-import { jevSuggestion, storyWorld } from '../../story/world'
-import type { Handlers } from '../../mock/router'
+import { storyWorld } from '../../story/world'
 
 /*
  * What both cuts of the scene share. The scene follows #70, the sync engine, at `shipped`: merged, its checklist
@@ -148,32 +146,7 @@ export const partOf = (line: Rect, part: string, { text = RUN_LINE, lines = 1 } 
   return { x: line.x + start * share, y: line.y, width: part.length * share, height: line.height / lines }
 }
 
-/** The app asks Jev for a pick when the ticket opens (its sidebar's suggestion button); the story has its answer. */
-export const handlers: Handlers = {
-  'POST /boards/:id/jev-suggestion': () => ({ status: 200, json: jevSuggestion }),
-}
-
 type Handle = ReturnType<typeof useFrameHandle>
-
-/**
- * Puts the app's own CSS animations on the scene's clock. The dialogs fade and zoom in over 100 ms of the browser's
- * time, which is a different number of frames in every render, and they start when the scene is shown, not while it is
- * mounted early: the ticket's dialog half in on one render's frame 1 and all the way in on another's. Each animation is
- * paused and set to the time since the frame it first appeared on, so it takes the same frames every time. The frame
- * doesn't do this itself (a later ticket can move it there); this finds the frame's iframe by its `data-app-frame`.
- */
-export function useAppAnimationsOnClock(id: string) {
-  const frame = useFrame()
-  const [firstSeen] = useState(() => new WeakMap<Animation, number>())
-  useLayoutEffect(() => {
-    const iframe = document.querySelector<HTMLIFrameElement>(`[data-app-frame="${id}"] iframe`)
-    for (const animation of iframe?.contentDocument?.getAnimations() ?? []) {
-      if (!firstSeen.has(animation)) firstSeen.set(animation, frame)
-      animation.pause()
-      animation.currentTime = ((frame - firstSeen.get(animation)!) * 1000) / FPS
-    }
-  })
-}
 
 /**
  * Holds the scene at its frame 0 until the ticket's dialog shows its run records. The app loads the dialog's code only

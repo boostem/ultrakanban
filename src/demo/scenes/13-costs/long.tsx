@@ -4,14 +4,13 @@ import { AppFrame } from '../../frame/AppFrame'
 import { around, type Rect } from '../../frame/camera'
 import { DESKTOP } from '../../frame/sizes'
 import { useCamera, useSafeArea } from '../../frame/use-camera'
+import { column } from '../../frame/targets'
 import { APP_LAG, useFrameHandle } from '../../frame/use-frame-handle'
 import { Callout, Caption, Cursor, SceneShell } from '../../kit'
 import { useAt, useFrame, useTimeline } from '../../stage/clock'
 import { beats, interpolate, readFrames } from '../../stage/motion'
 import { motion } from '../../stage/tokens'
 import { BOARD, PERSON } from '../../story/ids'
-import { handlers, useAppAnimationsOnClock } from '../04-ticket/shared'
-import { untilScrolled, useBoardOnReview } from '../08-merge/shared'
 import {
   CAMERA_ROOM,
   CHART_SHOT,
@@ -61,6 +60,8 @@ const BARS = beats(15)
 /** The table's header and five rows, in the app's px. */
 const TABLE_ROWS = 33 + 5 * 55
 const PUNCH_BARS = BARS - motion.punchIn.frames
+/** The reserve's callout: from the end of the punch-in, so that it is up for its reading time before the cut. */
+const RESERVE = BARS - 3
 
 /** A callout's `until`: its label has landed, been up for its reading time, and left. */
 const shown = (from: number, text: string) =>
@@ -70,8 +71,6 @@ export default function CostsLong() {
   const frame = useFrame()
   const [world] = useState(openingWorld)
   const app = useFrameHandle('app')
-  const scrolled = useBoardOnReview(app, DESKTOP.width)
-  useAppAnimationsOnClock('app')
   useScrollOnArrival(app, targets.legend, SCROLL.chart)
   const safe = useSafeArea()
   const above = { ...safe, height: safe.height - CAMERA_ROOM.long }
@@ -90,7 +89,7 @@ export default function CostsLong() {
   const stage = { ...roomy, x: safe.x / 2, width: safe.width + safe.x }
 
   const camera = useCamera('app', [
-    { at: 0, to: scrolled ? 'wide' : untilScrolled },
+    { at: 0, to: 'wide' },
     { at: PUNCH_CARD, to: targets.card, area: above, maxScale: 2.6 },
     { at: PUNCH_USAGE, to: usage ?? targets.usageValue, area: above },
     { at: CUT, to: CHART_SHOT, area: roomy, move: 'cut' },
@@ -133,11 +132,11 @@ export default function CostsLong() {
         id="app"
         {...DESKTOP}
         world={world}
-        handlers={handlers}
         route={`/b/${BOARD}`}
         actor={PERSON}
         camera={camera}
         tilt={{ x: 6 * tilt, y: -12 * tilt }}
+        scrollTo={column('Review')}
       />
       {costRect && (
         <Callout text="cost per ticket" rect={costRect} side="right" from={PUNCH_CARD + 1} until={CLICK + 1} />
@@ -158,8 +157,8 @@ export default function CostsLong() {
       {costHeader && frame >= TABLE_LANDS && frame < PUNCH_BARS && (
         <Cursor path={[{ at: SORT, to: costHeader, click: true }]} until={PUNCH_BARS} />
       )}
-      {reserve && frame >= BARS && (
-        <Callout text="agents stop claiming at your reserve" rect={reserve} side="top" from={BARS + 3} />
+      {reserve && frame >= RESERVE && (
+        <Callout text="agents stop claiming at your reserve" rect={reserve} side="top" from={RESERVE} />
       )}
     </SceneShell>
   )

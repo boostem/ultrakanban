@@ -11,20 +11,7 @@ import { useFrame, useTimeline } from '../../stage/clock'
 import { beats } from '../../stage/motion'
 import { motion } from '../../stage/tokens'
 import { BOARD, PERSON } from '../../story/ids'
-import {
-  CAMERA_ROOM,
-  CARDS,
-  handlers,
-  openingWorld,
-  savedPercent,
-  targets,
-  TICKET,
-  topOf,
-  untilReady,
-  useAppAnimationsSettled,
-  useBoardScrolledTo,
-  useHeldUntil,
-} from './shared'
+import { CAMERA_ROOM, CARDS, openingWorld, savedPercent, targets, TICKET, topOf, useHeldUntil } from './shared'
 
 /*
  * The long cut, 12 seconds, in three apps on the same world, shown one after the other with a cut between them: a
@@ -79,11 +66,7 @@ export default function RoutingLong() {
   const board = useFrameHandle('board')
   const overview = useFrameHandle('overview')
   useHeldUntil(ticket, targets.suggestion)
-  const scrolled = useBoardScrolledTo(board, targets.review, targets.done, DESKTOP.width)
   useHeldUntil(overview, targets.table)
-  useAppAnimationsSettled('ticket')
-  useAppAnimationsSettled('board')
-  useAppAnimationsSettled('overview')
 
   // Where the cursor's stops are, measured a beat before it goes to them.
   const [pickersAt, setPickersAt] = useState<{ model: Rect; effort: Rect } | null>(null)
@@ -99,7 +82,7 @@ export default function RoutingLong() {
     ),
   )
   const boardCamera = useCamera('board', [
-    { at: 0, to: scrolled ? 'wide' : untilReady },
+    { at: 0, to: 'wide' },
     { at: SETTINGS, to: targets.jevSettings, move: 'cut', maxScale: 1.8 },
     { at: CARDS_IN, to: columns ? topOf(columns, CARD_TOP) : 'wide', move: 'pullBack' },
   ])
@@ -144,7 +127,7 @@ export default function RoutingLong() {
   const suggestion = which === 'ticket' ? ticket.rect(targets.suggestion) : null
   const model = which === 'board' ? board.rect(targets.card(CARDS.proration.number)) : null
   const badge = which === 'board' ? board.rect(targets.badge(CARDS.trashTypo.number, CARDS.trashTypo.jev)) : null
-  const frameProps = { ...DESKTOP, world, handlers, actor: PERSON }
+  const frameProps = { ...DESKTOP, world, actor: PERSON }
   return (
     <SceneShell
       scrim="bottom"
@@ -160,7 +143,7 @@ export default function RoutingLong() {
         <AppFrame id="ticket" {...frameProps} route={`/b/${BOARD}?ticket=${TICKET.id}`} camera={ticketCamera} />
       </div>
       <div style={{ position: 'absolute', inset: 0, opacity: which === 'board' ? 1 : 0 }}>
-        <AppFrame id="board" {...frameProps} route={`/b/${BOARD}`} camera={boardCamera} />
+        <AppFrame id="board" {...frameProps} route={`/b/${BOARD}`} camera={boardCamera} scrollTo={targets.review} />
       </div>
       <div style={{ position: 'absolute', inset: 0, opacity: which === 'overview' ? 1 : 0 }}>
         <AppFrame id="overview" {...frameProps} route="/overview/routing" camera={overviewCamera} />

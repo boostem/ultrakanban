@@ -10,7 +10,6 @@ import { useFrame, useTimeline } from '../../stage/clock'
 import { beats, interpolate } from '../../stage/motion'
 import { motion } from '../../stage/tokens'
 import { BOARD, PERSON } from '../../story/ids'
-import { useAppAnimationsOnClock } from '../04-ticket/shared'
 import {
   barShot,
   BLOCKED,
@@ -26,7 +25,6 @@ import {
   PARENT_AGENT,
   SUBTICKETS,
   targets,
-  useBoardOnProgress,
 } from './shared'
 
 /*
@@ -61,8 +59,6 @@ export default function EpicsLong() {
   const frame = useFrame()
   const [world] = useState(openingWorld)
   const app = useFrameHandle('app')
-  useBoardOnProgress(app, DESKTOP.width)
-  useAppAnimationsOnClock('app')
   const safe = useSafeArea()
   const above = { ...safe, height: safe.height - CAMERA_ROOM.long }
   // The blocked card stands in the right of the stage, with Backlog's empty column on its left for the callout.
@@ -136,6 +132,8 @@ export default function EpicsLong() {
         actor={PERSON}
         camera={camera}
         tilt={{ x: 6 * tilt, y: -12 * tilt }}
+        // Centred on In Progress, the frame shows Todo, In Progress and Review whole.
+        scrollTo={targets.inProgress}
       />
       {epicAt && <Cursor path={[{ at: CLICK, to: epicAt, click: true }]} until={FILTER_SHOT + beats(1)} />}
       {parent && (

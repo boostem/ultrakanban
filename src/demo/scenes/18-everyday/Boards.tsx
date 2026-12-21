@@ -10,7 +10,7 @@ import { interpolate } from '../../stage/motion'
 import { motion } from '../../stage/tokens'
 import { BOARD, PERSON } from '../../story/ids'
 import { BeatChip } from './BeatChip'
-import { handlers, inBeat, STARTS, targets, useAppAnimationsSettled, workingWorld, useRoom } from './shared'
+import { handlers, inBeat, STARTS, targets, workingWorld, useRoom } from './shared'
 
 /*
  * Beat 4, 6–8 s: many boards. The board switcher opens with three boards on the beat at 6.5 s; on the beat at 7 s the
@@ -29,7 +29,6 @@ export function Boards() {
   const frame = useFrame()
   const [world] = useState(workingWorld)
   const app = useFrameHandle('boards')
-  useAppAnimationsSettled('boards')
   const room = useRoom()
   const switcher = app.rectInFrame(targets.switcher)
   const camera = useCamera('boards', [

@@ -1,17 +1,15 @@
 import { useLayoutEffect, useState } from 'react'
-import { FPS } from '../../config'
 import type { Ticket } from '@shared/domain'
 import { dailyActivity, savedShare, savings } from '@/lib/overview'
 import type { Rect } from '../../frame/camera'
 import type { Target } from '../../frame/targets'
 import type { useFrameHandle } from '../../frame/use-frame-handle'
 import { ago, boardDetail } from '../../mock/builders'
-import type { Handlers } from '../../mock/router'
 import { withBoard, type DemoWorld } from '../../mock/world'
-import { useFrame, useLoading } from '../../stage/clock'
+import { useLoading } from '../../stage/clock'
 import { space } from '../../stage/tokens'
 import { BOARD, NUMBERS, TICKETS } from '../../story/ids'
-import { columnId, jevSuggestion, storyWorld } from '../../story/world'
+import { columnId, storyWorld } from '../../story/world'
 
 /*
  * What both cuts of the scene share: the world, the targets and the number of the stamp. The scene opens on the story
@@ -64,11 +62,6 @@ export function savedPercent(world: DemoWorld): string {
   const overview = world.overviews?.[14]
   if (!overview) throw new Error('12-routing: the story has no overview of 14 days')
   return savedShare(savings(overview.usage, dailyActivity(overview, Date.parse(ago({})))).total)
-}
-
-/** The ticket's sidebar asks Jev for a pick after three seconds; the story has its answer. */
-export const handlers: Handlers = {
-  'POST /boards/:boardId/jev-suggestion': () => ({ status: 200, json: jevSuggestion }),
 }
 
 const section = (column: string) => `section[aria-label="${column}"]`
@@ -128,48 +121,4 @@ export function useHeldUntil(app: Handle, target: Target) {
   useLayoutEffect(() => {
     if (there) hold.resolve()
   }, [there, hold])
-}
-
-/**
- * Scrolls the board sideways while the scene loads, bringing `column` to the middle, and holds the scene at frame 0
- * until `last` is inside the frame, `width` px wide (as `08-merge` does for Review). Returns whether it is scrolled: a
- * first shot of the board waits for that. The scroll is made while rendering, before the camera's hook measures its
- * first shot: it is instant, but not a change the frame's handle hears of, so made from an effect it would only reach
- * the camera on the next render, after frame 0 had been drawn with the board where it was.
- */
-export function useBoardScrolledTo(app: Handle, column: string, last: string, width: number): boolean {
-  const hold = useHold()
-  // The columns it has been scrolled to: once is enough.
-  const [scrolledTo] = useState(() => new Set<string>())
-  if (!scrolledTo.has(column) && app.rectInFrame(column)) {
-    scrolledTo.add(column)
-    app.scrollTo(column)
-  }
-  const rect = app.rectInFrame(last)
-  const ready = !!rect && rect.x >= 0 && rect.x + rect.width <= width
-  useLayoutEffect(() => {
-    if (ready) hold.resolve()
-  }, [ready, hold])
-  return ready
-}
-
-/** What a first shot is given until the board is scrolled: a target that is never there, so the camera waits. */
-export const untilReady = '[data-demo-never]'
-
-/**
- * Puts the app's own CSS animations on the scene's clock, as `04-ticket`'s `useAppAnimationsOnClock` does, except that
- * what is already there when the scene starts is shown as it ends: the ticket's dialog, which its route opens while the
- * scene is mounted early, is all the way in on frame 0 instead of fading in over the cut.
- */
-export function useAppAnimationsSettled(id: string) {
-  const frame = useFrame()
-  const [firstSeen] = useState(() => new WeakMap<Animation, number>())
-  useLayoutEffect(() => {
-    const iframe = document.querySelector<HTMLIFrameElement>(`[data-app-frame="${id}"] iframe`)
-    for (const animation of iframe?.contentDocument?.getAnimations() ?? []) {
-      if (!firstSeen.has(animation)) firstSeen.set(animation, frame === 0 ? -FPS : frame)
-      animation.pause()
-      animation.currentTime = ((frame - firstSeen.get(animation)!) * 1000) / FPS
-    }
-  })
 }

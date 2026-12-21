@@ -1,9 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { FPS } from '../../config'
 import type { Rect } from '../../frame/camera'
 import type { Target } from '../../frame/targets'
 import type { useFrameHandle } from '../../frame/use-frame-handle'
-import { useFrame, useLoading } from '../../stage/clock'
+import { useLoading } from '../../stage/clock'
 import { space } from '../../stage/tokens'
 import { CLAIMED } from './story'
 
@@ -61,23 +60,6 @@ export function useAgentApiOpened(app: Handle) {
     } else if (step.current === clicks.length && app.rectInFrame(targets.copy)) {
       step.current++
       hold.resolve()
-    }
-  })
-}
-
-/**
- * Puts the app's own CSS animations on the scene's clock, as `15-notifications` does: what is already there when the
- * scene starts (the dialog, which opens while the scene is mounted early) is shown as it ends, all the way in.
- */
-export function useAppAnimationsSettled(id: string) {
-  const frame = useFrame()
-  const [firstSeen] = useState(() => new WeakMap<Animation, number>())
-  useLayoutEffect(() => {
-    const iframe = document.querySelector<HTMLIFrameElement>(`[data-app-frame="${id}"] iframe`)
-    for (const animation of iframe?.contentDocument?.getAnimations() ?? []) {
-      if (!firstSeen.has(animation)) firstSeen.set(animation, frame === 0 ? -FPS : frame)
-      animation.pause()
-      animation.currentTime = ((frame - firstSeen.get(animation)!) * 1000) / FPS
     }
   })
 }

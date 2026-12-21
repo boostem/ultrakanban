@@ -5,7 +5,7 @@ import type { Rect } from '../../frame/camera'
 import { withBoard, type DemoWorld } from '../../mock/world'
 import { space } from '../../stage/tokens'
 import { BOARD, NUMBERS, TICKETS } from '../../story/ids'
-import { jevSuggestion, storyWorld } from '../../story/world'
+import { storyWorld } from '../../story/world'
 
 /*
  * What both cuts of the scene share: the world, what approving does to it, and the targets. The scene opens on the
@@ -69,9 +69,8 @@ export const startRun = (world: DemoWorld) =>
     run: { startedAt: ago({}), seenAt: ago({}), stopRequested: null, step: 'Read: src/sync/engine.ts', tokens: 2_140 },
   }))
 
-/** Answers to the writes of the scene: the approval, and Jev's pick, which the desktop dialog asks for as it opens. */
+/** Answers to the writes of the scene: the approval. */
 export const handlers: Handlers = {
-  'POST /boards/:boardId/jev-suggestion': () => ({ status: 200, json: jevSuggestion }),
   'POST /tickets/:id/approve': ({ params, world, update }) => {
     if (params.id !== TICKET.id) return { status: 404 }
     update((current) => changeTicket(current, approved))

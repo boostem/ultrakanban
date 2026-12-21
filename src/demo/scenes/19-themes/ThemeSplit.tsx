@@ -5,7 +5,6 @@ import type { DemoWorld } from '../../mock/world'
 import { SceneShell } from '../../kit'
 import { useCut } from '../../stage/clock'
 import { accent, accentEnd, space, stroke } from '../../stage/tokens'
-import { useAppAnimationsOnClock } from '../04-ticket/shared'
 import { BEYOND, DARK, LIGHT, lineAt, useNoBlur } from './shared'
 
 type Props = {
@@ -33,8 +32,6 @@ type Props = {
  */
 export function ThemeSplit({ split, size, world, route, actor, camera, scrim, scrimUntil, caption, children }: Props) {
   const { width, height } = useCut()
-  useAppAnimationsOnClock(DARK)
-  useAppAnimationsOnClock(LIGHT)
   useNoBlur(DARK)
   useNoBlur(LIGHT)
   const line = lineAt(split, width, height)

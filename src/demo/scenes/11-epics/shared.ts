@@ -1,10 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react'
 import type { Ticket } from '@shared/domain'
 import { around, type Rect } from '../../frame/camera'
 import type { useFrameHandle } from '../../frame/use-frame-handle'
 import { ago, boardDetail } from '../../mock/builders'
 import { withBoard, type DemoWorld } from '../../mock/world'
-import { useLoading } from '../../stage/clock'
 import { space } from '../../stage/tokens'
 import { WORKERS } from '../../story/log'
 import { BOARD, NUMBERS, TICKETS } from '../../story/ids'
@@ -146,41 +144,3 @@ export const claimAndRun = (id: string, agent: string) => (world: DemoWorld) =>
       tokens: 2_640,
     },
   }))
-
-/**
- * Scrolls the board sideways to In Progress while the scene loads, and holds it at frame 0 until that is drawn. On the
- * desktop frame the board starts with the Plans column and Backlog, and Todo is half under the frame's right edge:
- * centred on In Progress, the frame shows Todo, In Progress and Review whole, with Backlog and Done at its edges. The
- * scroll is made before the clock starts (a `useAt` at frame 0 would be drawn on frame 1), once the app has drawn the
- * board; the frame's handle re-renders the scene on every change of the app's page, so this needs no timer.
- */
-export function useBoardOnProgress(app: Handle, width: number): void {
-  const [scrolled] = useState(() => {
-    let resolve!: () => void
-    const promise = new Promise<void>((onResolve) => (resolve = onResolve))
-    return { promise, resolve }
-  })
-  useLoading(scrolled.promise)
-  const fits = () => {
-    const todo = app.rectInFrame(targets.todo)
-    const review = app.rectInFrame(targets.review)
-    return !!todo && !!review && todo.x >= 0 && review.x + review.width <= width
-  }
-  const ready = fits()
-  const asked = useRef(false)
-  useLayoutEffect(() => {
-    if (!ready && !asked.current && app.rectInFrame(targets.inProgress)) {
-      asked.current = true
-      app.scrollTo(targets.inProgress)
-    }
-    // The scroll is instant, but not a change the frame's handle hears of: the board is measured again here, and the
-    // scene's next render, once the clock starts, has it where it now is.
-    if (fits()) scrolled.resolve()
-  })
-}
-
-/**
- * What a first shot is given until the board is scrolled: a target that is never there, so the camera waits for the
- * real one (it measures as soon as it can, while the scene is mounted early, before the scroll).
- */
-export const untilScrolled = '[data-demo-never]'

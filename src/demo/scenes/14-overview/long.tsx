@@ -6,21 +6,19 @@ import { DESKTOP } from '../../frame/sizes'
 import { useCamera, useSafeArea } from '../../frame/use-camera'
 import { useFrameHandle } from '../../frame/use-frame-handle'
 import { Caption, Cursor, Ring, SceneShell } from '../../kit'
-import { useFrame, useTimeline } from '../../stage/clock'
+import { useTimeline } from '../../stage/clock'
 import { beats, interpolate } from '../../stage/motion'
 import { motion } from '../../stage/tokens'
 import { PERSON } from '../../story/ids'
 import { ATTENTION, CAMERA_ROOM, ENTRY_WIDTH, openingWorld, ROUTE, SHOTS, targets } from './shared'
 
 /*
- * The long cut, 8 seconds: the overview as a person walks through it. Wide and turned, then in on the needs-attention
- * list, a ring on each of its three entries on the beats at 1, 1.5 and 2 s; out to the tabs, and real clicks on three
+ * The long cut, 8 seconds: the overview as a person walks through it. Close on the needs-attention list from the cut, a ring on each of its three entries on the beats at 1, 1.5 and 2 s; out to the tabs, and real clicks on three
  * of them: Agents at 3.5 s (who works on what, with time worked and tickets finished), Activity at 6 s (the charts, then
  * the feed scrolling) and Boards at 7 s (the counts). Every click is the app's own.
  */
 
-// 1. 0–3 s: the wide shot, turned, then the punch-in landing at 1 s; the rings; the pull-back landing at 3 s.
-const IN_ON_LIST = beats(2) - motion.punchIn.frames
+// 1. 0–3 s: close on the list; the rings; the pull-back landing at 3 s.
 const RINGS = [beats(2), beats(3), beats(4)]
 const RINGS_END = beats(5) + 1
 const OUT_TO_TABS = beats(6) - motion.pullBack.frames
@@ -42,7 +40,6 @@ const IN_ON_BOARDS = beats(15) - motion.punchIn.frames
 const SCROLL_TO = 480
 
 export default function OverviewLong() {
-  const frame = useFrame()
   const [world] = useState(openingWorld)
   const app = useFrameHandle('app')
   const safe = useSafeArea()
@@ -50,9 +47,9 @@ export default function OverviewLong() {
   const above: Rect = { ...safe, height: safe.height - CAMERA_ROOM.long }
   const section = app.rectInFrame(targets.attention)
   const camera = useCamera('app', [
-    { at: 0, to: 'wide' },
-    // The list from its title to its third entry, and as wide as their text.
-    { at: IN_ON_LIST, to: section ? { ...section, width: SHOTS.listWidth } : 'wide', area: above },
+    // It opens close on the list (the scene before it opens wide, tilted): from its title to its third entry, and as
+    // wide as their text.
+    { at: 0, to: section ? { ...section, width: SHOTS.listWidth } : null, area: above },
     // The tabs and the page beside them, to click in.
     { at: OUT_TO_TABS, to: SHOTS.page, area: above },
     // The first two agents' cards, with what each has worked and finished.
@@ -63,10 +60,8 @@ export default function OverviewLong() {
     { at: IN_ON_BOARDS, to: SHOTS.boards, area: above },
   ])
   // Turned at first; flat before the camera punches in and the rings point at the app.
-  const tilt = interpolate(frame, [beats(0.5), IN_ON_LIST - 1], [1, 0], motion.glide)
 
   useTimeline([
-    { at: IN_ON_LIST, run: () => playSound('whoosh') },
     { at: OUT_TO_TABS, run: () => playSound('whoosh') },
     { at: AGENTS, run: () => app.click(targets.tab('agents')) },
     { at: IN_ON_AGENTS, run: () => playSound('whoosh') },
@@ -99,15 +94,7 @@ export default function OverviewLong() {
         </>
       }
     >
-      <AppFrame
-        id="app"
-        {...DESKTOP}
-        world={world}
-        route={ROUTE}
-        actor={PERSON}
-        camera={camera}
-        tilt={{ x: 6 * tilt, y: -12 * tilt }}
-      />
+      <AppFrame id="app" {...DESKTOP} world={world} route={ROUTE} actor={PERSON} camera={camera} />
       {entries.map(
         (rect, i) =>
           rect && (

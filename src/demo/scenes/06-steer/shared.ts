@@ -9,7 +9,7 @@ import { useLoading } from '../../stage/clock'
 import { space } from '../../stage/tokens'
 import { BOARD, NUMBERS, PERSON, TICKETS } from '../../story/ids'
 import { WORKERS } from '../../story/log'
-import { jevSuggestion, storyWorld } from '../../story/world'
+import { storyWorld } from '../../story/world'
 
 /*
  * What both cuts of the scene share. The scene opens on the story at `working` (three agents at work) and follows #69,
@@ -153,8 +153,6 @@ export const ended = () => (world: DemoWorld) => changeTicket(world, (ticket) =>
  * with its entry, and a stop is asked for, which the run's line shows as "Stopping…".
  */
 export const handlers: Handlers = {
-  // Opening a ticket on a board that routes with Jev asks it for a suggestion; the story has its answer.
-  'POST /boards/:boardId/jev-suggestion': () => ({ status: 200, json: jevSuggestion }),
   'POST /tickets/:ticketId/comments': ({ body, world, update }) => {
     const { body: text } = body as { body: string }
     const next = addComment(world, PERSON, text, 0)
@@ -217,7 +215,7 @@ const appDocument = () => document.querySelector<HTMLIFrameElement>('[data-app-f
  * one at the time it first saw it, which is a matter of the frame the app happened to start it on: a button that goes
  * grey when the world changes would be a little different from one render to the next, on a frame or two.
  */
-export function finishAnimations() {
+function finishAnimations() {
   for (const animation of endingAnimations(appDocument())) animation.finish()
 }
 

@@ -10,18 +10,8 @@ import { useAt, useTimeline } from '../../stage/clock'
 import { beats } from '../../stage/motion'
 import { motion } from '../../stage/tokens'
 import { BOARD, PERSON } from '../../story/ids'
-import { useAppAnimationsOnClock } from '../04-ticket/shared'
 import { MergedCount } from './MergedCount'
-import {
-  CAMERA_ROOM,
-  columnsShot,
-  handlers,
-  merged,
-  openingWorld,
-  targets,
-  untilScrolled,
-  useBoardOnReview,
-} from './shared'
+import { CAMERA_ROOM, columnsShot, handlers, merged, openingWorld, targets } from './shared'
 
 /*
  * The short cut, 4 seconds: one moment, framed for a phone. The desktop board, close on Review and Done (a phone's
@@ -42,8 +32,6 @@ const MERGES = [beats(4), beats(5), beats(6)]
 export default function MergeShort() {
   const [world] = useState(openingWorld)
   const app = useFrameHandle('app')
-  const scrolled = useBoardOnReview(app, DESKTOP.width)
-  useAppAnimationsOnClock('app')
   const safe = useSafeArea()
   const above = { ...safe, height: safe.height - CAMERA_ROOM.short }
   const [mergeAllAt, setMergeAllAt] = useState<Rect | null>(null)
@@ -53,7 +41,7 @@ export default function MergeShort() {
   const [columnsAt, setColumnsAt] = useState<Rect | null>(null)
   const camera = useCamera('app', [
     // Review and Done, from their tops.
-    { at: 0, to: scrolled && columns ? columns : untilScrolled, area: above },
+    { at: 0, to: columns, area: above },
     // The plan's order and the button that starts it.
     { at: DIALOG, to: targets.steps, area: above },
     { at: PULL_BACK, to: columnsAt ?? 'wide', area: above },
@@ -93,6 +81,8 @@ export default function MergeShort() {
         route={`/b/${BOARD}`}
         actor={PERSON}
         camera={camera}
+        // The desktop frame shows four of the board's six columns: Review is half past its right edge, Done beyond it.
+        scrollTo={targets.review}
       />
       {mergeAllAt && <Cursor path={[{ at: MERGE_ALL, to: mergeAllAt, click: true }]} until={MERGE_ALL + beats(1)} />}
       {confirmAt && <Cursor path={[{ at: CONFIRM, to: confirmAt, click: true }]} until={CLOSE} />}

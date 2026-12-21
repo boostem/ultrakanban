@@ -7,8 +7,6 @@ import { space } from '../../stage/tokens'
 import { BOARD, PULL_REQUEST, TICKET } from './world'
 
 export { BOARD, handlers, merge, openingWorld, TICKET } from './world'
-// The app's dialog fades in and out over 100 ms of the browser's time: scene 15 puts it on the scene's clock.
-export { useAppAnimationsSettled } from '../15-notifications/shared'
 
 /*
  * What both cuts of the scene share: the targets, the room the camera leaves to the captions, and the hook that opens

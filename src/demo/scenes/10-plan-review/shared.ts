@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { PlanComment, PlanDetail } from '@shared/domain'
-import { FPS } from '../../config'
-import { useFrame, useLoading } from '../../stage/clock'
+import { useLoading } from '../../stage/clock'
 import type { Target } from '../../frame/targets'
 import type { useFrameHandle } from '../../frame/use-frame-handle'
 import { boardDetail } from '../../mock/builders'
@@ -193,23 +192,6 @@ export function showPlus(id: string, line: number | null) {
   const block = `[data-block-start="${line}"]`
   style.textContent = `${block} > div:first-child > span { display: none } ${block} > div:first-child > button { display: grid }`
   doc.head.append(style)
-}
-
-/**
- * Puts the app's own CSS animations on the scene's clock: the dialogs and popovers fade and zoom in over 100 ms of the
- * browser's time, which is a different number of frames in every render. Each is paused and set to the time since the
- * frame it first appeared on, as `06-steer` does.
- */
-export function useAppAnimationsOnClock(id: string) {
-  const frame = useFrame()
-  const [firstSeen] = useState(() => new WeakMap<Animation, number>())
-  useLayoutEffect(() => {
-    for (const animation of appDocument(id)?.getAnimations() ?? []) {
-      if (!firstSeen.has(animation)) firstSeen.set(animation, frame)
-      animation.pause()
-      animation.currentTime = ((frame - firstSeen.get(animation)!) * 1000) / FPS
-    }
-  })
 }
 
 /**

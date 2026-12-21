@@ -19,7 +19,7 @@ Both are made from the same scenes, at 30 fps and to music at 120 BPM. `config.t
 
 | cut     | size      | length           | for                      |
 | ------- | --------- | ---------------- | ------------------------ |
-| `long`  | 1920×1080 | 218 s, 21 scenes | YouTube                  |
+| `long`  | 1920×1080 | 220 s, 21 scenes | YouTube                  |
 | `short` | 1080×1920 | 60 s, 20 scenes  | Shorts, Reels and TikTok |
 
 `storyboard.ts` is the only place that holds timing and copy. A row without `short` is in the long cut only. `*word*`

@@ -92,7 +92,7 @@ export default function OutroLong() {
       <Shift y={660}>
         <Caption text={`*${SITE}*`} position="top" size={72} from={LINES[2]} sound={false} />
       </Shift>
-      {MUSIC_CREDIT && <Caption text={MUSIC_CREDIT} position="bottom" size={28} from={LINES[1]} sound={false} />}
+      {MUSIC_CREDIT && <Caption text={MUSIC_CREDIT} position="bottom" size={48} from={LINES[1]} sound={false} />}
     </SceneShell>
   )
 }

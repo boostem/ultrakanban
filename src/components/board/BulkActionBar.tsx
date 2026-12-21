@@ -1,4 +1,6 @@
 import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
   ArrowRightIcon,
   CheckIcon,
   CircleOffIcon,
@@ -33,19 +35,20 @@ import { useBoardContext } from './board-context'
 interface BulkActionBarProps {
   /** The selected tickets, in board order. */
   ticketIds: string[]
-  /** Every visible ticket, for "Select all". */
-  visibleCount: number
+  /** Whether "Select all", which leaves archived tickets out, would select any more. */
+  canSelectAll: boolean
   onSelectAll: () => void
   onClear: () => void
 }
 
-/** Moves, tags, sets the priority or epic of, or deletes the selected tickets together. */
-export function BulkActionBar({ ticketIds, visibleCount, onSelectAll, onClear }: BulkActionBarProps) {
+/** Moves, tags, sets the priority or epic of, archives, unarchives or deletes the selected tickets together. */
+export function BulkActionBar({ ticketIds, canSelectAll, onSelectAll, onClear }: BulkActionBarProps) {
   const { detail, actions, ticketsById } = useBoardContext()
   const [pendingMove, setPendingMove] = useState<{ columnId: string; count: number } | null>(null)
   const tickets = ticketIds.flatMap((ticketId) => ticketsById.get(ticketId) ?? [])
   const count = tickets.length
   const none = count === 0
+  const archivedCount = tickets.filter((ticket) => ticket.archived).length
 
   const change = (patch: BulkChange, force?: boolean) => void actions.bulkUpdateTickets(ticketIds, patch, force)
   const move = (columnId: string) => {
@@ -73,7 +76,7 @@ export function BulkActionBar({ ticketIds, visibleCount, onSelectAll, onClear }:
       <span className="px-2 text-sm font-medium whitespace-nowrap tabular-nums">
         {none ? 'Select tickets' : `${count} selected`}
       </span>
-      {count < visibleCount && (
+      {canSelectAll && (
         <Button variant="ghost" size="sm" onClick={onSelectAll}>
           Select all
         </Button>
@@ -186,6 +189,30 @@ export function BulkActionBar({ ticketIds, visibleCount, onSelectAll, onClear }:
             </Button>
           </EffortPicker>
         </>
+      )}
+      {/* Both when some of the selected tickets are archived and others aren't. */}
+      {(none || archivedCount < count) && (
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={none}
+          aria-label="Archive"
+          onClick={() => void actions.setArchived(ticketIds, true)}
+        >
+          <ArchiveIcon />
+          <span className="hidden sm:inline">Archive</span>
+        </Button>
+      )}
+      {archivedCount > 0 && (
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label="Unarchive"
+          onClick={() => void actions.setArchived(ticketIds, false)}
+        >
+          <ArchiveRestoreIcon />
+          <span className="hidden sm:inline">Unarchive</span>
+        </Button>
       )}
       <Button
         variant="ghost"

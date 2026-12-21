@@ -4,6 +4,7 @@ import {
   CANCELLED_COLUMN,
   type BoardDetail,
   type BoardSummary,
+  DEFAULT_ARCHIVE_DONE_DAYS,
   type TicketSize,
 } from '../../shared/domain.ts'
 import type { CreateBoardInput, UpdateBoardInput } from '../../shared/schemas.ts'
@@ -164,7 +165,7 @@ export function createBoard(input: CreateBoardInput): BoardSummary {
     autoMerge,
     ignoreBillingFailures,
     deleteMergedBranches,
-    archiveDoneDays,
+    archiveDoneDays = DEFAULT_ARCHIVE_DONE_DAYS,
     approvalSize,
     notifyUrl,
   } = input

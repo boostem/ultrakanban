@@ -53,6 +53,8 @@ export default function SetupShort() {
         <Terminal
           rect={terminal}
           title="Terminal"
+          // Arriving since before the cut, so that the cut lands on it rising in, not on an empty stage.
+          from={-motion.land}
           size={28}
           sound={false}
           lines={[

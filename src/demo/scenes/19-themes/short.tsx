@@ -25,6 +25,11 @@ const BACK = 10
 
 const SWEEPS = [{ at: PICK, to: 0, frames: BACK }]
 
+/*
+ * Sounds: 3 caption, 15 click, 30 switch. The punch-in at 5 is silent: 17's last chip pops 12 frames before the cut,
+ * and with a whoosh there would be four cues within 30 frames across it.
+ */
+
 export default function ThemesShort() {
   const frame = useFrame()
   const [world] = useState(openingWorld)
@@ -49,7 +54,6 @@ export default function ThemesShort() {
   const [darkAt, setDarkAt] = useState<Rect | null>(null)
 
   useTimeline([
-    { at: PUNCH_IN, run: () => playSound('whoosh') },
     { at: OPEN - APP_LAG, run: () => app.click(targets.theme) },
     { at: OPEN, run: () => playSound('click') },
     { at: OPEN + 5, run: () => setDarkAt(app.rect(targets.dark)) },

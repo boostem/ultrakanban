@@ -14,8 +14,9 @@ import { BOARD_ROUTE, CAMERA_ROOM, createdCount, landing, makeHandlers, PLAN_ROU
 
 /*
  * The short cut, 4 seconds: revision 2 of the plan on a phone, close on its Approve button; the cursor presses it at
- * 0.5 s and confirms the dialog at 1.5 s. A hard cut on the bar line at 2 s to the board, close on Todo: the tickets land
- * two a beat, the count of Todo going up with them, and the stamp gives their number.
+ * 0.5 s, the camera pulls back to the dialog, and the cursor confirms it at 1.5 s. A hard cut on the bar line at 2 s to
+ * the board, close on Todo: the tickets land two a beat, the count of Todo going up with them, the camera pulls back as
+ * the column fills, and the stamp gives their number.
  */
 
 const APPROVE = beats(1)
@@ -31,6 +32,11 @@ const SHOWN = [3, 5, 7, CREATED]
 
 /** How much of Todo the board's shot shows, from its top, in the app's px: its header and three cards. */
 const TODO_TOP = 400
+/** The camera pulls back to show more of Todo as it fills, landing on the beat before the stamp. */
+const TODO_MORE = 560
+const PULL_BACK = beats(6) - motion.pullBack.frames
+/** How close the first shot is on the Approve button, so that the move to the dialog is a zoom you see. */
+const APPROVE_CLOSE = 2.6
 
 export default function PlanReviewShort() {
   const frame = useFrame()
@@ -48,7 +54,7 @@ export default function PlanReviewShort() {
   const list = app.rectInFrame('[role="dialog"] ul')
   const todo = board.rectInFrame(targets.todo)
   const camera = useCamera('app', [
-    { at: 0, to: targets.header, area: above },
+    { at: 0, to: targets.approve, area: above, maxScale: APPROVE_CLOSE },
     // The dialog's list of tickets and its buttons.
     {
       at: DIALOG_IN,
@@ -59,6 +65,7 @@ export default function PlanReviewShort() {
   ])
   const boardCamera = useCamera('board', [
     { at: 0, to: todo ? { ...todo, height: TODO_TOP } : targets.todo, area: above },
+    { at: PULL_BACK, to: todo ? { ...todo, height: TODO_MORE } : targets.todo, area: above },
   ])
 
   useTimeline([

@@ -21,7 +21,8 @@ const WORDS = [0, beats(2), beats(4)]
 const PUNCH_INS = WORDS.map((at) => at + beats(1))
 /** The tour's pull request is merged as the third punch-in lands on the top of Done. */
 const MERGE = PUNCH_INS[2]
-// 3–6 s: the flash and the logo on the beat, the address on the next one, then the line under it.
+// 3–6 s: the flash and the logo on the beat, with the music's credit quietly at the bottom (it needs the 3 s to be
+// read); the address on the next beat, then the line under it.
 const FLASH = beats(6)
 const ADDRESS = beats(7)
 const LICENCE = beats(7) + motion.land + 2 * motion.stagger
@@ -31,6 +32,9 @@ const WIDE = 1.6
 
 /** Not in the storyboard: the end card's line under the address, as the ticket of the scene words it. */
 const OPEN_SOURCE = 'Open source · MIT'
+
+/** The credit takes two lines on a phone: the artist's name is kept on one, after "by". */
+const CREDIT = MUSIC_CREDIT?.replace(/ by (.+?) \(/, (_, artist: string) => ` by ${artist.replaceAll(' ', '\u00a0')} (`)
 
 export default function OutroShort() {
   const safe = useSafeArea()
@@ -97,9 +101,7 @@ export default function OutroShort() {
       <Shift y={800}>
         <Caption text={OPEN_SOURCE} position="top" size={48} from={LICENCE - motion.land} sound={false} />
       </Shift>
-      {MUSIC_CREDIT && (
-        <Caption text={MUSIC_CREDIT} position="bottom" size={28} from={ADDRESS - motion.land} sound={false} />
-      )}
+      {CREDIT && <Caption text={CREDIT} position="bottom" size={48} from={FLASH} sound={false} />}
     </SceneShell>
   )
 }

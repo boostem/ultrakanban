@@ -14,7 +14,7 @@ import { CAMERA_ROOM, diffShot, grown, handlers, mergedBar, openingWorld, paths,
 
 /*
  * The short cut, 2 seconds: one moment, framed for a phone. The pull request's page at a phone's width, close on its
- * diff; a cut on the beat at 0.5 s to the conversation, where Merge is (the Files changed tab has no button), close
+ * diff, punching in from the first frame; a cut on the beat at 0.5 s to the conversation, where Merge is (the Files changed tab has no button), close
  * on the two buttons; the cursor presses Merge on the beat at 1 s, the camera pulls back to the merged line as it
  * appears, and the stamp lands at 1.5 s. Two frames of the app, one for each tab, both loaded before frame 0, so that
  * the cut is on its beat.
@@ -35,6 +35,8 @@ const STAMP = beats(3)
 /** The app's answer is drawn by the frame after the click; the camera starts as it is, and lands on the stamp's beat. */
 const ANSWER = MERGE + motion.land
 const PULL_BACK = STAMP - ANSWER
+/** The diff opens a little wider and the camera punches in from the first frame, landing before the cut at 0.5 s. */
+const FILES_WIDE = 1.8
 
 export default function LocalReposShort() {
   const frame = useFrame()
@@ -46,7 +48,11 @@ export default function LocalReposShort() {
   const lower = { ...above, y: above.y + 120, height: above.height - 120 }
 
   const buttons = around([convo.rectInFrame(targets.close), convo.rectInFrame(targets.merge)])
-  const filesCamera = useCamera('files', [{ at: 0, to: diffShot(files) ?? targets.diff, area: above }])
+  const diff = diffShot(files) ?? targets.diff
+  const filesCamera = useCamera('files', [
+    { at: 0, to: diff, area: above, maxScale: FILES_WIDE },
+    { at: 1, to: diff, area: above },
+  ])
   const convoCamera = useCamera('convo', [
     // The two buttons, close.
     { at: 0, to: buttons ? grown(buttons, 12) : targets.merge, area: above },

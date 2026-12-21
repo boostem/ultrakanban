@@ -63,6 +63,7 @@ Words that rise in one after another. Sound: `slide-stone` at a gain of 0.5, onc
 - `position`: `bottom` (default) or `top`.
 - `size`: a step of the type scale. By default 72 for the first caption and 48 for later ones.
 - `stagger`: the frames between two words (default `motion.stagger`); 1 for a hook that has to be readable at once.
+- A no-break space (`\u00a0`) in the text keeps the words on both sides of it on one line, as a name in a credit.
 
 ```tsx
 <Caption index={1} from={beats(8)} position="top" />

@@ -22,16 +22,22 @@ import {
 } from './shared'
 
 /*
- * The short cut, 2 seconds: the ticket on a phone, its run record unfolded, and its time, turns and cost one a beat.
- * The record is scrolled to and opened on frame 0, while the whole phone is still in the picture; the punch-in onto it
+ * The short cut, 2 seconds: the ticket on a phone, its run record unfolded, and its time, turns and cost one after the
+ * other. The record is scrolled to and opened on frame 0, while the whole phone is still in the picture; the punch-in onto it
  * starts as it has unfolded and lands on the first beat, with the first number.
  */
 
 const PUNCH_IN = beats(1) - motion.punchIn.frames
-/** The callouts' labels land on the beats at 0.5, 1 and 1.5 s, and stay to the cut. */
-const NUMBERS_AT = [beats(1), beats(2), beats(3)].map((beat) => beat - motion.draw.frames - motion.land)
+/**
+ * The callouts' labels land at 0.5, 0.75 and 1 s, and stay to the cut: a beat apart, the last one was up for half a
+ * second, too short to read.
+ */
+const NUMBERS_AT = [beats(1), beats(1.5), beats(2)].map((beat) => Math.round(beat) - motion.draw.frames - motion.land)
 
-/* Sounds: 5 whoosh, 15, 30 and 45 pop. The caption is silent: with it, four sounds would fall within a second. */
+/*
+ * Sounds: 5 whoosh, 15 and 30 pop; the middle callout and the caption are silent: with them, four sounds would fall
+ * within a second.
+ */
 
 export default function TicketShort() {
   const [world] = useState(openingWorld)
@@ -63,6 +69,7 @@ export default function TicketShort() {
             rect={partOf(run, part, { text: RUN_LINE_PHONE, lines: 2 })}
             side={side}
             from={NUMBERS_AT[i]}
+            sound={i === 1 ? false : 'pop'}
           />
         ))}
     </SceneShell>

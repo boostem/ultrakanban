@@ -55,7 +55,6 @@ export const emptyRouting = (): RoutingComparison => ({
   unit: 'usd',
   sources: [],
   verdict: null,
-  jev: { calls: 0, costUsd: 0 },
 })
 
 export const emptyAgentSuggestion = (): AgentSuggestion => ({ suggestion: null, options: [], routing: emptyRouting() })
@@ -96,7 +95,6 @@ export function emptyOverview(days: OverviewRange): Overview {
     completions: [],
     usage: [],
     tickets: [],
-    routing: emptyRouting(),
     settings: [],
     recent: [],
   }
@@ -128,7 +126,6 @@ export function defaultSetup(): SetupStatus {
   const at = now()
   return {
     github: { auth: 'gh', login: 'octocat', error: null },
-    typesafe: { source: null },
     agents: {
       seenAt: at,
       runsIn: 'machine',

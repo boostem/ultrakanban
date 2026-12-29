@@ -2,6 +2,7 @@ import { type Editor, NodeViewContent, NodeViewWrapper, type ReactNodeViewProps 
 import { PencilIcon } from 'lucide-react'
 import { type RefObject, useEffect, useRef, useState } from 'react'
 import { CodeBlockCopyButton } from '@/components/common/CopyButton'
+import { DiagramViewerButton } from '@/components/common/DiagramViewer'
 import { DiagramError, DiagramImage } from '@/components/common/MermaidDiagram'
 import { Button } from '@/components/ui/button'
 import { useDiagram } from '@/hooks/use-diagram'
@@ -91,11 +92,17 @@ export function MermaidBlockView({ node, editor, getPos, selectionInside }: Reac
             size="icon-xs"
             aria-label="Edit source"
             title="Edit source"
-            className="absolute top-1.5 right-8.5 bg-background/80 opacity-0 backdrop-blur-sm transition-opacity group-hover/code:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+            className="absolute top-1.5 right-15.5 bg-background/80 opacity-0 backdrop-blur-sm transition-opacity group-hover/code:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
             onClick={editSource}
           >
             <PencilIcon />
           </Button>
+        )}
+        {diagram && (
+          <DiagramViewerButton
+            source={settled}
+            className="absolute top-1.5 right-8.5 opacity-0 transition-opacity group-hover/code:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+          />
         )}
         <CodeBlockCopyButton getText={() => source} />
       </div>

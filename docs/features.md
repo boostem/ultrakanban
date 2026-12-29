@@ -28,6 +28,8 @@
 - **Plans and approval**: agents post a short plan with a size estimate (S, M or L) when they start a ticket;
   optionally, per board, tickets estimated at a given size or larger wait for you to approve the plan on the ticket
   before the agent spends more tokens on them
+- **Ask**: the Ask side of the New ticket dialog files a question about the repository, with the model and effort you
+  pick; the agent answers it on the ticket without changing any code
 - **Plan mode**: describe a goal (the Plan side of the New ticket dialog, or `P` on the board) and the agent reads the
   repository and drafts a plan: a write-up of the approach plus the epics, tags, tickets (with checklists, model and
   effort), sub-tickets and blockers it would take. Plans sit in their own violet lane before the columns, as folded

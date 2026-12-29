@@ -1,10 +1,11 @@
-import { ClipboardListIcon, type LucideIcon, SquareKanbanIcon } from 'lucide-react'
+import { ClipboardListIcon, type LucideIcon, MessageCircleQuestionIcon, SquareKanbanIcon } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { Plan } from '@shared/domain'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { CreatePlanForm } from '../plan/CreatePlanForm'
+import { CreateAskForm } from './CreateAskForm'
 import { CreateTicketForm } from './CreateTicketForm'
 
 /** What a tab's form gets from the dialog. */
@@ -55,6 +56,16 @@ const CREATE_TABS = [
     dialogClassName: 'border-violet-500/40',
     render: ({ onDone, onCreated, openPlan }) => (
       <CreatePlanForm onDone={onDone} onCreated={(plan) => onCreated(() => openPlan(plan))} />
+    ),
+  },
+  {
+    value: 'ask',
+    label: 'Ask',
+    icon: MessageCircleQuestionIcon,
+    title: 'The agent answers a question about the repository, without changing code',
+    activeClassName: 'bg-background text-foreground shadow-xs',
+    render: ({ onDone, onCreated, openTicket }) => (
+      <CreateAskForm onDone={onDone} onCreated={(ticketId) => onCreated(() => openTicket(ticketId))} />
     ),
   },
 ] as const satisfies readonly CreateTab[]

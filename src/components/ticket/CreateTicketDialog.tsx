@@ -3,6 +3,7 @@ import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { Plan } from '@shared/domain'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import type { CreatePrefill } from '@/lib/create-prefill'
 import { cn } from '@/lib/utils'
 import { CreatePlanForm } from '../plan/CreatePlanForm'
 import { CreateAskForm } from './CreateAskForm'
@@ -16,6 +17,8 @@ interface CreateFormContext {
   onCreated: (open: () => void) => void
   /** The epic a new item starts in. */
   initialEpicId: string | null
+  /** What the form starts filled in with, if the dialog was opened on its tab with something. */
+  prefill?: CreatePrefill
   /** The dialog's callers' ways to open what a tab created. */
   openTicket: (ticketId: string) => void
   openPlan: (plan: Plan) => void
@@ -39,8 +42,9 @@ const CREATE_TABS = [
     label: 'Ticket',
     icon: SquareKanbanIcon,
     activeClassName: 'bg-background text-foreground shadow-xs',
-    render: ({ initialEpicId, onDone, onCreated, openTicket }) => (
+    render: ({ initialEpicId, prefill, onDone, onCreated, openTicket }) => (
       <CreateTicketForm
+        prefill={prefill?.ticket}
         initialEpicId={initialEpicId}
         onDone={onDone}
         onCreated={(ticketId) => onCreated(() => openTicket(ticketId))}
@@ -54,8 +58,8 @@ const CREATE_TABS = [
     title: 'The agent drafts epics, tickets, tags and blockers for you to approve',
     activeClassName: 'bg-violet-600 text-white shadow-xs hover:text-white',
     dialogClassName: 'border-violet-500/40',
-    render: ({ onDone, onCreated, openPlan }) => (
-      <CreatePlanForm onDone={onDone} onCreated={(plan) => onCreated(() => openPlan(plan))} />
+    render: ({ prefill, onDone, onCreated, openPlan }) => (
+      <CreatePlanForm prefill={prefill?.plan} onDone={onDone} onCreated={(plan) => onCreated(() => openPlan(plan))} />
     ),
   },
   {
@@ -74,10 +78,16 @@ export type CreateMode = (typeof CREATE_TABS)[number]['value']
 
 const tabs: readonly (CreateTab & { value: CreateMode })[] = CREATE_TABS
 
+/** What the dialog is opened as: the tab it starts on, and what that tab starts filled in with. */
+export interface CreateRequest {
+  mode: CreateMode
+  prefill?: CreatePrefill
+}
+
 interface CreateTicketDialogProps {
-  /** What the dialog creates, while it is open: the tab it starts on. */
-  open: CreateMode | null
-  onOpenChange: (open: CreateMode | null) => void
+  /** What the dialog creates, while it is open. */
+  open: CreateRequest | null
+  onClose: () => void
   onCreated: (ticketId: string) => void
   onPlanCreated: (plan: Plan) => void
   /** The epic the new ticket starts in, e.g. the one the board is filtered to. */
@@ -132,26 +142,26 @@ function ModeSwitch({ mode, onChange }: { mode: CreateMode; onChange: (mode: Cre
 
 export function CreateTicketDialog({
   open,
-  onOpenChange,
+  onClose,
   onCreated,
   onPlanCreated,
   epicId = null,
 }: CreateTicketDialogProps) {
   /** Opens what was just created. */
   const openCreated = useRef<(() => void) | null>(null)
-  const [mode, setMode] = useState<CreateMode>(open ?? tabs[0].value)
+  const [mode, setMode] = useState<CreateMode>(open?.mode ?? tabs[0].value)
   // Each time it opens, it starts as what it was opened for.
   const [openedAs, setOpenedAs] = useState(open)
   if (open !== openedAs) {
     setOpenedAs(open)
-    if (open) setMode(open)
+    if (open) setMode(open.mode)
   }
   const tab = tabs.find(({ value }) => value === mode)!
   // A module-level component per tab, so switching tabs starts its form fresh.
   const Form = tab.render
 
   return (
-    <Dialog open={!!open} onOpenChange={(next) => onOpenChange(next ? mode : null)}>
+    <Dialog open={!!open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
         className={cn('gap-0 p-0 sm:max-w-2xl', tab.dialogClassName)}
         onCloseAutoFocus={(event) => {
@@ -169,10 +179,11 @@ export function CreateTicketDialog({
         {open && (
           <Form
             initialEpicId={epicId}
-            onDone={() => onOpenChange(null)}
+            prefill={open.prefill}
+            onDone={onClose}
             onCreated={(show) => {
               openCreated.current = show
-              onOpenChange(null)
+              onClose()
             }}
             openTicket={onCreated}
             openPlan={onPlanCreated}

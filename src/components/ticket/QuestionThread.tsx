@@ -1,4 +1,11 @@
-import { CheckIcon, ChevronRightIcon, ClockIcon, LoaderCircleIcon } from 'lucide-react'
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  ClipboardListIcon,
+  ClockIcon,
+  LoaderCircleIcon,
+  SquareKanbanIcon,
+} from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import type { Activity, Ticket } from '@shared/domain'
 import { Markdown } from '@/components/common/Markdown'
@@ -7,10 +14,12 @@ import { UserAvatar } from '@/components/common/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { useAgentServices, useTicketActivity, useTicketRuns } from '@/hooks/queries'
 import { useNow } from '@/hooks/use-now'
+import { type CreatePrefill, questionPrefill } from '@/lib/create-prefill'
 import { type QuestionMessage, questionMessages, questionState } from '@/lib/question'
 import { cn } from '@/lib/utils'
 import { useBoardContext } from '../board/board-context'
 import { ActivityList, CommentComposer, LiveRunItem } from './ActivityFeed'
+import type { CreateRequest } from './CreateTicketDialog'
 
 function Byline({ name, iso, verb }: { name: string; iso: string; verb?: string }) {
   return (
@@ -23,8 +32,20 @@ function Byline({ name, iso, verb }: { name: string; iso: string; verb?: string 
   )
 }
 
+/** What an answer can be turned into: the create dialog's tabs that take it. */
+const ANSWER_ACTIONS = [
+  { mode: 'ticket', label: 'Make ticket', icon: SquareKanbanIcon },
+  { mode: 'plan', label: 'Make plan', icon: ClipboardListIcon },
+] as const
+
 /** One comment of the conversation: an answer across the column, a follow-up set in from the other side. */
-function Message({ message: { entry, from } }: { message: QuestionMessage }) {
+function Message({
+  message: { entry, from },
+  onMake,
+}: {
+  message: QuestionMessage
+  onMake: (mode: keyof CreatePrefill, answer: string) => void
+}) {
   return (
     <li
       className={cn(
@@ -36,6 +57,16 @@ function Message({ message: { entry, from } }: { message: QuestionMessage }) {
     >
       <Byline name={entry.actor} iso={entry.createdAt} />
       <Markdown className="min-w-0">{entry.data.body}</Markdown>
+      {from === 'agent' && (
+        <div className="flex flex-wrap gap-1.5">
+          {ANSWER_ACTIONS.map(({ mode, label, icon: Icon }) => (
+            <Button key={mode} type="button" size="xs" variant="outline" onClick={() => onMake(mode, entry.data.body)}>
+              <Icon />
+              {label}
+            </Button>
+          ))}
+        </div>
+      )}
     </li>
   )
 }
@@ -88,11 +119,13 @@ export function QuestionThread({
   ticket,
   editor,
   editing,
+  onCreateFrom,
   children,
 }: {
   ticket: Ticket
   editor: ReactNode
   editing: boolean
+  onCreateFrom: (request: CreateRequest) => void
   children: ReactNode
 }) {
   const { detail, moveTicket } = useBoardContext()
@@ -119,7 +152,11 @@ export function QuestionThread({
       {messages.length > 0 && (
         <ol aria-label="Answers and follow-ups" className="grid min-w-0 gap-3">
           {messages.map((message) => (
-            <Message key={message.entry.id} message={message} />
+            <Message
+              key={message.entry.id}
+              message={message}
+              onMake={(mode, answer) => onCreateFrom({ mode, prefill: questionPrefill(mode, ticket, answer) })}
+            />
           ))}
         </ol>
       )}

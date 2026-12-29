@@ -9,7 +9,7 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'wouter'
 import type { Ticket } from '@shared/domain'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
@@ -35,6 +35,7 @@ import { useBoardContext } from '../board/board-context'
 import { RunStatus } from '../board/RunStatus'
 import { ActivityFeed } from './ActivityFeed'
 import { AttachmentsSection } from './attachments'
+import type { CreateRequest } from './CreateTicketDialog'
 import { DescriptionEditor } from './DescriptionEditor'
 import { PlanApproval } from './PlanApproval'
 import { QuestionThread } from './QuestionThread'
@@ -47,10 +48,13 @@ import { useDescriptionSaver } from './use-description-saver'
 interface TicketDialogProps {
   ticketId: string | null
   onClose: () => void
+  /** Opens the create dialog with something taken from the ticket; called once this dialog is gone. */
+  onCreateFrom: (request: CreateRequest) => void
 }
 
-export function TicketDialog({ ticketId, onClose }: TicketDialogProps) {
+export function TicketDialog({ ticketId, onClose, onCreateFrom }: TicketDialogProps) {
   const { ticketsById } = useBoardContext()
+  const requested = useRef<CreateRequest | null>(null)
   const ticket = ticketId ? ticketsById.get(ticketId) : undefined
 
   // The ticket was deleted (possibly by someone else) or the link is stale.
@@ -66,15 +70,41 @@ export function TicketDialog({ ticketId, onClose }: TicketDialogProps) {
         onInteractOutside={(event) => {
           if ((event.target as Element).closest('[data-sonner-toaster]')) event.preventDefault()
         }}
+        onCloseAutoFocus={(event) => {
+          // The create dialog opens only once this one is gone; returning focus after that would dismiss it.
+          const request = requested.current
+          if (!request) return
+          event.preventDefault()
+          requested.current = null
+          onCreateFrom(request)
+        }}
         className="flex h-dvh max-h-dvh w-full max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[min(92dvh,56rem)] sm:max-w-[min(64rem,calc(100%-3rem))] sm:rounded-xl"
       >
-        {ticket && <TicketDetail key={ticket.id} ticket={ticket} onClose={onClose} />}
+        {ticket && (
+          <TicketDetail
+            key={ticket.id}
+            ticket={ticket}
+            onClose={onClose}
+            onCreateFrom={(request) => {
+              requested.current = request
+              onClose()
+            }}
+          />
+        )}
       </DialogContent>
     </Dialog>
   )
 }
 
-function TicketDetail({ ticket, onClose }: { ticket: Ticket; onClose: () => void }) {
+function TicketDetail({
+  ticket,
+  onClose,
+  onCreateFrom,
+}: {
+  ticket: Ticket
+  onClose: () => void
+  onCreateFrom: (request: CreateRequest) => void
+}) {
   const { actions, detail, columnsById, ticketsById } = useBoardContext()
   const repeatStatus = ticketRepeatStatus(detail, ticket)
   const parent = ticket.parentId ? ticketsById.get(ticket.parentId) : undefined
@@ -261,7 +291,12 @@ function TicketDetail({ ticket, onClose }: { ticket: Ticket; onClose: () => void
 
           <div className="grid min-w-0 content-start gap-8 md:col-start-1">
             {question ? (
-              <QuestionThread ticket={ticket} editor={descriptionEditor} editing={description.conflict !== null}>
+              <QuestionThread
+                ticket={ticket}
+                editor={descriptionEditor}
+                editing={description.conflict !== null}
+                onCreateFrom={onCreateFrom}
+              >
                 <AttachmentsSection ticketId={ticket.id} uploads={uploads} />
               </QuestionThread>
             ) : (

@@ -4,6 +4,8 @@
 - **Columns**: add, rename, recolor, reorder by drag or menu, WIP limits, delete (optionally moving tickets)
 - **Tickets**: markdown description in a rich editor (headings, lists, checklists, code, links), priority,
   assignee, due date, tags, comments, full activity history, shareable links (`?ticket=<id>`)
+- **Diagrams**: fenced `mermaid` code blocks in comments, plans and local pull requests are drawn as diagrams, in the
+  app's theme.
 - **Repeating tickets**: a ticket can go back from Done to be worked again after a number of minutes, hours, days, weeks
   or months, on set days at a time, or by a cron expression, until a date, for a number of times or for good. A teal badge
   shows its schedule, and **Run now** sends it back right away (see [Repeating tickets](agents.md#repeating-tickets))

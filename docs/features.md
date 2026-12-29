@@ -6,6 +6,7 @@
   assignee, due date, tags, comments, full activity history, shareable links (`?ticket=<id>`)
 - **Diagrams**: fenced `mermaid` code blocks in descriptions, comments, plans and local pull requests are drawn as
   diagrams, in the app's theme. In a description, **Edit source** or moving the cursor into the diagram shows its source.
+  Agents are told to add one only where it explains something text can't.
 - **Rendered files**: in a local pull request's **Files changed** tab, markdown (`.md`, `.markdown`) and Mermaid (`.mmd`,
   `.mermaid`) files have a **Source / Rendered** toggle. **Source**, the default, is the diff with its line comments.
   **Rendered** shows the new version, with changed diagrams before and after, new ones marked as added, and removed ones

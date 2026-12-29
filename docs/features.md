@@ -34,7 +34,8 @@
   before the agent spends more tokens on them
 - **Bug reports**: the Bug tab of the New ticket dialog asks what happened, and optionally what you expected and the
   steps to reproduce it, and files a ticket tagged `bug` that the agent is to reproduce before fixing, asking if it
-  can't
+  can't. Screenshots, logs and other files can be attached (browse, drop or paste), and the agent starts only once they
+  are uploaded
 - **Ask**: the Ask tab of the New ticket dialog files a question about the repository (a ticket tagged `question`),
   with the model and effort you pick. The agent only reads: it answers in a comment, with links to the files it used
   (`path:line` on a board with a local repository), and opens no pull request. The ticket reads as a conversation:

@@ -1,5 +1,6 @@
-import { BugIcon, CpuIcon, GaugeIcon, LayersIcon, PowerOffIcon, SearchCheckIcon } from 'lucide-react'
-import { type FormEvent, useId, useState } from 'react'
+import { BugIcon, CpuIcon, GaugeIcon, LayersIcon, LoaderCircleIcon, PowerOffIcon, SearchCheckIcon } from 'lucide-react'
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { bugDescription, bugTitle } from '@shared/bugs'
 import { AGENT_DEFAULTS, type AgentEffort, type Priority, TICKET_TEMPLATES } from '@shared/domain'
 import { EpicChip } from '@/components/common/EpicChip'
@@ -11,11 +12,14 @@ import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { formatModel } from '@/lib/format'
-import { tagIdsFor, templateModel, todoColumn } from '@/lib/new-ticket'
+import { readActor } from '@/lib/actor'
+import { formatModel, plural, ticketRef } from '@/lib/format'
+import { createTicketWithFiles, tagIdsFor, templateModel, todoColumn } from '@/lib/new-ticket'
 import { PRIORITY_LABELS } from '@/lib/priority'
 import { useBoardContext } from '../board/board-context'
+import { FilePicker } from './FilePicker'
 import { ColumnPicker, EffortPicker, EpicPicker, ModelPicker, PriorityPicker } from './pickers'
+import { useFilePicker } from './use-file-picker'
 
 const bugTemplate = TICKET_TEMPLATES.find((template) => template.id === 'bug')!
 
@@ -55,6 +59,12 @@ export function CreateBugForm({ initialEpicId, onDone, onCreated }: CreateBugFor
   const [agentModel, setAgentModel] = useState<string | null>(() => templateModel(bugTemplate, detail.board.agentModel))
   const [agentEffort, setAgentEffort] = useState<AgentEffort | null>(bugTemplate.agentEffort)
   const [saving, setSaving] = useState(false)
+  const picker = useFilePicker({ disabled: saving })
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => void (mounted.current = false)
+  }, [])
   const column = columnsById.get(columnId)
   const epic = epicId ? epicsById.get(epicId) : undefined
   const empty = !happened.trim()
@@ -65,25 +75,43 @@ export function CreateBugForm({ initialEpicId, onDone, onCreated }: CreateBugFor
     setSaving(true)
     const tags = await tagIdsFor(bugTemplate.tags, detail.tags, actions.createTag)
     // Without its tag it isn't filed: the failure has been shown, and the form keeps the text to try again.
-    const ticket =
+    const filed =
       tags.length === bugTemplate.tags.length
-        ? await actions.createTicket({
-            title: bugTitle(title, happened),
-            description: bugDescription({ happened, expected, steps }),
-            column: columnId,
-            priority,
-            tags,
-            epic: epicId,
-            agentModel,
-            agentEffort,
-          })
+        ? await createTicketWithFiles(
+            actions,
+            {
+              title: bugTitle(title, happened),
+              description: bugDescription({ happened, expected, steps }),
+              column: columnId,
+              priority,
+              tags,
+              epic: epicId,
+              agentModel,
+              agentEffort,
+            },
+            picker.files.map(({ file }) => file),
+            readActor(),
+          )
         : undefined
+    if (filed?.held) {
+      const ref = ticketRef(filed.ticket.number)
+      const names = filed.failed.map(({ name }) => name).join(', ')
+      toast.error(names ? `${ref}: couldn’t upload ${names}` : `${ref} is still assigned to you`, {
+        description: `${names ? `Add ${filed.failed.length === 1 ? 'the file' : 'them'} again, then unassign the ticket` : 'Unassign the ticket'} to let the agent start.`,
+        // It says what is left to do, so it stays until it is closed.
+        duration: Infinity,
+        closeButton: true,
+      })
+    }
+    // Closed meanwhile: the dialog may be open again for something else by now, so leave it alone.
+    if (!mounted.current) return
     setSaving(false)
-    if (ticket) onCreated(ticket.id)
+    if (filed) onCreated(filed.ticket.id)
   }
 
   return (
     <form
+      {...picker.targetProps}
       onSubmit={submit}
       onKeyDown={(event) => {
         if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void submit()
@@ -120,6 +148,7 @@ export function CreateBugForm({ initialEpicId, onDone, onCreated }: CreateBugFor
           onChange={(event) => setExpected(event.target.value)}
         />
         <Field label="Steps to reproduce" optional value={steps} onChange={(event) => setSteps(event.target.value)} />
+        <FilePicker picker={picker} />
         <div className="flex flex-wrap gap-1.5">
           <ColumnPicker value={columnId} onChange={setColumnId}>
             <Button type="button" variant="outline" size="sm">
@@ -166,15 +195,21 @@ export function CreateBugForm({ initialEpicId, onDone, onCreated }: CreateBugFor
         )}
       </div>
       <DialogFooter className="m-0 items-center rounded-b-xl px-5 py-3">
-        <span className="mr-auto hidden text-xs text-muted-foreground sm:inline">
-          <Kbd>⌘</Kbd> <Kbd>↵</Kbd> to report
-        </span>
+        {saving && picker.files.length > 0 ? (
+          <span role="status" className="mr-auto text-xs text-muted-foreground">
+            Uploading {plural(picker.files.length, 'file')}. You can close this; it goes on.
+          </span>
+        ) : (
+          <span className="mr-auto hidden text-xs text-muted-foreground sm:inline">
+            <Kbd>⌘</Kbd> <Kbd>↵</Kbd> to report
+          </span>
+        )}
         <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
+          {saving ? 'Close' : 'Cancel'}
         </Button>
         <Button type="submit" disabled={empty || saving}>
-          <BugIcon />
-          Report bug
+          {saving ? <LoaderCircleIcon className="animate-spin" /> : <BugIcon />}
+          {saving ? 'Reporting…' : 'Report bug'}
         </Button>
       </DialogFooter>
     </form>

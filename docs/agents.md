@@ -544,7 +544,8 @@ repository without a plan, a branch or a pull request, it doesn't get Claude Cod
 tools, and it cites files as links to GitHub at the commit it read (as `path:line` on a board with a local repository).
 A follow-up comment on an answered question resumes its session and is answered in a ticket comment. Whatever the run
 leaves in the agent's checkout (changes, commits, local branches) is dropped rather than kept, with a ticket comment
-saying so.
+saying so. In the app, such a ticket's dialog reads as a conversation (question, answers, follow-ups), and its card says
+"Answering…" or "Answered".
 
 **Bug reports:** a ticket whose description starts with `**Bug report:**` is reproduced before it is fixed. The agent
 reads the attachments, makes the bug happen with a failing test (or, where a test isn't possible, the closest repeatable

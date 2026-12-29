@@ -3,6 +3,7 @@ import { useDiagram } from '@/hooks/use-diagram'
 import type { DiagramResult } from '@/lib/mermaid'
 import { cn } from '@/lib/utils'
 import { CodeBlockCopyButton } from './CopyButton'
+import { DiagramViewerButton } from './DiagramViewer'
 
 /** A drawn diagram. Shrinks to fit down to half its natural size, then scrolls in its own box, like a code block. */
 export function DiagramImage({
@@ -50,7 +51,14 @@ export function MermaidDiagram({ source }: { source: string }) {
   return (
     <div className="group/code relative">
       {result?.ok ? (
-        <DiagramImage diagram={result} />
+        <>
+          {/* On touch screens the buttons always show, so they get a row of their own. */}
+          <DiagramImage diagram={result} className="pointer-coarse:pt-10" />
+          <DiagramViewerButton
+            source={source}
+            className="absolute top-1.5 right-8.5 opacity-0 transition-opacity group-hover/code:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+          />
+        </>
       ) : (
         <>
           {result && <DiagramError error={result} className="mb-1.5" />}

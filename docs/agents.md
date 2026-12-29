@@ -545,7 +545,8 @@ tools, and it cites files as links to GitHub at the commit it read (as `path:lin
 A follow-up comment on an answered question resumes its session and is answered in a ticket comment. Whatever the run
 leaves in the agent's checkout (changes, commits, local branches) is dropped rather than kept, with a ticket comment
 saying so. In the app, such a ticket's dialog reads as a conversation (question, answers, follow-ups), and its card says
-"Answering…" or "Answered".
+"Answering…" or "Answered". Each answer has **Make ticket** and **Make plan**, which open the create dialog filled in
+with the question's title and the answer, to review and create.
 
 **Bug reports:** a ticket whose description starts with `**Bug report:**` is reproduced before it is fixed. The agent
 reads the attachments, makes the bug happen with a failing test (or, where a test isn't possible, the closest repeatable

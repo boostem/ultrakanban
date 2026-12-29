@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
+import type { CreatePrefill } from '@/lib/create-prefill'
 import { formatDueDate } from '@/lib/format'
 import { PRIORITY_LABELS } from '@/lib/priority'
 import { formatSchedule, type RepeatSetting } from '@/lib/repeat'
@@ -39,14 +40,15 @@ import { RepeatPicker } from './RepeatPicker'
 
 interface CreateTicketFormProps {
   initialEpicId: string | null
+  prefill?: CreatePrefill['ticket']
   onDone: () => void
   onCreated: (ticketId: string) => void
 }
 
-export function CreateTicketForm({ initialEpicId, onDone, onCreated }: CreateTicketFormProps) {
+export function CreateTicketForm({ initialEpicId, prefill, onDone, onCreated }: CreateTicketFormProps) {
   const { detail, actions, columnsById, tagsById, epicsById } = useBoardContext()
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
+  const [title, setTitle] = useState(prefill?.title ?? '')
+  const [description, setDescription] = useState(prefill?.description ?? '')
   const [columnId, setColumnId] = useState(detail.columns[0]?.id ?? '')
   const [priority, setPriority] = useState<Priority>('none')
   const [assignee, setAssignee] = useState<string | null>(null)

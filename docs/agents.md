@@ -322,8 +322,9 @@ priority (`Nice=10`), and when the CPU or the disk is busy, all agents together 
 
 **Memory, swap and CPU.** The agents mustn't starve the rest of the machine either. Every board's loop, and every run
 and build it starts, goes in one systemd slice, [`app-ultrakanban.slice`](../deploy/app-ultrakanban.slice), which holds
-them together to the limits set on the board (`PUT /api/system/guardrails`, see
-[API.md](API.md#hardware-limits-for-agent-runs)). Where nobody set one, it is the default recommended for the machine:
+them together to the limits set in the board's **Settings > Resources** (`/settings/resources`, or
+`PUT /api/system/guardrails`, see [API.md](API.md#hardware-limits-for-agent-runs)). The page also shows what the agents
+use now and which runs hit a limit lately. Where nobody set one, it is the default recommended for the machine:
 60% of its memory, a quarter of its swap up to 2 GB, all cores but two and 8192 processes. At the memory limit the
 kernel kills one of the agents' processes, never one outside; from 90% of it, it slows them down and takes memory back.
 A run killed this way fails, says so on its ticket, and is retried like any failed run.

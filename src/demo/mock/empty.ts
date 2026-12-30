@@ -18,6 +18,7 @@ import {
   type PlanDetail,
   type RoutingComparison,
   type SetupStatus,
+  type Guardrails,
 } from '@shared/domain'
 
 // What the router answers for the parts a world leaves out.
@@ -190,4 +191,27 @@ export const readyRepository = (path: string): LocalRepositoryCheck => ({
   branch: 'main',
   creatable: false,
   problem: null,
+})
+
+/** The hardware limits before any machine was reported. */
+export const noGuardrails = (): Guardrails => ({
+  settings: {
+    memoryMaxBytes: null,
+    swapMaxBytes: null,
+    cpuCores: null,
+    tasksMax: null,
+    perRun: null,
+    minFreeDiskBytes: null,
+    maxParallelRuns: null,
+  },
+  defaults: null,
+  effective: null,
+  host: null,
+  supported: false,
+  unsupportedReason: 'Currently not supported',
+  enforcement: {},
+  inEffect: null,
+  overrides: [],
+  usage: null,
+  unmanaged: [],
 })

@@ -3,6 +3,9 @@
 # it tells the board and the agent; then whole loops (agent-loop.sh) against a stub board and a stub claude: the second
 # hit stops the run for good, until a person comments, also when claude itself is killed; and, where systemd can start
 # scopes, the same with a real limit: bash scripts/agent-loop/limit-hits-test.sh
+#
+# With CONTAINER_IMAGE=<image> (which needs bash and jq), also with runs in real containers of that image, of Docker's or
+# of DOCKER's (such as podman).
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 [[ $(uname -s) == Linux ]] || { echo "skip: hardware limits are only supported on Linux"; exit 0; }
@@ -297,7 +300,7 @@ case "$method $url" in
     [[ $url != *afterId=* ]] || after=${url##*=}
     jq -cs --argjson after "$after" 'map(select(.id > $after))' activity
     ;;
-  "GET /tickets/x") echo "$ticket" ;;
+  "GET /tickets/x") jq -c --argjson docker "${CONTAINED:-false}" '. + {agentDocker: $docker}' <<<"$ticket" ;;
   "GET /tickets/"*) echo '[]' ;;
   *) echo '{}' ;;
 esac
@@ -342,6 +345,10 @@ start() {
   (
     cd "$TEST/checkout" || exit 1
     export PATH=$tmp/bin:$PATH CGROUPS=$TEST/cg
+    if [[ -n ${CONTAINED:-} ]]; then
+      export DOCKER_IMAGE=$CONTAINER_IMAGE DOCKER_ARGS="--env TEST --env REAL --volume $TEST:$TEST \
+--volume $tmp/bin/claude:/usr/local/bin/claude:ro"
+    fi
     if [[ -z ${REAL:-} ]]; then export PATH=$tmp/systemd:$PATH GUARDRAILS_CGROUPS=$TEST/cg; fi
     KANBAN=http://board.invalid BOARD=b STATE_DIR=$TEST/state RUN_SLOTS_DIR=$TEST/slots IDLE_SECONDS=1 INHIBIT_SLEEP=0 \
       LIMIT_CHECK_SECONDS=1 RETRY_SECONDS=1 RUN_STEP_SECONDS=0 exec "$here/../agent-loop.sh"
@@ -370,7 +377,7 @@ person_comments() {
 stopped_run() {
   local own=1073741824 amount='1 GB'
   [[ -z ${REAL:-} ]] || own=67108864 amount='64 MB'
-  echo "The second hit${REAL:+, with a real limit}:"
+  echo "The second hit${REAL:+, with a real limit}${CONTAINED:+, in a container}:"
   limits "$own" >"$TEST/guardrails"
   cat >"$TEST/run-1" <<'RUN'
 (trap '' TERM; echo $BASHPID >"$TEST/child"; while :; do sleep 0.2; done) &
@@ -393,7 +400,11 @@ RUN
   check "  the agent is told after the tool call" "$(grep -c "the memory limit for a single run ($amount).*hit 1 of 2" "$TEST/told")" 1
   await "$TEST/records" . 1
   check "  the second one kills the run" "$(cat "$TEST/records")" killed
-  check "  with what it started" "$(kill -0 "$(<"$TEST/child")" 2>/dev/null || echo gone)" gone
+  if [[ -n ${CONTAINED:-} ]]; then
+    check "  with its container" "$("${DOCKER:-docker}" ps --all --quiet --filter name=ultrakanban-b-x-)" ""
+  else
+    check "  with what it started" "$(kill -0 "$(<"$TEST/child")" 2>/dev/null || echo gone)" gone
+  fi
   # Several rounds of the loop, with a wait of a second each, and past the first retry.
   sleep 5
   check "  nothing retries it" "$(lines "$TEST/runs" .)" 1
@@ -414,17 +425,20 @@ the memory limit for a single run ($amount)")" yes
 
 # Claude itself killed, in one run and then in its retry.
 killed_claude() {
-  echo "Claude itself killed:"
-  limits >"$TEST/guardrails"
+  local own=1073741824 amount='1 GB'
+  [[ -z ${REAL:-} ]] || own=67108864 amount='64 MB'
+  echo "Claude itself killed${CONTAINED:+, in a container}:"
+  limits "$own" >"$TEST/guardrails"
   # At the memory limit the first time, and by something else than the kernel the third time.
-  printf 'kill_counted; kill -KILL $$\n' | tee "$TEST/run-1" >"$TEST/run-2"
+  printf '%s\n' "$([[ -n ${REAL:-} ]] && echo 'exec tail /dev/zero' || echo 'kill_counted; kill -KILL $$')" | tee "$TEST/run-1" >"$TEST/run-2"
   start
   await "$TEST/runs" . 2
   check "  the first run is retried" "$(lines "$TEST/comments" 'It is retried')" 1
   check "  the ticket says what was measured" "$(has "$TEST/comments" "claude itself was killed (SIGKILL) as the run hit the \
-memory limit for a single run (1 GB)")" yes
+memory limit for a single run ($amount)")" yes
   check "  the next run's prompt names the limit" "$(has "$TEST/prompt-2" "The last run on this ticket hit a hardware \
-limit: the memory limit for a single run (1 GB), and the kernel killed a process. That run failed.")" yes
+limit: the memory limit for a single run ($amount), and the kernel killed ")" yes
+  check "  and that it failed" "$(has "$TEST/prompt-2" "That run failed.")" yes
   await "$TEST/records" . 2
   sleep 5
   check "  the second one ends it for good" "$(lines "$TEST/runs" .)" 2
@@ -445,13 +459,19 @@ if systemd-run --user --scope --quiet --collect -p MemoryMax=64M -p MemorySwapMa
 else
   echo "skip a real limit: systemd-run can't start a scope with one here"
 fi
+[[ -z ${CONTAINER_IMAGE:-} ]] || parts+=(container container_killed)
 pids=()
 for part in "${parts[@]}"; do
   (
     export TEST=$tmp/$part
     mkdir "$TEST"
     trap 'code=$?; [[ -z $loop ]] || stop; ((!code)) || [[ ! -e $TEST/log ]] || sed "s/^/     | /" "$TEST/log"; exit $code' EXIT
-    if [[ $part == real ]]; then export REAL=1 && stopped_run; else "$part"; fi
+    case $part in
+      real) export REAL=1 && stopped_run ;;
+      container) export REAL=1 CONTAINED=true && stopped_run ;;
+      container_killed) export REAL=1 CONTAINED=true && killed_claude ;;
+      *) "$part" ;;
+    esac
     exit "$fail"
   ) >"$tmp/$part.out" 2>&1 &
   pids+=($!)

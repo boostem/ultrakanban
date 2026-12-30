@@ -143,7 +143,8 @@
 # maxParallelRuns runs go at once over the loops of all boards: a loop takes a slot (a lock in RUN_SLOTS_DIR) before it
 # claims a ticket or starts a run, and holds it until the run is cleaned up after; with none free it claims nothing and
 # waits for one. While the disk has less free space than minFreeDiskBytes no run starts, and the board shows that as why
-# the agent takes no ticket. While a run in a scope goes on, the loop looks every LIMIT_CHECK_SECONDS whether it hit a
+# the agent takes no ticket. A run in Docker gets the limits of a single run, or else its share of the combined ones, on
+# its container. While a run in a scope or a container goes on, the loop looks every LIMIT_CHECK_SECONDS whether it hit a
 # limit (something in it was killed for memory or refused a process, or the disk is below its minimum), tells the board
 # (POST /tickets/:id/limit-hits) and, through a hook of claude's, the agent. The board says when that was one too many:
 # then the run is killed and the ticket waits for a person. See agent-loop/guardrails.sh.
@@ -221,7 +222,8 @@
 #   DOCKER_IMAGE        image those runs use: it needs claude, git and gh, and whatever the repository's builds and
 #                       tests need. The default, ultrakanban-agent, is built from run.sh's DOCKERFILE (Node.js, claude,
 #                       git, gh, jq, curl) the first time a run needs it (default: ultrakanban-agent)
-#   DOCKER_ARGS         extra arguments for docker run, separated by spaces, e.g. --memory 8g --cpus 4
+#   DOCKER_ARGS         extra arguments for docker run, separated by spaces, e.g. --memory 8g --cpus 4.
+#                       They replace the limits a container gets from the board's hardware limits
 #   CLAUDE_ARGS         extra arguments for claude; set the model and effort with MODEL and EFFORT, not here
 #   AGENT_API_KEY       a Claude API key (Claude Console) runs go on once Claude usage runs out, when the board allows
 #                       it (Overview → Claude usage, "When usage runs out"): passed to those runs only, as

@@ -1,4 +1,4 @@
-import type { GuardrailHost, GuardrailValues } from './domain.ts'
+import type { GuardrailHost, GuardrailValues, LimitHit } from './domain.ts'
 
 const GB = 1024 ** 3
 
@@ -20,4 +20,16 @@ export function defaultGuardrails(
     minFreeDiskBytes: Math.max(10 * GB, Math.floor(host.diskBytes / 20)),
     maxParallelRuns: Math.max(1, Math.min(cpuCores, Math.floor(memoryMaxBytes / (4 * GB)))),
   }
+}
+
+/** Where a person changes the limits. */
+export const GUARDRAILS_URL = '/settings/resources'
+
+const formatLimitBytes = (bytes: number) =>
+  bytes < GB ? `${Math.round(bytes / 1024 ** 2)} MB` : `${Math.round((bytes / GB) * 10) / 10} GB`
+
+/** A limit that was hit, with its value: `memory limit (8 GB)`, `process limit (512)`, `disk limit (10 GB free)`. */
+export function limitLabel({ limit, value }: Pick<LimitHit, 'limit' | 'value'>) {
+  if (limit === 'memory') return `memory limit (${formatLimitBytes(value)})`
+  return limit === 'tasks' ? `process limit (${value})` : `disk limit (${formatLimitBytes(value)} free)`
 }

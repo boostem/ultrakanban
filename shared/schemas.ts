@@ -12,6 +12,9 @@ import {
   GUARDRAIL_ENFORCEMENT_LEVELS,
   GUARDRAIL_HOST_KINDS,
   GUARDRAIL_PLATFORMS,
+  HIT_LIMIT_SCOPES,
+  HIT_LIMITS,
+  LIMIT_HITS_MAX,
   MERGE_METHODS,
   DIFF_SIDES,
   LOCAL_PULL_REQUEST_STATES,
@@ -683,6 +686,20 @@ export const listRunsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(RUN_RECORDS_KEPT).default(20),
 })
 
+/** The agent loop reporting that a run on the ticket hit a hardware limit (see `LimitHit`). */
+export const recordLimitHitSchema = z.object({
+  agent: name,
+  run: name,
+  limit: z.enum(HIT_LIMITS),
+  scope: z.enum(HIT_LIMIT_SCOPES),
+  value: bytes,
+  process: name.nullable().default(null),
+})
+
+export const listLimitHitsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(LIMIT_HITS_MAX).default(50),
+})
+
 export const commentSchema = z.object({
   body: z.string().trim().min(1).max(20_000),
   /** Also post it on the ticket's pull request. */
@@ -1026,6 +1043,7 @@ export type ListTicketsQuery = z.output<typeof listTicketsQuerySchema>
 export type ListActivityQuery = z.output<typeof listActivityQuerySchema>
 export type AgentSuggestionQuery = z.output<typeof agentSuggestionQuerySchema>
 export type RecordUsage = z.output<typeof recordUsageSchema>
+export type RecordLimitHit = z.output<typeof recordLimitHitSchema>
 export type RecordRun = z.output<typeof recordRunSchema>
 export type BoardExport = z.output<typeof boardExportSchema>
 export type CreatePlanInput = z.input<typeof createPlanSchema>

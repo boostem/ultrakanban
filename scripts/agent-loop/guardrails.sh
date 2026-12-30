@@ -278,13 +278,14 @@ guardrails_overrides() {
   done
 }
 
-# Prints the active slices inside the agents' slice, with their limits and memory, as the board's `unmanaged`. All of
-# them are someone else's, as the loop makes none, and are only ever read: never set, reverted or stopped. systemd keeps
-# a slice active after the last thing in it ended, so one without processes doesn't count.
+# Prints the active slices inside the agents' slice, with their limits and memory, as the board's `unmanaged`. Those are
+# someone else's, all but the ones the loops make for their runs (make_run_slice in run.sh), and are only ever read: never
+# set, reverted or stopped. systemd keeps a slice active after the last thing in it ended, so one without processes
+# doesn't count.
 guardrails_unmanaged() {
   local unit limits cgroup memory
   while read -r unit _; do
-    [[ $unit == "${GUARDRAILS_SLICE%.slice}"-*.slice ]] || continue
+    [[ $unit == "${GUARDRAILS_SLICE%.slice}"-*.slice && ! $unit =~ -run[0-9a-f]{32}(-|\.slice$) ]] || continue
     cgroup=$(guardrails_cgroup "$unit") && grep -qx 'populated 1' "$cgroup/cgroup.events" 2>/dev/null || continue
     limits=$(guardrails_limits "$unit") || continue
     memory=0
@@ -311,7 +312,8 @@ guardrails_usage() {
   cgroup=$(guardrails_cgroup "$GUARDRAILS_SLICE") || return 1
   loops=$(compgen -G "$cgroup/ultrakanban-agent@*.service") || return 1
   [[ -n $loops ]] || return 1
-  scopes=$(compgen -G "$cgroup/ultrakanban-run-*.scope")
+  # A run's scope is in the run's own slice, if it could be made.
+  scopes=$(compgen -G "$cgroup/ultrakanban-run-*.scope"; compgen -G "$cgroup/*-run*.slice/ultrakanban-run-*.scope")
   { read -r memory <"$cgroup/memory.current"; read -r swap <"$cgroup/memory.swap.current"
     read -r tasks <"$cgroup/pids.current"; read -r _ cpu <"$cgroup/cpu.stat"; } 2>/dev/null
   at=${EPOCHREALTIME//[!0-9]/}

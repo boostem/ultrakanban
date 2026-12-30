@@ -40,7 +40,7 @@ watch_plan() {
       stop_on_request "plan $id" "$id" "$run" "$pid" "$file"
       return
     fi
-    wait_for_check "$next" "$pid" || return
+    wait_for_check "$next" "$pid" "plan-$id" "$run" || return
     if [[ -z $woken ]]; then
       next=$((SECONDS + interval))
       step=
@@ -232,6 +232,7 @@ Put scratch files in \$TMPDIR ($scratch), not in /tmp."
     (
       close_slot
       export ULTRAKANBAN_RUN=$run
+      use_shims
       if [[ -n $scratch ]]; then export TMPDIR=$scratch; fi
       export_limits
       unset AGENT_API_KEY AGENT_API_KEY_FILE

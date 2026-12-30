@@ -67,7 +67,11 @@ case $1 in
       assign "$property"
     done
     ;;
-  list-units) [[ -e $FAKE/heavy ]] && echo "app-ultrakanban-heavy.slice loaded active active Slice /app/ultrakanban/heavy" ;;
+  list-units)
+    # A run's own slice (see make_run_slice in run.sh), which isn't someone else's.
+    echo "app-ultrakanban-run0123456789abcdef0123456789abcdef.slice loaded active active ultrakanban run on ticket x"
+    [[ -e $FAKE/heavy ]] && echo "app-ultrakanban-heavy.slice loaded active active Slice /app/ultrakanban/heavy"
+    ;;
   show)
     shift
     unit= names=() value=
@@ -194,7 +198,10 @@ printf '[Slice]\nCPUQuota=50%%\n' >"$GUARDRAILS_RUNTIME_DIR/50-CPUQuota.conf"
 check "someone else's runtime limit is an override" "$(guardrails_overrides | grep -c CPUQuota)" 1
 rm "$XDG_CONFIG_HOME/systemd/user/$slice.d/zzz.conf"
 
-check "no slice of someone else's is active" "$(guardrails_unmanaged)" "[]"
+runs=$tmp/cgroups/manager/$slice/app-ultrakanban-run0123456789abcdef0123456789abcdef.slice
+mkdir -p "$runs"
+echo "populated 1" >"$runs/cgroup.events"
+check "no slice of someone else's is active, only a run's" "$(guardrails_unmanaged)" "[]"
 : >"$tmp/heavy"
 check "an active one is reported with its limits" "$(guardrails_in_effect | jq -c .unmanaged)" '[{"unit":"app-ultrakanban-heavy.slice",'\
 '"memoryMaxBytes":25769803776,"memoryHighBytes":null,"swapMaxBytes":0,"cpuCores":null,"tasksMax":null,"memoryBytes":4096}]'
@@ -211,7 +218,8 @@ check "and once inactive" "$(guardrails_unmanaged)" "[]"
   echo 1000 >memory.current; echo 10 >memory.swap.current; echo 7 >pids.current; echo "usage_usec 1000000" >cpu.stat
 )
 check "no usage without a loop" "$(guardrails_usage && echo usage)" ""
-mkdir "$tmp/cgroups/manager/$slice/"{ultrakanban-agent@a.service,ultrakanban-run-1.scope,ultrakanban-run-2.scope}
+mkdir "$tmp/cgroups/manager/$slice/"{ultrakanban-agent@a.service,ultrakanban-run-1.scope}
+mkdir "$runs/ultrakanban-run-2.scope"
 guardrails_usage
 check "the first look has no CPU to compare with" "$guardrails_used" ""
 sleep 0.5

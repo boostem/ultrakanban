@@ -2206,6 +2206,7 @@ export interface GuardrailEnforcement {
 
 /** The limits the machine really has now, whoever set them; null is no limit. */
 export interface GuardrailsInEffect extends OptionalGuardrailLimits {
+  /** From where the kernel slows runs down (MemoryHigh). The board sets none, so only something else does. */
   memoryHighBytes: number | null
 }
 

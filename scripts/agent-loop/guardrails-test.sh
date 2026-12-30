@@ -44,8 +44,9 @@ assign() {
   esac
   sed -i "/^$name=/d" "$FAKE/units/$slice"
   echo "$name=$value" >>"$FAKE/units/$slice"
-  # The kernel rounds sizes down to pages.
-  [[ $file == memory* && $live != infinity ]] && live=$((live / 4096 * 4096))
+  # The kernel's word for no limit; it rounds sizes down to pages.
+  live=${live/infinity/max}
+  [[ $file == memory* && $live != max ]] && live=$((live / 4096 * 4096))
   [[ -e $FAKE/stuck ]] || echo "$live" >"$FAKE/cgroups/manager/$slice/$file"
 }
 case $1 in
@@ -126,7 +127,7 @@ check "the machine as the board takes it" "$(guardrails_host "$tmp/not/there/yet
 
 check "the drop-in's limits" "$(guardrails_drop_in "$defaults" | grep -v '^#')" "[Slice]
 MemoryMax=21474836480
-MemoryHigh=19327352832
+MemoryHigh=infinity
 MemorySwapMax=2147483648
 CPUQuota=1000%
 TasksMax=8192"
@@ -138,11 +139,14 @@ for span in 1.500000s=1.5 500ms=0.5 '1min 20s=80' 1h=3600 infinity=null; do
     "$(guardrails_limits other.slice | jq -c '[.[]]')" "[null,null,null,${span#*=},null]"
 done
 
-now='{"memoryMaxBytes":21474836480,"memoryHighBytes":19327352000,"swapMaxBytes":null,"cpuCores":8,"tasksMax":8192}'
+now='{"memoryMaxBytes":21474836480,"memoryHighBytes":null,"swapMaxBytes":null,"cpuCores":8,"tasksMax":8192}'
 check "what differs from what is in force, but for the rounding" \
   "$(guardrails_differing "$defaults" "$now" "memory swap cpu pids")" "MemorySwapMax=2147483648
 CPUQuota=1000%"
 check "a limit without its controller doesn't count" "$(guardrails_differing "$defaults" "$now" "memory pids")" ""
+check "a MemoryHigh in force is switched off" \
+  "$(guardrails_differing "$defaults" "${now/\"memoryHighBytes\":null/\"memoryHighBytes\":19327352832}" "memory pids")" \
+  "MemoryHigh=infinity"
 
 # What the owner's machine had: limits from set-property, and one from edit.
 printf '[Slice]\nMemoryMax=30064771072\n' >"$control/50-MemoryMax.conf"
@@ -169,8 +173,8 @@ before=$(theirs)
 
 check "before, the old overrides are in force" "$(in_force)" "[32212254720,27917287424,2147483648,null,8192]"
 check "the first apply says what it changed" "$(guardrails_apply "$defaults")" "limits for all agent runs together, \
-from the board: memory 30 GiB -> 20 GiB, memory before slowing down 26 GiB -> 18 GiB, cores no limit -> 10"
-check "the board's limits win over both overrides" "$(in_force)" "[21474836480,19327352832,2147483648,10,8192]"
+from the board: memory 30 GiB -> 20 GiB, memory before slowing down 26 GiB -> no limit, cores no limit -> 10"
+check "the board's limits win over both overrides" "$(in_force)" "[21474836480,null,2147483648,10,8192]"
 check "without setting them at runtime" "$(grep -c set-property "$tmp/calls")" 0
 check "the overrides are listed" "$(guardrails_overrides)" "$control/50-MemoryHigh.conf
 $control/50-MemoryMax.conf
@@ -181,18 +185,18 @@ check "and reloads nothing" "$(grep -c 'daemon-reload\|set-property' "$tmp/calls
 
 : >"$tmp/stuck"
 check "a reload that didn't reach the cgroup is made up for at runtime" "$(guardrails_apply "$(limits $((10 * GB)) 10)" |
-  head -1)" "something else sets limits of $slice; setting the board's at runtime: MemoryMax=10737418240 MemoryHigh=9663676416"
-check "and then in force" "$(in_force)" "[10737418240,9663676416,2147483648,10,8192]"
+  head -1)" "something else sets limits of $slice; setting the board's at runtime: MemoryMax=10737418240"
+check "and then in force" "$(in_force)" "[10737418240,null,2147483648,10,8192]"
 check "what it set at runtime isn't an override" "$(guardrails_overrides | grep -c "$XDG_RUNTIME_DIR")" 0
 guardrails_apply "$defaults" >/dev/null
 check "it goes with the next change" "$(in_force) $(find "$XDG_RUNTIME_DIR" -name '*.conf' | wc -l)" \
-  "[21474836480,19327352832,2147483648,10,8192] 0"
+  "[21474836480,null,2147483648,10,8192] 0"
 
 printf '[Slice]\nTasksMax=99999\n' >"$XDG_CONFIG_HOME/systemd/user/$slice.d/zzz.conf"
 systemctl --user daemon-reload
-check "a drop-in sorted after the board's wins at first" "$(in_force)" "[21474836480,19327352832,2147483648,10,99999]"
+check "a drop-in sorted after the board's wins at first" "$(in_force)" "[21474836480,null,2147483648,10,99999]"
 guardrails_apply "$defaults" >/dev/null
-check "until the board's limit is set at runtime" "$(in_force)" "[21474836480,19327352832,2147483648,10,8192]"
+check "until the board's limit is set at runtime" "$(in_force)" "[21474836480,null,2147483648,10,8192]"
 check "and it is listed" "$(guardrails_overrides | tail -1)" "$XDG_CONFIG_HOME/systemd/user/$slice.d/zzz.conf"
 mkdir -p "$GUARDRAILS_RUNTIME_DIR"
 printf '[Slice]\nCPUQuota=50%%\n' >"$GUARDRAILS_RUNTIME_DIR/50-CPUQuota.conf"

@@ -10,10 +10,9 @@
 Description=UltraKanban agents
 
 [Slice]
-# Over MemoryHigh the kernel slows the agents down and takes memory back from them (page cache first), rather than
-# pushing the rest of the machine out to swap. At MemoryMax it kills one of their processes (the biggest), never one
-# outside: a run killed this way fails and the loop retries it later.
-MemoryHigh=54%
+# At MemoryMax the kernel takes memory back from the agents (page cache first), and when that isn't enough, it kills one
+# of their processes (the biggest), never one outside: a run killed this way fails and the loop retries it later. There
+# is no MemoryHigh on purpose: over it a memory hog slows all agents down for good instead of being killed.
 MemoryMax=60%
 # How much swap the agents may fill, so their memory (and files they leave in a /tmp held in memory) doesn't end up
 # taking all of it for good. A size, not a percentage: systemd takes a percentage here of the memory, not the swap.

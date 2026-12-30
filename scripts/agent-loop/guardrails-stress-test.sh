@@ -31,6 +31,8 @@ name=ultrakanbanstress$$
 export GUARDRAILS_SLICE=$name.slice
 # shellcheck source=/dev/null
 source "$here/guardrails.sh"
+# In the runtime folder, so that a reboot removes it if this test couldn't.
+GUARDRAILS_DROP_IN=$GUARDRAILS_RUNTIME/systemd/user/$GUARDRAILS_SLICE.d/zz-ultrakanban-guardrails.conf
 guardrails_supported || skip "$guardrails_reason"
 [[ " $(guardrails_controllers) " == *' swap '* ]] || skip "the kernel doesn't count swap by cgroup, so a hog could fill it"
 (($(awk '$1 == "MemAvailable:" { print $2 }' /proc/meminfo) > 2 * 1024 * 1024)) || skip "less than 2 GB of memory is free"
@@ -59,6 +61,8 @@ cleanup() {
   # Again, for a run the loop was just starting.
   systemctl --user stop "$GUARDRAILS_SLICE" 2>/dev/null
   systemctl --user reset-failed "$name*" 2>/dev/null
+  rm -rf "${GUARDRAILS_DROP_IN%/*}" "$GUARDRAILS_RUNTIME_DIR" "$GUARDRAILS_RUNTIME_LIST"
+  systemctl --user daemon-reload
   left=$(systemctl --user list-units --all --plain --no-legend "$name*" 2>/dev/null | awk '{ print $1 }' | xargs)
   left+=$(pgrep -f "$tmp/" | xargs)
   if ((code)) && [[ -s $tmp/loop.log ]]; then sed 's/^/     | /' "$tmp/loop.log"; fi
@@ -206,15 +210,14 @@ api PUT /system/guardrails "$(jq -nc --argjson memory "$SLICE_MEMORY" --argjson 
   '{memoryMaxBytes: $memory, swapMaxBytes: 0, tasksMax: $tasks, minFreeDiskBytes: 0, maxParallelRuns: 1}')" \
   >/dev/null || die "can't set the limits"
 
-# The slice, transient so that nothing of it stays. The supervisor also sets MemoryHigh, which this leaves out: over it
-# the kernel slows a hog down so much, once there is no swap left, that it takes minutes to get to the limit.
-busctl --user --quiet call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager \
-  StartTransientUnit 'ssa(sv)a(sa(sv))' "$GUARDRAILS_SLICE" fail 3 MemoryMax t "$SLICE_MEMORY" MemorySwapMax t 0 \
-  TasksMax t "$SLICE_TASKS" 0 >/dev/null || die "can't make $GUARDRAILS_SLICE"
+# The slice, with the board's limits as the supervisor sets them.
+effective=$(api GET /system/guardrails | jq -ce .effective) || die "can't read the limits"
+guardrails_apply "$effective" || die "can't set the limits of $GUARDRAILS_SLICE"
+systemctl --user start "$GUARDRAILS_SLICE" || die "can't start $GUARDRAILS_SLICE"
 # As the kernel has them, before anything is started that relies on them.
 limits=$(systemd-run --user --scope --quiet --collect --slice="$GUARDRAILS_SLICE" bash -c '
-  cd "/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)/.." && cat memory.max memory.swap.max pids.max' | xargs)
-[[ $limits == "$SLICE_MEMORY 0 $SLICE_TASKS" ]] || die "$GUARDRAILS_SLICE doesn't have its limits, but: $limits"
+  cd "/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)/.." && cat memory.max memory.high memory.swap.max pids.max' | xargs)
+[[ $limits == "$SLICE_MEMORY max 0 $SLICE_TASKS" ]] || die "$GUARDRAILS_SLICE doesn't have its limits, but: $limits"
 
 (
   cd "$tmp/checkout" && exec "${clean[@]}" PATH="$tmp/bin:$PATH" STRESS_TEST="$tmp" GUARDRAILS_SLICE="$GUARDRAILS_SLICE" \

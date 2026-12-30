@@ -1561,7 +1561,8 @@ them. `GET /system/guardrails` returns:
   unsupportedReason: string | null // e.g. "Currently not supported on Docker Desktop"; null when supported
   // by limit (the fields of settings, perRun as one); a limit is missing until the machine reports it
   enforcement: { [limit]: { level: 'enforced' | 'partial' | 'none', reason: string | null } }
-  // the limits the machine really has now, null = none; null as a whole until it was reported
+  // the limits the machine really has now, null = none; null as a whole until it was reported. memoryHighBytes, from
+  // where the kernel slows runs down, is never set by the board, so it is null unless something else sets it
   inEffect: { memoryMaxBytes, memoryHighBytes, swapMaxBytes, cpuCores, tasksMax } | null
   overrides: string[] // files other than the board's that set those limits
   usage: { memoryBytes, swapBytes, cpuCores, tasks, runs, at } | null // all runs now; not kept over a server restart

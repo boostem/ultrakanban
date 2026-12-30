@@ -338,7 +338,9 @@ them together to the limits set in the board's **Settings > Resources** (`/setti
 `PUT /api/system/guardrails`, see [API.md](API.md#hardware-limits-for-agent-runs)). The page also shows what the agents
 use now and which runs hit a limit lately. Where nobody set one, it is the default recommended for the machine:
 60% of its memory, a quarter of its swap up to 2 GB, all cores but two and 8192 processes. At the memory limit the
-kernel kills one of the agents' processes, never one outside; from 90% of it, it slows them down and takes memory back.
+kernel first takes back page cache, and when that isn't enough, it kills one of the agents' processes, never one outside.
+There is no `MemoryHigh`, and the supervisor switches off one set elsewhere: over it a memory hog isn't killed but slowed
+down, for good once the swap is full, and every other run with it.
 What happens to the run then is under "When a run hits a limit" below.
 
 The supervisor applies the limits by itself, from its first start, and a change within seconds, without restarting the
@@ -391,8 +393,8 @@ the run's own, also when it asks systemd for more or gets past the shim (see "Wh
 many processes are a hit, and that the second hit stops the run and tells a person once. It is safe on a machine in use:
 the test has a slice of its own with 512 MB and no swap, its processes stop by themselves at 800 MB, it never touches
 `app-ultrakanban.slice`, and it removes everything at the end. It isn't part of `npm test`, as it needs Linux with
-systemd user services. Without those, and inside an agent run, it says why it skips. Its slice doesn't have the
-`MemoryHigh` that the supervisor sets at 90% of the memory limit, so it says nothing about how runs slow down from there.
+systemd user services. Without those, and inside an agent run, it says why it skips. Its slice gets
+its limits from the same code as the agents' one.
 
 Runs also clean up after themselves. Agents like to put clones, builds and test output in `/tmp`, which is often held
 in memory (tmpfs) and never emptied, so it ends up in swap for good. Each run gets a scratch directory on disk instead,

@@ -26,13 +26,15 @@ GUARDRAILS_RUNTIME_LIST=$GUARDRAILS_RUNTIME/ultrakanban-guardrails-$GUARDRAILS_S
 
 # The slice's properties for the board's effective limits: with the limit each one is (as guardrails_limits prints it),
 # the controller it needs, and how far the kernel's value may be off (it rounds sizes down to whole pages).
-# MemoryHigh, where the kernel starts to slow the runs down and take memory back, is 90% of MemoryMax.
+# MemoryHigh is explicitly none, as one from elsewhere (an older version's, a set-property) would hold otherwise: over it
+# the kernel slows down everything in the slice, and once there is no swap left, so much that a memory hog practically
+# never gets to MemoryMax, where it would be killed. Page cache is taken back at MemoryMax too, before anything is killed.
 # shellcheck disable=SC2016 # jq's variables
 GUARDRAILS_JQ='
   def properties:
-    (.memoryMaxBytes * 0.9 | floor) as $high | ([.cpuCores * 100 | round, 1] | max) as $percent |
+    ([.cpuCores * 100 | round, 1] | max) as $percent |
     [{name: "MemoryMax", value: "\(.memoryMaxBytes)", limit: "memoryMaxBytes", wanted: .memoryMaxBytes, needs: "memory", off: 65536},
-     {name: "MemoryHigh", value: "\($high)", limit: "memoryHighBytes", wanted: $high, needs: "memory", off: 65536},
+     {name: "MemoryHigh", value: "infinity", limit: "memoryHighBytes", wanted: null, needs: "memory", off: 65536},
      {name: "MemorySwapMax", value: "\(.swapMaxBytes)", limit: "swapMaxBytes", wanted: .swapMaxBytes, needs: "swap", off: 65536},
      {name: "CPUQuota", value: "\($percent)%", limit: "cpuCores", wanted: ($percent / 100), needs: "cpu", off: 0.01},
      {name: "TasksMax", value: "\(.tasksMax)", limit: "tasksMax", wanted: .tasksMax, needs: "pids", off: 1}];'
@@ -225,7 +227,8 @@ guardrails_drop_in() {
 guardrails_differing() {
   jq -r --argjson now "$2" --arg controllers "$3" "$GUARDRAILS_JQ"'
     ($controllers | split(" ")) as $has | properties[] | .needs as $needs | select($has | index([$needs]))
-    | select($now[.limit] == null or ($now[.limit] - .wanted | fabs) >= .off) | "\(.name)=\(.value)"' <<<"$1"
+    | select(if .wanted == null or $now[.limit] == null then $now[.limit] != .wanted
+        else ($now[.limit] - .wanted | fabs) >= .off end) | "\(.name)=\(.value)"' <<<"$1"
 }
 
 # As guardrails_differing, reading what is in force until nothing differs, for 2 seconds at most: systemd can still be

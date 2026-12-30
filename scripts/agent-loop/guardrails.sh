@@ -583,7 +583,7 @@ add_limit_hit() {
 check_limits() {
   local id=$1 run=$2 code=${3:-} now=$EPOCHSECONDS slice scope dir same= gone= max
   local cgroup kills ooms tasks peak slice_kills slice_ooms slice_tasks hit_at disk
-  local kills_now ooms_now tasks_now peak_now slice_kills_now slice_ooms_now slice_tasks_now
+  local kills_now ooms_now tasks_now peak_now slice_kills_now slice_ooms_now slice_tasks_now events
   limit_stop=
   read -r cgroup kills ooms tasks peak slice_kills slice_ooms slice_tasks hit_at disk <"$limit_dir/seen" || return 0
   [[ $cgroup != - ]] || cgroup=$(guardrails_cgroup "$(run_unit "$run")") || cgroup=-
@@ -591,10 +591,12 @@ check_limits() {
   slice_kills_now=$slice_kills slice_ooms_now=$slice_ooms slice_tasks_now=$slice_tasks
   slice=$(guardrails_cgroup "$GUARDRAILS_SLICE") &&
     read -r slice_kills_now slice_ooms_now slice_tasks_now < <(slice_counts "$slice")
-  if [[ -r $cgroup/memory.events || -r $cgroup/pids.events ]]; then
-    kills_now=$(cgroup_count "$cgroup/memory.events" oom_kill)
+  # Read at once: the cgroup can go any moment, and a kill without its `oom` would pass for one at the shared limit.
+  events=$(cat "$cgroup/memory.events" 2>/dev/null)
+  if [[ -n $events || -r $cgroup/pids.events ]]; then
+    kills_now=$(cgroup_count /dev/stdin oom_kill <<<"$events")
     # Also those of the cgroups in it: a limit of the run's was reached, not one of the agents' slice.
-    ooms_now=$(cgroup_count "$cgroup/memory.events" oom)
+    ooms_now=$(cgroup_count /dev/stdin oom <<<"$events")
     tasks_now=$(cgroup_count "$cgroup/pids.events" max)
     # Kernels before 6.11 count a refused process only where it was asked for, such as in the scope in the run's slice.
     [[ $scope == "$cgroup" ]] || ((tasks_now += $(cgroup_count "$scope/pids.events" max)))

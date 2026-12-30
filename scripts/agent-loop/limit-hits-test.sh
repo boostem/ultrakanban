@@ -198,6 +198,17 @@ thing again as it was: use less (smaller batches, fewer workers), or say on the 
   next
   check "  not again" "$(lines "$TEST/hits" .)" 1
 
+  begin
+  events 1 1 | tee "$scope/memory.events" >"$scope/memory.events.local"
+  eval "real_$(declare -f cgroup_count)"
+  cgroup_count() {
+    real_cgroup_count "$@"
+    [[ $1 == "$slice"/memory.events || $2 != oom_kill ]] || rm -rf "$scope"
+  }
+  next
+  check "  one whose cgroup goes while it is read is still the run's own" "$answer" "memory run 1073741824"
+  eval "$(declare -f real_cgroup_count | sed '1s/real_//')"
+
   echo "Claude itself killed, its scope gone:"
   begin
   rm -r "$scope"

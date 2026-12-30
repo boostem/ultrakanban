@@ -22,36 +22,41 @@ plan_heartbeat() {
 # The plan's latest revision number, or nothing if the plan can't be read.
 plan_revision() { get "/plans/$1" | jq -r '.revision // empty'; }
 
-# Sends heartbeats for the run (process pid) on a plan while it goes on, every TICKET_CHECK_SECONDS and whenever its
-# latest tool call changes (read every RUN_STEP_SECONDS), as watch_run does for tickets. Stops the run, writing why to
-# the given file, when someone asks for that, or when the plan no longer waits for it without the run having posted a
-# revision (the board took it away: discarded, approved or deleted). A run that posted its revision is left to exit.
+# Sends heartbeats for the run (process pid, id run) on a plan while it goes on, every TICKET_CHECK_SECONDS, whenever its
+# latest tool call changes (read every RUN_STEP_SECONDS) and when the board wakes the loop up, as watch_run does for
+# tickets. Stops the run, writing why to the given file, when someone asks for that, or when the plan no longer waits
+# for it without the run having posted a revision (the board took it away: discarded, approved or deleted). A run that
+# posted its revision is left to exit.
 watch_plan() {
-  local id=$1 pid=$2 file=$3 output=$4 revision=$5 step checked=$SECONDS interval=$TICKET_CHECK_SECONDS now
-  local run_tokens= plan_gone=
+  local id=$1 pid=$2 file=$3 output=$4 revision=$5 run=$6 step checked=$SECONDS now
+  local interval=$TICKET_CHECK_SECONDS run_tokens= plan_gone= next woken
   trap - INT TERM
   ((RUN_STEP_SECONDS > 0 && RUN_STEP_SECONDS < interval)) && interval=$RUN_STEP_SECONDS
   plan_heartbeat "$id"
-  while sleep "$interval" && kill -0 "$pid" 2>/dev/null; do
-    step=
-    ((RUN_STEP_SECONDS > 0)) && step=$(current_step "$output")
-    if [[ -n $step && $step != "$run_step" ]]; then
-      run_step=$step
-    elif ((SECONDS - checked < TICKET_CHECK_SECONDS)); then
-      continue
+  next=$((SECONDS + interval))
+  while :; do
+    if [[ -n $stop_requested_by ]]; then
+      stop_on_request "plan $id" "$id" "$run" "$pid" "$file"
+      return
     fi
-    checked=$SECONDS
-    run_tokens=$(current_tokens "$output")
+    wait_for_check "$next" "$pid" || return
+    if [[ -z $woken ]]; then
+      next=$((SECONDS + interval))
+      step=
+      ((RUN_STEP_SECONDS > 0)) && step=$(current_step "$output")
+      if [[ -n $step && $step != "$run_step" ]]; then
+        run_step=$step
+      elif ((SECONDS - checked < TICKET_CHECK_SECONDS)); then
+        continue
+      fi
+      checked=$SECONDS
+      run_tokens=$(current_tokens "$output")
+    fi
     plan_heartbeat "$id"
+    [[ -z $stop_requested_by ]] || continue
     if now=$(reserve_hold "$model"); then
       printf 'reserve\t%s\n' "$now" >"$file"
       log "plan $id: usage reserve reached ($now); suspending its run"
-      kill -TERM "$pid"
-      return
-    fi
-    if [[ -n $stop_requested_by ]]; then
-      printf 'requested\t%s\n' "$stop_requested_by" >"$file"
-      log "plan $id: $stop_requested_by asked for its run to stop; stopping it"
       kill -TERM "$pid"
       return
     fi
@@ -232,11 +237,11 @@ Put scratch files in \$TMPDIR ($scratch), not in /tmp."
     running=$!
     inhibit_sleep "plan $id" "$running"
     : >"$stopped"
-    watch_plan "$id" "$running" "$stopped" "$output" "$revision" &
+    watch_plan "$id" "$running" "$stopped" "$output" "$revision" "$run" &
     watcher=$!
-    wait "$running"
+    wait "$running" 2>/dev/null
     code=$?
-    while kill -0 "$running" 2>/dev/null; do wait "$running"; code=$?; done
+    while kill -0 "$running" 2>/dev/null; do wait "$running" 2>/dev/null; code=$?; done
     kill "$watcher" 2>/dev/null
     wait "$watcher" 2>/dev/null
     if ((${#docker_args[@]})); then "$DOCKER" rm --force "$(container "$id")" >/dev/null 2>&1; fi

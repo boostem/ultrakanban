@@ -244,21 +244,51 @@ stop_reason() {
   return 1
 }
 
-# Checks a run's ticket every TICKET_CHECK_SECONDS while the run (process pid) goes on, and stops the run if someone
-# takes the ticket away from the agent or asks for the run to stop, writing why to the given file (see stop_reason).
+# Waits for the next look at a run (process pid): until SECONDS reaches the given time, or less when the board wakes the
+# loop up (see RUN_WAKE_FILE), which sets woken. Fails once the run has ended.
+wait_for_check() {
+  woken=
+  while kill -0 "$2" 2>/dev/null; do
+    if [[ -e $RUN_WAKE_FILE ]]; then
+      rm -f "$RUN_WAKE_FILE"
+      woken=1
+      return 0
+    fi
+    ((SECONDS < $1)) || return 0
+    sleep 1
+  done
+  return 1
+}
+
+# Checks a run's ticket every TICKET_CHECK_SECONDS while the run (process pid, id run) goes on, and stops the run if
+# someone takes the ticket away from the agent or asks for the run to stop, writing why to the given file (see
+# stop_reason). A request to stop comes back with a heartbeat, and the board wakes the loop up for it, which sends one
+# at once; without the event stream, the next regular one finds it.
 # Each check also tells the board the agent is working on the ticket, so the board doesn't count it as idle. Every
 # RUN_STEP_SECONDS it also reads the run's latest tool call from its output file (see current_step), and tells the
 # board when it changed, so the ticket shows what the run does as it goes, with its tool calls so far (see
 # current_steps; sent only when they changed). Each heartbeat also says how many tokens the run has used so far (see
 # current_tokens), so a runaway run shows while it goes on.
 watch_run() {
-  local id=$1 pid=$2 file=$3 output=$4 idle= reason step due checked=$SECONDS interval=$TICKET_CHECK_SECONDS
-  local run_tokens= run_steps= steps sent_steps= heartbeat_failed=
+  local id=$1 pid=$2 file=$3 output=$4 run=$5 idle= reason step due checked=$SECONDS interval=$TICKET_CHECK_SECONDS
+  local run_tokens= run_steps= steps sent_steps= heartbeat_failed= next woken
   trap - INT TERM
   unlock_ticket
   ((RUN_STEP_SECONDS > 0 && RUN_STEP_SECONDS < interval)) && interval=$RUN_STEP_SECONDS
   heartbeat "$id"
-  while sleep "$interval" && kill -0 "$pid" 2>/dev/null; do
+  next=$((SECONDS + interval))
+  while :; do
+    if [[ -n $stop_requested_by ]]; then
+      stop_on_request "ticket $id" "$id" "$run" "$pid" "$file"
+      return
+    fi
+    wait_for_check "$next" "$pid" || return
+    if [[ -n $woken ]]; then
+      run_steps=
+      heartbeat "$id"
+      continue
+    fi
+    next=$((SECONDS + interval))
     due=$((SECONDS - checked >= TICKET_CHECK_SECONDS))
     step=
     ((RUN_STEP_SECONDS > 0)) && step=$(current_step "$output")
@@ -275,12 +305,7 @@ watch_run() {
     fi
     heartbeat "$id"
     [[ -z $run_steps || -n $heartbeat_failed ]] || sent_steps=$run_steps
-    if [[ -n $stop_requested_by ]]; then
-      printf 'requested\t%s\n' "$stop_requested_by" >"$file"
-      log "ticket $id: $stop_requested_by asked for its run to stop; stopping it"
-      kill -TERM "$pid"
-      return
-    fi
+    [[ -z $stop_requested_by ]] || continue
     ((due)) || continue
     checked=$SECONDS
     if reason=$(reserve_hold "$model"); then
@@ -370,11 +395,83 @@ run_scope() {
 # The names of the given processes, once each, comma separated.
 process_names() { ps -o comm= -p "$(IFS=,; echo "$*")" | sort -u | paste -sd, -; }
 
+# Sets pids to the processes that have the given run's ULTRAKANBAN_RUN marker in their environment.
+marked_processes() {
+  local run=$1 proc pid rest
+  pids=()
+  if [[ -d /proc/self ]]; then
+    for proc in /proc/[0-9]*; do
+      [[ -O $proc ]] && grep -qzxF "ULTRAKANBAN_RUN=$run" "$proc/environ" 2>/dev/null && pids+=("${proc#/proc/}")
+    done
+  else
+    # macOS has no /proc; its ps shows the environment with -E.
+    while read -r pid rest; do
+      if [[ $rest == *"ULTRAKANBAN_RUN=$run"* ]]; then pids+=("$pid"); fi
+    done < <(ps -Eww -axo pid=,command= 2>/dev/null)
+  fi
+}
+
+# Prints the given process and all its descendants, and the process groups they lead or are in (as -<group>, which kill
+# takes too), except the loop's own group, which claude is in.
+process_tree() {
+  ps -axo pid=,ppid=,pgid= | awk -v root="$1" -v loop="$$" '
+    { parent[$1] = $2; group[$1] = $3 }
+    END {
+      for (pid in parent) {
+        at = pid
+        for (depth = 0; at != root && at in parent && depth < 1000; depth++) at = parent[at]
+        if (at != root) continue
+        print pid
+        if (loop in group && group[pid] != group[loop] && group[pid] > 1) groups[group[pid]] = 1
+      }
+      for (pgid in groups) print "-" pgid
+    }'
+}
+
+# Stops a run (process pid, id run) because someone asked for it (stop_requested_by): writes that to the given file and
+# kills the run. what is the ticket or plan, for the log.
+stop_on_request() {
+  local what=$1 id=$2 run=$3 pid=$4 file=$5
+  # run_claude and handle_plans end the watcher this runs in once claude is gone; they wait for the rest to be, too.
+  trap '' INT TERM
+  printf 'requested\t%s\n' "$stop_requested_by" >"$file"
+  log "$what: $stop_requested_by asked for its run to stop; killing it"
+  kill_run "$id" "$run" "$pid"
+}
+
+# Kills the run (process pid, id run) on a ticket or plan at once, with everything it started and without a grace
+# period, on any platform: its process tree and process groups, its scope if it has one, every process with its
+# ULTRAKANBAN_RUN marker, and its container.
+kill_run() {
+  local id=$1 run=$2 pid=$3 pids=() remover= i lock
+  if ((${#docker_args[@]})); then
+    "$DOCKER" rm --force "$(container "$id")" >/dev/null 2>&1 &
+    remover=$!
+  fi
+  # Listed before any of it is killed, as what a killed process started is no longer its descendant.
+  mapfile -t pids < <(process_tree "$pid")
+  kill -KILL -- "$pid" ${pids[@]+"${pids[@]}"} 2>/dev/null
+  if ((${#scope_base[@]})); then systemctl --user kill --signal=KILL "$(scope_unit "$run")" 2>/dev/null; fi
+  # Again until none is left, for those started meanwhile.
+  for ((i = 0; i < 20; i++)); do
+    marked_processes "$run"
+    ((${#pids[@]})) || break
+    kill -KILL "${pids[@]}" 2>/dev/null
+    sleep 0.05
+  done
+  [[ -z $remover ]] || wait "$remover"
+  # A git killed halfway leaves its lock, which would keep save_work from adding the run's changes. Only in the loop's
+  # own checkout: in a working copy it could be someone else's git.
+  if [[ ${AGENT_LOOP_CLEAN:-0} == 1 ]]; then
+    for lock in index.lock HEAD.lock; do rm -f "$(git rev-parse --git-path "$lock")"; done
+  fi
+}
+
 # Stops what a run left running when it ended, such as a dev server it started in the background: its scope (see
 # run_scope), with everything still in it, then every process that still has the run's ULTRAKANBAN_RUN marker in its
 # environment, including those that left its process group.
 stop_leftovers() {
-  local id=$1 run=$2 unit cgroup proc pid pids=() left i
+  local id=$1 run=$2 unit cgroup pid pids=() left i
   unit=$(scope_unit "$run")
   # A scope that emptied when the run ended is already gone.
   if ((${#scope_base[@]})) && cgroup=$(systemctl --user show -p ControlGroup --value "$unit" 2>/dev/null) &&
@@ -382,11 +479,8 @@ stop_leftovers() {
     mapfile -t pids < <(find "/sys/fs/cgroup$cgroup" -name cgroup.procs -exec cat {} + 2>/dev/null)
     ((${#pids[@]})) && log "ticket $id: stopping what its run left running: $(process_names "${pids[@]}")"
     systemctl --user stop "$unit" 2>/dev/null
-    pids=()
   fi
-  for proc in /proc/[0-9]*; do
-    [[ -O $proc ]] && grep -qzxF "ULTRAKANBAN_RUN=$run" "$proc/environ" 2>/dev/null && pids+=("${proc#/proc/}")
-  done
+  marked_processes "$run"
   ((${#pids[@]})) || return 0
   log "ticket $id: stopping what its run left running: $(process_names "${pids[@]}")"
   kill -TERM "${pids[@]}" 2>/dev/null
@@ -553,7 +647,7 @@ record_run() {
 # final message (and keeps it in claude_result, and what it printed to stderr in claude_errors), reports the tokens
 # it used and records what it did on the ticket (record_run). Returns claude's exit status. If someone takes the ticket
 # away from the agent meanwhile, the run is stopped and claude_stopped says why; if someone asks for the run to stop, it
-# is stopped and claude_stop_requested says who asked (both are empty otherwise). A run stopped either way, or along
+# is killed (kill_run) and claude_stop_requested says who asked (both are empty otherwise). A run stopped either way, or along
 # with the loop (stopping), returns a failure, whatever claude exited with. With api_key_budget set (see use_api_key),
 # the run goes on the agents' API key (AGENT_API_KEY, as claude's ANTHROPIC_API_KEY) and may spend at most that many
 # dollars; other runs never see the key.
@@ -607,12 +701,13 @@ in memory and is never cleaned up. \$TMPDIR is on disk, and the loop empties it 
   ) <<<"$prompt" >"$output" 2>"$errors" &
   running=$!
   inhibit_sleep "$id" "$running"
-  watch_run "$id" "$running" "$stopped" "$output" &
+  watch_run "$id" "$running" "$stopped" "$output" "$run" &
   watcher=$!
-  wait "$running"
+  # Without bash's own message about a killed run, which has the whole command.
+  wait "$running" 2>/dev/null
   code=$?
   # A signal for the loop interrupts wait while the run is still stopping (see the INT/TERM trap).
-  while kill -0 "$running" 2>/dev/null; do wait "$running"; code=$?; done
+  while kill -0 "$running" 2>/dev/null; do wait "$running" 2>/dev/null; code=$?; done
   kill "$watcher" 2>/dev/null
   wait "$watcher" 2>/dev/null
   end_run "$id"

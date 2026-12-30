@@ -166,7 +166,8 @@
 #   IDLE_SECONDS        wait between rounds when there is nothing to do (default: 300); the board can cut it short
 #   TICKET_TIMEOUT      stop a run that takes longer than this, as accepted by timeout(1) (default: 4h)
 #   TICKET_CHECK_SECONDS  how often a run's ticket is checked for having been taken away from the agent or for a
-#                       request to stop the run, and a heartbeat sent for it; keep it well under 10 minutes (default: 30)
+#                       request to stop the run (which the board also wakes the loop up for, so that takes about a
+#                       second), and a heartbeat sent for it; keep it well under 10 minutes (default: 30)
 #   RUN_STEP_SECONDS    how often a run's latest tool call and its tool calls so far are read from its output and,
 #                       when they changed, sent to the board as the run's step and steps, so the ticket shows what the
 #                       run does as it goes; 0 shows only what the run is for (working the ticket, or the feedback it
@@ -318,14 +319,17 @@ pause() {
 # Where wake-ups are recorded: a file that exists when the board woke the loop up since idle last looked. A listener
 # runs for the whole life of the loop, so a wake-up that arrives during triage or a run is kept, not lost.
 WAKE_FILE=$STATE_DIR/wake.$$
+# The same for the run going on (wait_for_check), which looks at its ticket at once when woken, as someone may have
+# asked for it to stop. A file of its own, so that doesn't take the wake-up from idle.
+RUN_WAKE_FILE=$STATE_DIR/wake-run.$$
 
-# Reads the board's event stream and sets the wake flag on each `wake` event (sent for a person's feedback on a ticket
+# Reads the board's event stream and sets the wake flags on each `wake` event (sent for a person's feedback on a ticket
 # the agent holds, and by buttons such as the review column's "fix conflicts"). Reconnects when the stream ends.
 listen_for_wakes() {
   local line
   while true; do
     while IFS= read -r line; do
-      [[ $line == 'event: wake' ]] && : >"$WAKE_FILE"
+      [[ $line == 'event: wake' ]] && : >"$WAKE_FILE" && : >"$RUN_WAKE_FILE"
     done < <(exec curl -sfN "$KANBAN/api/events?board=$BOARD" 2>/dev/null)
     sleep 5
   done
@@ -351,7 +355,7 @@ stop_listener() {
   pkill -P "$listener" 2>/dev/null
   kill "$listener" 2>/dev/null
   listener=
-  rm -f "$WAKE_FILE"
+  rm -f "$WAKE_FILE" "$RUN_WAKE_FILE"
 }
 
 sleeper=
@@ -392,7 +396,7 @@ if [[ ${1:-} == save-work ]]; then
 fi
 
 check_scopes
-rm -f "$WAKE_FILE"
+rm -f "$WAKE_FILE" "$RUN_WAKE_FILE"
 listen_for_wakes &
 listener=$!
 

@@ -337,6 +337,16 @@ now. Slices of your own inside the agents' slice (`app-ultrakanban-<name>.slice`
 user services; elsewhere the supervisor only reports the machine. Runs in Docker (see below) are outside the slice:
 limit them with `DOCKER_ARGS`.
 
+The loops see to the rest, reading the settings before each run. **Per-run limits**, when set, go on the run's own scope
+(see below), so one run can't take all that the agents may use; a run keeps the limits it started with. **Max parallel
+runs** counts the runs of all boards: a loop takes one of that many slots (locks in
+`~/.local/share/ultrakanban-agent/run-slots`, `RUN_SLOTS_DIR`) before it claims a ticket or starts any run, and holds it
+until the run is cleaned up after. With none free it claims nothing, logs that once, and goes on when one is. Lowering
+the number stops no run. Below the **minimum free disk space** on the disk of the agents' folders, no run starts, on any
+board; the log says so, and the agents' button in the header shows it as why the agent takes no ticket. Each run is told
+its limits, in its prompt and as `ULTRAKANBAN_MEMORY_MAX` (bytes), `ULTRAKANBAN_CPUS` and `ULTRAKANBAN_TASKS_MAX`: its
+own where it has them, or else those all runs share.
+
 Runs also clean up after themselves. Agents like to put clones, builds and test output in `/tmp`, which is often held
 in memory (tmpfs) and never emptied, so it ends up in swap for good. Each run gets a scratch directory on disk instead,
 as `TMPDIR`, under the loop's state directory (`boards/<board>/state/tmp/<ticket>`), and its prompt asks it to use that
@@ -382,8 +392,9 @@ doesn't (or they are all stopped). It opens the list of boards with what each on
 board is its own **Run the agent on this board** setting; the buttons below stop, start or restart all of them, and say
 how many that is. With all of them stopped, the supervisor stops all the loops and the containers their runs use, until
 they are started again; **Start missing now** starts the loops that stopped now, rather than after the supervisor's
-wait. The boards themselves also run side by side, with no limit across boards: three enabled boards with two parallel
-runs each can mean six agents working at once, all on your `claude` login and its usage limits.
+wait. The boards themselves also run side by side: three enabled boards with two parallel runs each can mean six agents
+working at once, all on your `claude` login and its usage limits. On Linux, the hardware limits cap how many runs go at
+once on all boards together (`maxParallelRuns`, see "Memory, swap and CPU" above).
 
 **Backlog.** The agent claims new tickets from the **Todo** column. Switch on **Take tickets from Backlog when Todo is
 empty** (`agentBacklog`) to let it go on to the **Backlog** column once Todo has none left, as long as the **In

@@ -136,6 +136,13 @@
 # while such a run works: a conflict loop also hands the ticket it last ran the human feedback that came in meanwhile,
 # and keeps doing so for as long as more comes in during its runs, rather than leaving it for the other loops.
 #
+# Hardware limits: before each run the loop reads the board's limits for agent runs (GET /system/guardrails; Linux only,
+# and only where they are supported). A run's scope gets the limits of a single run, if there are any. At most
+# maxParallelRuns runs go at once over the loops of all boards: a loop takes a slot (a lock in RUN_SLOTS_DIR) before it
+# claims a ticket or starts a run, and holds it until the run is cleaned up after; with none free it claims nothing and
+# waits for one. While the disk has less free space than minFreeDiskBytes no run starts, and the board shows that as why
+# the agent takes no ticket. See agent-loop/guardrails.sh.
+#
 # Plans: someone gives the board a goal (a plan, made from the New ticket dialog), and its agent turns it into a
 # proposal of epics, tags and tickets with their blockers, revised with people's comments until someone approves it,
 # which creates them all (see agent-loop/plans.sh). After the feedback on its tickets and before claiming a new one,
@@ -227,9 +234,15 @@
 #   PLAN_EFFORT         effort level of the runs on a plan that doesn't set one: planning is worth thinking hard
 #                       about (default: high; the model is the plan's, or MODEL)
 #   LOOP_ID             label for this loop's log lines when several loops work the board (agent-board.sh numbers them)
+#   RUN_SLOTS_DIR       where the loops of all boards on this machine keep the locks of the run slots (see "Hardware limits"
+#                       above; default: run-slots in $ULTRAKANBAN_AGENT_HOME, or in $XDG_DATA_HOME/ultrakanban-agent)
 #   WATCH_FILES         files separated by ":"; when one of them changes, the loop exits with status 75 before its next
 #                       run, so it can be started again with the new version (agent-board.sh sets it to the installed
 #                       scripts and skill)
+#
+# Not settings, but set by the loop for each run that is under hardware limits, so what it starts can go by them: its own
+# limits, or those it shares with all runs, in bytes and counts. Changing them changes no limit.
+#   ULTRAKANBAN_MEMORY_MAX, ULTRAKANBAN_CPUS, ULTRAKANBAN_TASKS_MAX
 #
 # Requires curl, jq, gh (except for a board with a local repository), timeout (coreutils), flock and uuidgen
 # (util-linux) and claude. Logs go to stdout. Stop it with Ctrl-C or SIGTERM.
@@ -346,6 +359,8 @@ idle() {
       return
     fi
     pause 1
+    # Waiting for a run slot: takes one as soon as it is free, for the round that follows.
+    if [[ -n $slot_wanted ]] && (((end - SECONDS) % 2 == 0)) && take_slot; then return; fi
   done
 }
 
@@ -386,7 +401,7 @@ stopping=
 trap 'log "stopped"; stop_listener; kill $sleeper $watcher 2>/dev/null
   if [[ -n $running ]]; then stopping=1; kill $running 2>/dev/null; else exit 0; fi' INT TERM
 # However the loop exits (a signal, its scripts being updated, an error), the listener goes with it.
-trap stop_listener EXIT
+trap 'stop_listener; release_slot' EXIT
 
 # `agent-loop.sh save-work` only keeps the work of an unfinished run in the current checkout (see save_work):
 # agent-board.sh does this before it removes a worktree.
@@ -421,6 +436,8 @@ if [[ ${AGENT_LOOP_CLEAN:-0} == 1 ]]; then save_work; fi
 while true; do
   # Waits out a usage-limit pause a little at a time, to resume as soon as usage is back.
   if paused && ! usage_back; then
+    release_slot
+    slot_wanted=
     left=$((paused_until - $(date +%s)))
     pause "$((left < USAGE_CHECK_SECONDS ? left : USAGE_CHECK_SECONDS))"
     continue
@@ -437,11 +454,19 @@ while true; do
   if held=$(reserve_hold ""); then
     [[ -n $suspended ]] || log "usage reserve reached ($held): all work is suspended until it lifts"
     suspended=1
+    release_slot
+    slot_wanted=
     idle "$USAGE_CHECK_SECONDS"
     continue
   elif [[ -n $suspended ]]; then
     log "Claude usage is below the usage reserve again: resuming"
     suspended=
   fi
-  handle_feedback || handle_plans || claim_next || idle "$IDLE_SECONDS"
+  if handle_feedback || handle_plans || claim_next; then
+    # A loop of another board that waits for the slot takes it before this one goes on (see idle).
+    release_slot && pause 3
+  else
+    release_slot
+    idle "$IDLE_SECONDS"
+  fi
 done

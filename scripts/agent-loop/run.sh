@@ -274,6 +274,7 @@ watch_run() {
   local run_tokens= run_steps= steps sent_steps= heartbeat_failed= next woken
   trap - INT TERM
   unlock_ticket
+  close_slot
   ((RUN_STEP_SECONDS > 0 && RUN_STEP_SECONDS < interval)) && interval=$RUN_STEP_SECONDS
   heartbeat "$id"
   next=$((SECONDS + interval))
@@ -330,6 +331,7 @@ inhibit_sleep() {
   [[ $INHIBIT_SLEEP == 1 ]] && command -v systemd-inhibit >/dev/null || return 0
   (
     unlock_ticket
+    close_slot
     exec systemd-inhibit --what=sleep:idle --mode=block --who="ultrakanban agent $AGENT" \
       --why="working on ticket $1" tail --pid="$2" -f /dev/null
   ) </dev/null >/dev/null 2>&1 &
@@ -384,12 +386,15 @@ check_scopes() {
 }
 
 # Sets scope_args to the command the given run (on the given ticket) starts in, before timeout: none when runs don't
-# go in scopes.
+# go in scopes. The scope has the limits of a single run, if the board sets any (see run_limit_args); a run keeps those it
+# started with.
 run_scope() {
+  local limit_args
   scope_args=()
   ((${#scope_base[@]})) || return 0
+  run_limit_args
   scope_args=("${scope_base[@]}" --unit="$(scope_unit "$1")" --description="ultrakanban run on ticket $2"
-    -p TimeoutStopSec=5 ${scope_part_of:+-p "PartOf=$scope_part_of"} --)
+    -p TimeoutStopSec=5 ${limit_args[@]+"${limit_args[@]}"} ${scope_part_of:+-p "PartOf=$scope_part_of"} --)
 }
 
 # The names of the given processes, once each, comma separated.
@@ -654,7 +659,7 @@ record_run() {
 # claude_subtype is the subtype of the run's result, e.g. error_max_budget_usd for one that reached that cap.
 run_claude() {
   local id=$1 prompt=$2 output errors stopped code usage=null totals response scratch= run started summary kind= reason= \
-    budget_args=() scope_args=()
+    budget_args=() scope_args=() limits
   shift 2
   output=$(mktemp) && errors=$(mktemp) && stopped=$(mktemp) || return 1
   use_skills
@@ -680,6 +685,8 @@ run_claude() {
 Put scratch files (clones, builds, test output, screenshots) in \$TMPDIR ($scratch), not in /tmp: /tmp may be held \
 in memory and is never cleaned up. \$TMPDIR is on disk, and the loop empties it once the ticket's run finishes."
   fi
+  run_limits
+  prompt+=$(limits_note)
   # The board's agentMaxTurns, when set, caps how many turns the run may take (run_on_ticket's max_turns).
   max_turns=$(board | jq -r '.board.agentMaxTurns // empty' 2>/dev/null)
   [[ $max_turns =~ ^[0-9]+$ ]] || max_turns=
@@ -687,11 +694,13 @@ in memory and is never cleaned up. \$TMPDIR is on disk, and the loop empties it 
   run_scope "$run" "$id"
   started=$(date +%s%3N)
   (
-    # Without the ticket lock's descriptor: anything claude leaves running mustn't keep the ticket locked.
+    # Without the descriptors of the ticket lock and the run slot: anything claude leaves running mustn't keep them.
     unlock_ticket
+    close_slot
     # The marker stop_leftovers looks for, inherited by everything the run starts.
     export ULTRAKANBAN_RUN=$run
     if [[ -n $scratch ]]; then export TMPDIR=$scratch; fi
+    export_limits
     # The agents' API key reaches only a run that goes on it, as claude's own.
     if [[ -n $api_key_budget ]]; then export ANTHROPIC_API_KEY=$AGENT_API_KEY; fi
     unset AGENT_API_KEY AGENT_API_KEY_FILE
@@ -1020,8 +1029,8 @@ key, or what was left of the month's)"
   elif [[ $code == 124 ]]; then
     why="it ran longer than the $TICKET_TIMEOUT timeout (TICKET_TIMEOUT) and was stopped"
   elif [[ $code == 137 ]]; then
-    why="claude was killed (SIGKILL), most likely by the kernel for running out of memory: the machine's, or what \
-the agents may use together (app-ultrakanban.slice, see docs/agents.md)"
+    why="claude was killed (SIGKILL), most likely by the kernel for running out of memory: the machine's, what a \
+single run may use, or what the agents may use together (app-ultrakanban.slice, see docs/agents.md)"
   else
     why="claude exited with status $code"
     [[ -n $claude_result ]] && why+=". Its last output: \"$(tail -n 1 <<<"$claude_result" | cut -c 1-300)\""

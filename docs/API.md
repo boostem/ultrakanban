@@ -1526,6 +1526,54 @@ the containers their runs use). When the supervisor can't read the switch, it go
 the running loops after each poll with `POST /system/agents/services/status` and `{ running: string[], handledAt? }`,
 the `changedAt` it saw to.
 
+## Hardware limits for agent runs
+
+Limits that keep agent runs from freezing the machine they run on, set by a person and recommended for the machine the
+agent supervisor reports. Linux only for now. The board stores and serves them; the machine that runs the agents applies
+them. `GET /system/guardrails` returns:
+
+```ts
+{
+  settings: { // what a person set; null = use the default
+    memoryMaxBytes: number | null, swapMaxBytes: number | null, cpuCores: number | null, tasksMax: number | null // all runs together
+    perRun: { memoryMaxBytes, swapMaxBytes, cpuCores, tasksMax } | null // each run; null (or null inside it) = no limit of its own
+    minFreeDiskBytes: number | null // no run starts with less free
+    maxParallelRuns: number | null // across all boards
+  }
+  defaults: { ... } | null // the same fields, as recommended for the machine; null until it was reported
+  effective: { ... } | null // the setting, or the default where it is null; null until the machine was reported
+  host: { // the machine that runs the agents; null until it was reported
+    platform: 'linux' | 'darwin' | 'windows', kind: 'systemd' | 'container' | 'none'
+    memoryBytes: number, swapBytes: number, cpuCores: number, diskBytes: number, diskFreeBytes: number, reportedAt: string
+  } | null
+  supported: boolean // on Linux, once the machine says it can enforce limits
+  unsupportedReason: string | null // e.g. "Currently not supported on macOS"; null when supported
+  // by limit (the fields of settings, perRun as one); a limit is missing until the machine reports it
+  enforcement: { [limit]: { level: 'enforced' | 'partial' | 'none', reason: string | null } }
+  // the limits the machine really has now, null = none; null as a whole until it was reported
+  inEffect: { memoryMaxBytes, memoryHighBytes, swapMaxBytes, cpuCores, tasksMax } | null
+  overrides: string[] // files other than the board's that set those limits
+  usage: { memoryBytes, swapBytes, cpuCores, tasks, runs, at } | null // all runs now; not kept over a server restart
+  // active slices inside the agents' slice that ultrakanban didn't create and doesn't manage; null = not set
+  unmanaged: { unit: string, memoryMaxBytes, memoryHighBytes, swapMaxBytes, cpuCores, tasksMax, memoryBytes: number }[]
+}
+```
+
+The defaults: memory 60% of the machine's (rounded down to 0.5 GB, at least 1 GB), swap a quarter of it up to 2 GB, all
+cores but two (at least 1), 8192 processes, no per-run limits, 5% of the disk free (at least 10 GB), and one parallel run
+per core and per 4 GB of those limits, whichever is less (at least 1). A GB is 1024³ bytes.
+
+`PUT /system/guardrails` changes the settings given, and wakes the agents: `null` puts one back to its default,
+`{ "reset": true }` all of them (before any others given with it). `perRun` is changed field by field too, and
+`"perRun": null` switches it off. It returns the same as the `GET`. A limit above the machine's total, or a per-run limit
+above the one for all runs together, is refused with `400 validation_error` (`details` has the `path` and `message` of
+each), and every change with `409 guardrails_unsupported` while `supported` is false, also before the machine was reported.
+
+The supervisor reports with `POST /system/guardrails/status` and any of `{ host, supported, unsupportedReason,
+enforcement, inEffect, overrides, unmanaged, usage }`, in the shapes above without `reportedAt` and `at`, which the server
+sets. What it leaves out stays as last reported, so the frequent report can send `usage` alone; what it sends replaces the
+last as a whole, and a `supported` without a reason clears the last one.
+
 ## Live updates
 
 `GET /events?board=:boardId` is a server-sent event stream. It emits `change` events with data `{ "boardId": "..." }`

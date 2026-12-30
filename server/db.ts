@@ -714,6 +714,22 @@ export const MIGRATIONS = [
   -- Whether the board is archived for having had no agent run for a while; archiving it by hand always works.
   ALTER TABLE boards ADD COLUMN auto_archive INTEGER NOT NULL DEFAULT 1;
   `,
+  `
+  -- The hardware limits for agent runs (one row, see Guardrails): what a person set, and what the agent supervisor last
+  -- reported of its machine. All as JSON but the verdict on whether it can enforce them, and why not.
+  CREATE TABLE guardrails (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    settings TEXT NOT NULL DEFAULT '{}',
+    host TEXT,
+    supported INTEGER NOT NULL DEFAULT 0,
+    unsupported_reason TEXT,
+    enforcement TEXT NOT NULL DEFAULT '{}',
+    in_effect TEXT,
+    overrides TEXT NOT NULL DEFAULT '[]',
+    unmanaged TEXT NOT NULL DEFAULT '[]'
+  );
+  INSERT INTO guardrails (id) VALUES (1);
+  `,
 ]
 
 export const databasePath = process.env.ULTRAKANBAN_DB ?? 'data/ultrakanban.db'

@@ -2144,3 +2144,100 @@ export interface SetupStatus {
    */
   serverTime: string
 }
+
+export const GUARDRAIL_PLATFORMS = ['linux', 'darwin', 'windows'] as const
+export const GUARDRAIL_HOST_KINDS = ['systemd', 'container', 'none'] as const
+
+/** The machine that runs the agent loops, as the agent supervisor there reports it; never the browser's. */
+export interface GuardrailHost {
+  platform: (typeof GUARDRAIL_PLATFORMS)[number]
+  /** What the agent runs live in there, which is what limits them. */
+  kind: (typeof GUARDRAIL_HOST_KINDS)[number]
+  memoryBytes: number
+  swapBytes: number
+  cpuCores: number
+  /** The disk the agents' folders are on. */
+  diskBytes: number
+  diskFreeBytes: number
+  reportedAt: string
+}
+
+/** The hardware limits that hold for all agent runs together, or for each run (`perRun`). */
+export interface GuardrailLimits {
+  memoryMaxBytes: number
+  swapMaxBytes: number
+  cpuCores: number
+  tasksMax: number
+}
+
+type Nullable<T> = { [K in keyof T]: T[K] | null }
+
+/** Limits of which any can be missing: null is no limit of its own. */
+export type OptionalGuardrailLimits = Nullable<GuardrailLimits>
+
+/** The limits to apply: what a person set, and the recommended default for the rest. */
+export interface GuardrailValues extends GuardrailLimits {
+  /** Null without per-run limits. */
+  perRun: OptionalGuardrailLimits | null
+  /** No run starts while the agents' disk has less than this free. */
+  minFreeDiskBytes: number
+  /** How many runs can go at once, across all boards. */
+  maxParallelRuns: number
+}
+
+/** What a person set; null is the default. */
+export type GuardrailSettings = Nullable<GuardrailValues>
+
+export const GUARDRAIL_ENFORCEMENT_LEVELS = ['enforced', 'partial', 'none'] as const
+
+/** Whether the machine can hold runs to a limit, and why not (or how). */
+export interface GuardrailEnforcement {
+  level: (typeof GUARDRAIL_ENFORCEMENT_LEVELS)[number]
+  reason: string | null
+}
+
+/** The limits the machine really has now, whoever set them; null is no limit. */
+export interface GuardrailsInEffect extends OptionalGuardrailLimits {
+  memoryHighBytes: number | null
+}
+
+/** What all agent runs use now. */
+export interface GuardrailUsage {
+  memoryBytes: number
+  swapBytes: number
+  cpuCores: number
+  tasks: number
+  runs: number
+  at: string
+}
+
+/** A slice inside the agents' slice that ultrakanban didn't create and doesn't manage, with limits of its own. */
+export interface UnmanagedSlice extends GuardrailsInEffect {
+  unit: string
+  /** What it uses now. */
+  memoryBytes: number
+}
+
+/**
+ * The hardware limits for agent runs: what a person set, what is recommended for the machine, and what the agent
+ * supervisor there last reported of it. Null or empty where nothing was reported yet.
+ */
+export interface Guardrails {
+  settings: GuardrailSettings
+  /** The recommended values (see `defaultGuardrails`). */
+  defaults: GuardrailValues | null
+  /** The settings, or the default where one is null. */
+  effective: GuardrailValues | null
+  host: GuardrailHost | null
+  /** Whether the limits can be set: only on Linux, when the machine says it can enforce them. */
+  supported: boolean
+  unsupportedReason: string | null
+  /** By limit; one is missing until the machine reports it. */
+  enforcement: Partial<Record<keyof GuardrailValues, GuardrailEnforcement>>
+  inEffect: GuardrailsInEffect | null
+  /** Files other than the board's that set the limits in effect. */
+  overrides: string[]
+  usage: GuardrailUsage | null
+  /** Only those active now. */
+  unmanaged: UnmanagedSlice[]
+}

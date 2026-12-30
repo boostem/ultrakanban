@@ -302,7 +302,7 @@ mkdir -p "$STATE_DIR/github" || exit 1
 
 # The rest of the loop is split into parts by what they do, so that changing one means reading only that part.
 parts=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/agent-loop
-for part in triage board ci checkout run tickets plans; do
+for part in triage board ci checkout guardrails run tickets plans; do
   [[ -r $parts/$part.sh ]] || { echo "agent-loop: $parts/$part.sh is missing" >&2; exit 1; }
   # shellcheck source=/dev/null
   . "$parts/$part.sh"

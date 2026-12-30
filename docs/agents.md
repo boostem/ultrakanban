@@ -157,9 +157,9 @@ The services run the tools installed on the machine, so install them first: Clau
 with; install it [from its package repository](https://github.com/cli/cli/blob/trunk/docs/install_linux.md)), jq and git. `scripts/setup.sh --agents` checks for
 them.
 The agents use your own logins on the machine: gh's (`gh auth login`), claude's (`claude auth login`), and git's commit
-name and email. The board's **Setup page** (`/setup`, the gear in the header) shows which of them the agents have, and
-logs them in for you (see [Logins from the Setup page](#logins-from-the-setup-page)); `scripts/setup.sh --agents` sets
-git's name and email from your GitHub account if you have none.
+name and email. The board's **Settings > Setup** (`/settings/setup`, the gear in the header) shows
+which of them the agents have, and logs them in for you (see [Logins from the Setup page](#logins-from-the-setup-page));
+`scripts/setup.sh --agents` sets git's name and email from your GitHub account if you have none.
 
 **Windows, macOS, or no systemd: the agents container.** `docker compose --profile agents up -d --build` (what
 `scripts/setup.sh --agents` does where there are no systemd user services, and `scripts/setup.sh --agents=container`

@@ -1442,7 +1442,7 @@ agent: each of its loops then removes its checkout's ignored files (build output
 
 ## Setup
 
-What the Setup page (`/setup`) shows and does: the board's GitHub token, and the agents' logins, which the agent
+What Settings > Setup (`/settings/setup`) shows and does: the board's GitHub token, and the agents' logins, which the agent
 supervisor runs where the agents run. `GET /system/setup` returns:
 
 ```ts

@@ -104,6 +104,8 @@ again.
 ## Docs
 
 - [Features](docs/features.md) and keyboard shortcuts
+- [Hardware guardrails](docs/agents.md#hardware-guardrails): limits that keep agent runs from freezing your machine
+  (Linux only for now)
 - [Running the board](docs/running.md): Docker, backups, without Docker, settings, development
 - [Agents](docs/agents.md): the agent API, other agents and models (aliases `fable`, `opus`, `sonnet`, `haiku`), the agent loop and its settings, the agents
   container, logins

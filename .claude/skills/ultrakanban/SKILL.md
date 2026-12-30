@@ -39,6 +39,9 @@ agents can work the same board safely.
   repository's `scripts/install-services.sh` installed): it runs `scripts/agent-loop.sh` outside Claude Code, which
   starts a new short-lived `claude -p` for each ticket it claims and each time one of its tickets gets feedback.
   Don't use `/loop` or a long-lived orchestrator session for this.
+- **Hardware limits.** Agent runs can have limits on memory, CPU, processes and disk that you can't raise or get
+  around. After a hit, use less (such as fewer parallel jobs) or ask on the ticket, rather than run the same thing
+  again: the second hit stops the run.
 - **Diagrams, sparingly.** Plans, comments and pull request descriptions render `mermaid` blocks, but most need none.
   Add one only for what text can't explain (a flow with branches, how parts talk, states, how data is related), never as
   decoration or to repeat a list. Keep it small, a common type (flowchart, sequence, state, ER) so GitHub renders it

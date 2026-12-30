@@ -21,6 +21,7 @@ import {
   emptyPlanDetail,
   noAppUpdate,
   readyRepository,
+  noGuardrails,
 } from './empty.ts'
 import { changedBoards, type DemoWorld } from './world.ts'
 
@@ -259,6 +260,8 @@ const READERS: Readonly<Record<string, Reader>> = {
   '/system/update': (world) => world.appUpdate ?? noAppUpdate(),
   '/system/claude-usage': (world) => world.claudeUsage ?? emptyClaudeUsage(),
   '/system/setup': (world) => world.setup ?? defaultSetup(),
+  '/system/guardrails': () => noGuardrails(),
+  '/system/guardrails/hits': () => [],
   '/system/agents/services': (world) =>
     world.agentServices ??
     defaultAgentServices(world.boards.filter((board) => board.agentEnabled).map((board) => board.id)),

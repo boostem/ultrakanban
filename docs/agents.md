@@ -315,8 +315,8 @@ afterwards. Logs: `journalctl --user -u ultrakanban-agent -u 'ultrakanban-agent@
 
 Nothing should stop the agents halfway through a run. While a run goes on, the loop holds a systemd-logind inhibitor
 lock, so the machine doesn't suspend or go idle (`INHIBIT_SLEEP=0` turns this off; see `systemd-inhibit --list`). When
-the kernel kills a run for lack of memory, the loop carries on and retries it (`OOMPolicy=continue`) instead of systemd
-stopping the whole loop. What you are doing on the machine goes first, though: the loops and their runs have a lower
+the kernel kills something in a run for lack of memory, the loop carries on (`OOMPolicy=continue`) instead of systemd
+stopping the whole loop, and so does the run (see "When a run hits a limit" below). What you are doing on the machine goes first, though: the loops and their runs have a lower
 priority (`Nice=10`), and when the CPU or the disk is busy, all agents together get a fifth of what any other app gets
 (`CPUWeight=20`, `IOWeight=20`).
 
@@ -326,7 +326,7 @@ them together to the limits set on the board (`PUT /api/system/guardrails`, see
 [API.md](API.md#hardware-limits-for-agent-runs)). Where nobody set one, it is the default recommended for the machine:
 60% of its memory, a quarter of its swap up to 2 GB, all cores but two and 8192 processes. At the memory limit the
 kernel kills one of the agents' processes, never one outside; from 90% of it, it slows them down and takes memory back.
-A run killed this way fails, says so on its ticket, and is retried like any failed run.
+What happens to the run then is under "When a run hits a limit" below.
 
 The supervisor applies the limits by itself, from its first start, and a change within seconds, without restarting the
 agents. It writes them to `~/.config/systemd/user/app-ultrakanban.slice.d/zz-ultrakanban-guardrails.conf`, which wins
@@ -346,6 +346,27 @@ the number stops no run. Below the **minimum free disk space** on the disk of th
 board; the log says so, and the agents' button in the header shows it as why the agent takes no ticket. Each run is told
 its limits, in its prompt and as `ULTRAKANBAN_MEMORY_MAX` (bytes), `ULTRAKANBAN_CPUS` and `ULTRAKANBAN_TASKS_MAX`: its
 own where it has them, or else those all runs share.
+
+**When a run hits a limit.** While a run goes on, the loop looks every 3 seconds (`LIMIT_CHECK_SECONDS`) whether the
+kernel killed something in it for memory, whether it was refused a new process, or whether the disk went below the
+minimum free space. Several kills within a check, or up to the next one, are one hit.
+
+- **The first hit** goes on the ticket's activity, with the limit, its value, whether it is the run's own or the one all
+  runs share, and the process that was killed if the kernel's log says so. The run goes on. After the tool call that hit
+  the limit, the agent is told the same, and to use less rather than run the same thing again. A hook does that
+  (`scripts/agent-loop/limit-hook.sh`), which the loop adds to the run's `--settings`, next to any in `CLAUDE_ARGS`.
+- **The second hit** stops the run at once, with everything it started, as Stop does. The board comments on the ticket and
+  sends one notification. The ticket then waits for a person: nothing else starts a run on it, neither a retry nor failing
+  CI, merge conflicts or a comment from before the stop.
+- **A person's comment** on the ticket starts the next run, with the count back at zero. It resumes the stopped session,
+  and its prompt names the limit that stopped the last run and what that limit is now, so raise the limit first if the
+  work needs more.
+
+The board counts a ticket's hits over all its runs since a person last commented. So when claude itself is killed, that
+is a hit too: after a first one the run fails and is retried like any other, told which limit ended the last one, and the
+second one ends it for good. A hit on the disk's minimum counts again only once another quarter of the minimum is gone.
+All of this is for runs in systemd scopes (Linux). Elsewhere, in Docker and for the runs that write plans, no hits are
+looked for, and a run that is killed is retried like any failed one.
 
 Runs also clean up after themselves. Agents like to put clones, builds and test output in `/tmp`, which is often held
 in memory (tmpfs) and never emptied, so it ends up in swap for good. Each run gets a scratch directory on disk instead,

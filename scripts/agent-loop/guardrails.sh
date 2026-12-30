@@ -8,7 +8,7 @@
 # all loops and runs are in. Anywhere else guardrails_supported fails, and nothing but guardrails_host may be called.
 #
 # The loop's part is at the end: the limits of a single run, the cap on parallel runs over all boards and the least free
-# disk space. It goes by the board's settings (read_guardrails in board.sh), which are empty where limits aren't
+# disk space, and what happens when a run hits a limit. It goes by the board's settings (read_guardrails in board.sh), which are empty where limits aren't
 # supported; then all of it lets every run start as if it weren't there.
 
 GUARDRAILS_SLICE=${GUARDRAILS_SLICE:-app-ultrakanban.slice}
@@ -376,6 +376,12 @@ release_slot() {
   close_slot
 }
 
+# Prints the free space in bytes on the disk of STATE_DIR and the checkout, the lower one if they are on two.
+disk_free() {
+  LC_ALL=C df -Pk "$STATE_DIR" . 2>/dev/null |
+    awk 'NR > 1 && (least == "" || $4 < least) { least = $4 } END { if (least != "") printf "%.0f\n", least * 1024 }'
+}
+
 # Whether the disk of STATE_DIR and the checkout has the least free space for a run to start. If not, says so in the log
 # (once) and on the board, where it shows as why the agent takes no ticket until it has. The file disk-low notes, for the
 # loops sharing STATE_DIR, that the board was told.
@@ -383,10 +389,7 @@ disk_low=
 disk_ready() {
   local min free= message response told=$STATE_DIR/disk-low
   min=$(jq -r '.minFreeDiskBytes // 0' <<<"${guardrails:-null}")
-  if ((min > 0)); then
-    free=$(LC_ALL=C df -Pk "$STATE_DIR" . 2>/dev/null |
-      awk 'NR > 1 && (least == "" || $4 < least) { least = $4 } END { if (least != "") printf "%.0f\n", least * 1024 }')
-  fi
+  ((min > 0)) && free=$(disk_free)
   if ((min > 0)) && [[ -n $free ]] && ((free < min)); then
     # Without the space left, so that it stays the same failure on the board while that changes.
     message="less than $(guardrails_size "$min") is free on the agents' disk, the minimum for starting a run"
@@ -467,4 +470,275 @@ limits_note() {
       + "They can'\''t be raised from inside the run: work within them (such as with fewer parallel jobs) rather than "
       + "retry what hits one."' \
     <<<"$limits"
+}
+
+# Limit hits: while a run goes on, its watcher (watch_run) looks every LIMIT_CHECK_SECONDS whether the kernel killed
+# something in it for memory, whether it was refused a process, or whether the disk went below its minimum. Each hit goes
+# to the board (POST /tickets/:id/limit-hits), which counts them per ticket and answers whether to stop the run, and to
+# the agent, through a hook of claude's (limit-hook.sh). Only for runs in scopes of their own under the board's limits.
+LIMIT_CHECK_SECONDS=${LIMIT_CHECK_SECONDS:-3}
+# From this many hits on the board says to stop, as in shared/domain.ts.
+LIMIT_HITS_BEFORE_STOP=2
+LIMIT_HOOK=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/limit-hook.sh
+# Where a run's hits are kept, in its scratch directory; empty when it isn't watched for them. In it:
+#   seen     the counters as of the last check (see check_limits), which limit-hook.sh reads too
+#   pending  the hits the board hasn't recorded yet, one JSON object per line
+#   last     the last hit and when, with the board's answer once it has it: {limit, scope, value, process, at, hits, stop}
+#   hit      what to tell the agent, until limit-hook.sh takes it
+limit_dir=
+
+# The unit that holds all of a run, whose counters check_limits goes by: its slice (see run_scope), which also has what
+# the run started with systemd-run, or without one its scope.
+run_unit() { if [[ -n ${run_slice:-} ]]; then printf '%s\n' "$run_slice"; else scope_unit "$1"; fi; }
+
+# Sets limit_dir for the run about to start, given its scratch directory, with the counters as they are before it. A new
+# scope's own start at zero.
+watch_limits() {
+  local slice
+  limit_dir=
+  [[ -n $guardrails && -n ${1:-} ]] && ((${#scope_base[@]})) && ! ((${#docker_args[@]})) || return 0
+  rm -rf "$1/.limits"
+  mkdir -p "$1/.limits" || return 0
+  limit_dir=$1/.limits
+  slice=$(guardrails_cgroup "$GUARDRAILS_SLICE")
+  printf '%s\n' "- 0 0 0 0 $(slice_counts "$slice") 0 -" >"$limit_dir/seen"
+}
+
+# Prints one of the counts in a cgroup's events file, 0 without it: cgroup_count <file> <name>.
+cgroup_count() {
+  local name value
+  {
+    while read -r name value; do
+      [[ $name != "$2" ]] || { printf '%s\n' "$value"; return 0; }
+    done
+  } 2>/dev/null <"$1"
+  echo 0
+}
+
+# Prints what a cgroup's file with a single value holds, if it is a number.
+cgroup_value() {
+  local value=
+  { read -r value; } 2>/dev/null <"$1"
+  [[ $value =~ ^[0-9]+$ ]] && printf '%s\n' "$value"
+}
+
+# Prints the counters of the slice (its cgroup's directory): the processes killed anywhere in it, how often it ran out of
+# its own memory, and how often a process was refused for its own limit (kernels before 6.11 count that in the run's).
+slice_counts() {
+  printf '%s %s %s\n' "$(cgroup_count "$1/memory.events" oom_kill)" "$(cgroup_count "$1/memory.events.local" oom)" \
+    "$(cgroup_count "$1/pids.events.local" max)"
+}
+
+# Prints the board's value of a limit now, nothing when there is none: limit_now <memory, tasks or disk> <run or all>.
+limit_now() {
+  [[ -n $guardrails ]] || return 0
+  jq -r --arg limit "$1" --arg scope "$2" '
+    {memory: "memoryMaxBytes", tasks: "tasksMax", disk: "minFreeDiskBytes"}[$limit] as $name
+    | (if $scope == "run" then .perRun // {} else . end)[$name] // empty' <<<"$guardrails"
+}
+
+# Prints a limit's value for people: limit_amount <memory, tasks or disk> <value>.
+limit_amount() { if [[ $1 == tasks ]]; then printf '%s processes\n' "$2"; else guardrails_size "$2"; fi; }
+
+# Prints which limit a hit (JSON) was at, with its value then.
+limit_label() {
+  local limit scope value whose='all agent runs share'
+  read -r limit scope value < <(jq -r '"\(.limit) \(.scope) \(.value)"' <<<"$1")
+  [[ $scope != run ]] || whose='for a single run'
+  case $limit in
+    memory) printf 'the memory limit %s (%s)' "$whose" "$(limit_amount "$limit" "$value")" ;;
+    tasks) printf 'the process limit %s (%s)' "$whose" "$(limit_amount "$limit" "$value")" ;;
+    disk) printf "the minimum of free space on the agents' disk (%s)" "$(limit_amount "$limit" "$value")" ;;
+  esac
+}
+
+# Prints the name of the process the kernel last killed in the run, if this user may read the kernel's log.
+killed_process() {
+  timeout 2 journalctl -k -q -o cat --no-pager --since "-30s" 2>/dev/null |
+    sed -n "s/.*oom-kill:.*task_memcg=[^,]*$(run_unit "$1")[^,]*,task=\(.*\),pid=[0-9]*,uid=.*/\1/p" | tail -n 1
+}
+
+# Adds a hit to those the board is to record: add_limit_hit <run> <limit> <scope> <the cgroup it is the limit of>.
+add_limit_hit() {
+  local value= process=
+  case $2 in
+    memory) value=$(cgroup_value "$4/memory.max") process=$(killed_process "$1") ;;
+    tasks) value=$(cgroup_value "$4/pids.max") ;;
+  esac
+  # What the kernel holds the run to, else (the scope is gone, or something outside the agents' slice ran out) the board's.
+  [[ -n $value ]] || value=$(limit_now "$2" "$3")
+  [[ -n $value ]] || value=$(limit_now "$2" all)
+  jq -nc --arg limit "$2" --arg scope "$3" --argjson value "${value:-0}" --arg process "$process" \
+    '{limit: $limit, scope: $scope, value: $value} + if $process == "" then {} else {process: $process} end' \
+    >>"$limit_dir/pending"
+  jq -c --argjson at "$EPOCHSECONDS" '. + {at: $at}' < <(tail -n 1 "$limit_dir/pending") >"$limit_dir/last"
+}
+
+# Looks once for new limit hits of a run and records them: check_limits <ticket> <run> [<exit status>], with the status
+# once the run failed. Sets limit_stop to the hit the board said to stop the run for (JSON), if it did.
+#
+# Several kills within a check are one hit, and so are those up to the next check: what one command does often falls
+# on both sides of a check. The counters of a scope are gone with it as soon as nothing runs in it, as when claude itself
+# is killed; then the slice's tell, which count its runs' kills too.
+check_limits() {
+  local id=$1 run=$2 code=${3:-} now=$EPOCHSECONDS slice scope dir same= gone= max
+  local cgroup kills ooms tasks peak slice_kills slice_ooms slice_tasks hit_at disk
+  local kills_now ooms_now tasks_now peak_now slice_kills_now slice_ooms_now slice_tasks_now
+  limit_stop=
+  read -r cgroup kills ooms tasks peak slice_kills slice_ooms slice_tasks hit_at disk <"$limit_dir/seen" || return 0
+  [[ $cgroup != - ]] || cgroup=$(guardrails_cgroup "$(run_unit "$run")") || cgroup=-
+  scope=$cgroup${run_slice:+/$(scope_unit "$run")}
+  slice_kills_now=$slice_kills slice_ooms_now=$slice_ooms slice_tasks_now=$slice_tasks
+  slice=$(guardrails_cgroup "$GUARDRAILS_SLICE") &&
+    read -r slice_kills_now slice_ooms_now slice_tasks_now < <(slice_counts "$slice")
+  if [[ -r $cgroup/memory.events || -r $cgroup/pids.events ]]; then
+    kills_now=$(cgroup_count "$cgroup/memory.events" oom_kill)
+    # Also those of the cgroups in it: a limit of the run's was reached, not one of the agents' slice.
+    ooms_now=$(cgroup_count "$cgroup/memory.events" oom)
+    tasks_now=$(cgroup_count "$cgroup/pids.events" max)
+    # Kernels before 6.11 count a refused process only where it was asked for, such as in the scope in the run's slice.
+    [[ $scope == "$cgroup" ]] || ((tasks_now += $(cgroup_count "$scope/pids.events" max)))
+    peak_now=$(cgroup_value "$cgroup/pids.peak") || peak_now=0
+  else
+    gone=1 kills_now=$kills ooms_now=$ooms tasks_now=$tasks peak_now=$peak
+  fi
+  ((now - hit_at < 2 * LIMIT_CHECK_SECONDS)) && same=1
+
+  if [[ -n $same ]]; then
+    :
+  elif ((kills_now > kills)); then
+    # A cgroup whose limit was reached counts an `oom`.
+    if ((ooms_now > ooms)); then add_limit_hit "$run" memory run "$cgroup"; else add_limit_hit "$run" memory all "$slice"; fi
+    hit_at=$now
+  elif [[ -n $gone && $code == 137 ]] && ((slice_kills_now > slice_kills)); then
+    if ((slice_ooms_now == slice_ooms)) && [[ -n $(limit_now memory run) ]]; then
+      add_limit_hit "$run" memory run "$cgroup"
+    else
+      add_limit_hit "$run" memory all "$slice"
+    fi
+    hit_at=$now
+  elif ((tasks_now > tasks)); then
+    # A scope always has a limit, systemd's default without one of the board's. One above the slice's is never reached.
+    # The run's slice has none of its own without one of the board's; then it is the scope's.
+    dir=$cgroup
+    max=$(cgroup_value "$dir/pids.max") || { dir=$scope && max=$(cgroup_value "$dir/pids.max"); }
+    if [[ -n $max ]] && ((max < $(cgroup_value "$slice/pids.max" || echo "$max + 1"))); then
+      add_limit_hit "$run" tasks run "$dir"
+    else
+      add_limit_hit "$run" tasks all "$slice"
+    fi
+    hit_at=$now
+  elif ((slice_tasks_now > slice_tasks)) && holds_most_tasks "$cgroup" "$slice" "$peak" "$peak_now"; then
+    add_limit_hit "$run" tasks all "$slice"
+    hit_at=$now
+  elif [[ -z $code ]] && disk_hit; then
+    add_limit_hit "$run" disk all ""
+    hit_at=$now
+  fi
+  [[ ! -s $limit_dir/pending ]] || record_limit_hits "$id" "$run"
+  # Last, as limit-hook.sh goes by it to know whether a kill was looked at.
+  printf '%s\n' "$cgroup $kills_now $ooms_now $tasks_now $peak_now $slice_kills_now $slice_ooms_now $slice_tasks_now \
+$hit_at $disk" >"$limit_dir/seen.new" && mv "$limit_dir/seen.new" "$limit_dir/seen"
+}
+
+# Whether the run is the one to blame for the process limit all runs share, which doesn't say whose process it refused:
+# the run has more than half of that many, now or at a peak since the last check.
+holds_most_tasks() {
+  local max tasks
+  max=$(cgroup_value "$2/pids.max") && tasks=$(cgroup_value "$1/pids.current") || return 1
+  (($4 <= $3 || $4 < tasks)) || tasks=$4
+  ((tasks * 2 > max))
+}
+
+# Whether the disk just went below its minimum, going by check_limits' disk (the free space at the last hit, or -). Once
+# below, only another quarter of the minimum gone is a new hit, unless it was well above the minimum in between.
+disk_hit() {
+  local min free
+  min=$(limit_now disk all)
+  ((${min:-0} > 0)) && free=$(disk_free) && [[ -n $free ]] || return 1
+  if [[ $disk == - ]]; then
+    ((free < min)) || return 1
+  elif ((free >= min + min / 10)); then
+    disk=-
+    return 1
+  else
+    ((free <= disk - min / 4)) || return 1
+  fi
+  disk=$free
+}
+
+# Sends the board the hits it hasn't recorded, and leaves the last one for the agent. A hit the board can't take now is
+# sent again at the next check.
+record_limit_hits() {
+  local id=$1 run=$2 hits=() hit response status i
+  mapfile -t hits <"$limit_dir/pending"
+  for i in "${!hits[@]}"; do
+    hit=${hits[i]}
+    response=$(post "/tickets/$id/limit-hits" \
+      "$(jq -c --arg agent "$worker" --arg run "$run" '{agent: $agent, run: $run} + .' <<<"$hit")" "$worker" POST 10)
+    status=${response##*$'\n'}
+    if [[ $status != 201 ]]; then
+      log "ticket $id: can't record that its run hit $(limit_label "$hit"): ${response%$'\n'*} ($status)"
+      # Refused, as when the ticket was deleted: it would be again.
+      [[ $status != 4?? ]] || unset "hits[i]"
+      continue
+    fi
+    unset "hits[i]"
+    hit=$(jq -c --argjson answer "${response%$'\n'*}" --argjson at "$EPOCHSECONDS" \
+      '. + ($answer | {hits, stop}) + {at: $at}' <<<"$hit")
+    printf '%s\n' "$hit" >"$limit_dir/last"
+    log "ticket $id: its run hit $(limit_label "$hit"), hit $(jq -r .hits <<<"$hit") of $LIMIT_HITS_BEFORE_STOP"
+    if [[ $(jq -r .stop <<<"$hit") == true ]]; then
+      limit_stop=$hit
+    else
+      tell_limit_hit "$hit" >"$limit_dir/hit.new" && mv "$limit_dir/hit.new" "$limit_dir/hit"
+    fi
+  done
+  if ((${#hits[@]})); then printf '%s\n' "${hits[@]}" >"$limit_dir/pending"; else rm -f "$limit_dir/pending"; fi
+}
+
+# Prints what a hit (JSON) did, after the name of its limit.
+limit_effect() {
+  jq -r 'if .limit == "tasks" then ", so a new process was refused" elif .process then ", and the kernel killed `\(.process | gsub("`"; ""))`"
+    elif .limit == "memory" then ", and the kernel killed a process" else "" end' <<<"$1"
+}
+
+# Prints what to do about a hit (JSON), for the agent.
+limit_advice() {
+  if [[ $(jq -r .limit <<<"$1") == disk ]]; then
+    printf '%s' "Delete what you no longer need (such as old builds and clones in \$TMPDIR) before you write more, or say \
+on the ticket what it needs."
+  else
+    printf '%s' "Don't run the same thing again as it was: use less (smaller batches, fewer workers), or say on the \
+ticket what it needs."
+  fi
+}
+
+# Prints what the agent is told about a hit (JSON) while the run goes on.
+tell_limit_hit() {
+  printf '%s\n' "This run just hit a hardware limit: $(limit_label "$1")$(limit_effect "$1"). This is hit \
+$(jq -r .hits <<<"$1") of $LIMIT_HITS_BEFORE_STOP: the run is stopped at the second. $(limit_advice "$1")"
+}
+
+# Prints what a run's prompt says about the limit that ended the ticket's last one (the given state's `limitHit`), and
+# its value now; nothing when none did.
+limit_hit_note() {
+  local hit limit scope value now
+  hit=$(jq -c '.limitHit // empty' <<<"$1")
+  [[ -n $hit ]] || return 0
+  read -r limit scope value < <(jq -r '"\(.limit) \(.scope) \(.value)"' <<<"$hit")
+  printf '\n\n%s' "The last run on this ticket hit a hardware limit: $(limit_label "$hit")$(limit_effect "$hit"). "
+  if [[ $(jq -r .stop <<<"$hit") == true ]]; then
+    printf '%s' "It was hit number $(jq -r .hits <<<"$hit"), so the run was stopped until a person commented. "
+  else
+    printf '%s' "That run failed. At the second hit since a person last commented, the run is stopped. "
+  fi
+  now=$(limit_now "$limit" "$scope")
+  if [[ -n $now ]]; then
+    printf '%s' "That limit is $([[ $now == "$value" ]] && printf still || printf now) $(limit_amount "$limit" "$now"). "
+  elif [[ -n $guardrails && $scope == run ]]; then
+    printf '%s' "The board sets no such limit for a single run now; all agent runs share $(limit_amount "$limit" \
+      "$(limit_now "$limit" all)"). "
+  fi
+  limit_advice "$hit"
 }

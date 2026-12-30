@@ -143,7 +143,10 @@
 # maxParallelRuns runs go at once over the loops of all boards: a loop takes a slot (a lock in RUN_SLOTS_DIR) before it
 # claims a ticket or starts a run, and holds it until the run is cleaned up after; with none free it claims nothing and
 # waits for one. While the disk has less free space than minFreeDiskBytes no run starts, and the board shows that as why
-# the agent takes no ticket. See agent-loop/guardrails.sh.
+# the agent takes no ticket. While a run in a scope goes on, the loop looks every LIMIT_CHECK_SECONDS whether it hit a
+# limit (something in it was killed for memory or refused a process, or the disk is below its minimum), tells the board
+# (POST /tickets/:id/limit-hits) and, through a hook of claude's, the agent. The board says when that was one too many:
+# then the run is killed and the ticket waits for a person. See agent-loop/guardrails.sh.
 #
 # Plans: someone gives the board a goal (a plan, made from the New ticket dialog), and its agent turns it into a
 # proposal of epics, tags and tickets with their blockers, revised with people's comments until someone approves it,
@@ -185,6 +188,7 @@
 #                       inhibitor lock, where systemd-inhibit is available), 0 doesn't (default: 1)
 #   RUN_SCOPE           1 starts each run in a systemd scope of its own, where systemd-run can, so that everything it
 #                       started is stopped when it ends; 0 stops only what still has the run's marker (default: 1)
+#   LIMIT_CHECK_SECONDS how often a run is checked for having hit a hardware limit (default: 3)
 #   RETRY_SECONDS       wait before retrying a failed run, doubled after each failure (default: 600)
 #   USAGE_CHECK_SECONDS how often, while out of Claude usage, the board's usage report is read to see whether it is
 #                       back before the time claude's limit message gave (default: 60)

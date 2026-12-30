@@ -275,9 +275,11 @@ wait_for_check() {
 # board when it changed, so the ticket shows what the run does as it goes, with its tool calls so far (see
 # current_steps; sent only when they changed). Each heartbeat also says how many tokens the run has used so far (see
 # current_tokens), so a runaway run shows while it goes on.
+# In between, every LIMIT_CHECK_SECONDS, it looks whether the run hit a hardware limit (see check_limits), and kills the
+# run when the board says that was one too many.
 watch_run() {
   local id=$1 pid=$2 file=$3 output=$4 run=$5 idle= reason step due checked=$SECONDS interval=$TICKET_CHECK_SECONDS
-  local run_tokens= run_steps= steps sent_steps= heartbeat_failed= next woken
+  local run_tokens= run_steps= steps sent_steps= heartbeat_failed= next woken limit_next=$SECONDS limit_stop=
   trap - INT TERM
   unlock_ticket
   close_slot
@@ -289,12 +291,24 @@ watch_run() {
       stop_on_request "ticket $id" "$id" "$run" "$pid" "$file"
       return
     fi
-    wait_for_check "$next" "$pid" "$id" "$run" || return
+    wait_for_check "$((${#limit_dir} && limit_next < next ? limit_next : next))" "$pid" "$id" "$run" || return
+    if [[ -n $limit_dir ]] && ((SECONDS >= limit_next)); then
+      # Not interrupted by run_claude ending this watcher, so that no hit is sent to the board twice.
+      trap '' TERM
+      check_limits "$id" "$run"
+      trap - TERM
+      limit_next=$((SECONDS + LIMIT_CHECK_SECONDS))
+      if [[ -n $limit_stop ]]; then
+        stop_at_limit "$id" "$run" "$pid" "$file"
+        return
+      fi
+    fi
     if [[ -n $woken ]]; then
       run_steps=
       heartbeat "$id"
       continue
     fi
+    ((SECONDS >= next)) || continue
     next=$((SECONDS + interval))
     due=$((SECONDS - checked >= TICKET_CHECK_SECONDS))
     step=
@@ -380,10 +394,12 @@ scope_unit() { printf 'ultrakanban-run-%s.scope' "$1"; }
 run_slice= shims=
 
 # Finds out whether runs can go in scopes of their own (see above), once as the loop starts: sets scope_base to the
-# start of the command a run starts in (empty if they can't), and scope_part_of to the loop's own unit.
+# start of the command a run starts in (empty if they can't), scope_part_of to the loop's own unit, and scope_oom to what
+# keeps a scope going when the kernel kills something in it for memory: systemd (from 253, which has the setting for
+# scopes) otherwise stops all of it, so the agent would never hear of it (see check_limits).
 check_scopes() {
   local expand command
-  scope_base=() scope_part_of= shims=
+  scope_base=() scope_part_of= scope_oom=() shims=
   # By its path, as a run's PATH has the shim first.
   [[ $RUN_SCOPE == 1 ]] && command=$(command -v systemd-run) || return 0
   # systemd 254 and later expand $VARIABLES in the command (claude's arguments) unless told not to; older ones
@@ -393,6 +409,7 @@ check_scopes() {
       scope_base=("$command" --user --scope --quiet --collect --slice=app-ultrakanban.slice ${expand:+"$expand"})
       scope_part_of=$(sed -n 's|^0::.*/\([^/]*\.service\)$|\1|p' /proc/self/cgroup 2>/dev/null)
       write_shims || log "can't write the shims for systemd-run and systemctl to $STATE_DIR/shims: runs go without"
+      "${scope_base[@]}" -p OOMPolicy=continue true </dev/null >/dev/null 2>&1 && scope_oom=(-p OOMPolicy=continue)
       return 0
     fi
   done
@@ -431,6 +448,8 @@ run_scope() {
   run_limit_args
   make_run_slice "$1" "$2" ||
     log "can't make a systemd slice for the run on $2: what it starts with systemd-run --user is refused"
+  # Only a run watched for limit hits goes on after a kill. Not for the slice, which has no such setting.
+  [[ -z $limit_dir ]] || limit_args+=(${scope_oom[@]+"${scope_oom[@]}"})
   scope_args=("${scope_base[@]}" ${run_slice:+--slice="$run_slice"} --unit="$(scope_unit "$1")"
     --description="ultrakanban run on ticket $2" -p TimeoutStopSec=5 ${limit_args[@]+"${limit_args[@]}"}
     ${scope_part_of:+-p "PartOf=$scope_part_of"} --)
@@ -600,6 +619,15 @@ stop_on_request() {
   kill_run "$id" "$run" "$pid"
 }
 
+# Stops a run on a ticket (process pid, id run) because it hit hardware limits too often (limit_stop), as above.
+stop_at_limit() {
+  local id=$1 run=$2 pid=$3 file=$4
+  trap '' INT TERM
+  printf 'limit\t%s\n' "$(limit_label "$limit_stop")" >"$file"
+  log "ticket $id: its run hit hardware limits too often; killing it"
+  kill_run "$id" "$run" "$pid"
+}
+
 # Kills the run (process pid, id run) on a ticket or plan at once, with everything it started and without a grace
 # period, on any platform: its process tree and process groups, its scope if it has one, every process with its
 # ULTRAKANBAN_RUN marker, and its container.
@@ -682,26 +710,41 @@ $(<"$skill")")
 
 # The arguments for claude of the next run on a ticket (run_args): CLAUDE_ARGS and the loop's own (claude_args), with
 # ultracode on (claude's ultracode setting: the run orchestrates multi-agent workflows) when the ticket's
-# agentUltracode is on. Never for a run only to fix merge conflicts or failing CI (run_on_ticket's fix). claude only takes the last --settings, so ultracode goes into the one CLAUDE_ARGS
-# has, if any (inline JSON or a file), rather than dropping it.
+# agentUltracode is on. Never for a run only to fix merge conflicts or failing CI (run_on_ticket's fix).
 use_ultracode() {
-  local id=$1 i at= value merged
+  local id=$1
   run_args=(${claude_args[@]+"${claude_args[@]}"})
   ((${fix:-0})) && return 0
   get "/tickets/$id" | jq -e '.agentUltracode == true' >/dev/null || return 0
+  add_settings "$id" ultracode '. + {ultracode: true}'
+}
+
+# Has claude run limit-hook.sh after each tool call of a run watched for limit hits (limit_dir), whether the tool
+# succeeded or, as a killed command does, failed: it tells the agent about a hit.
+use_limit_hook() {
+  [[ -n $limit_dir ]] || return 0
+  add_settings "$1" "the hook for hardware limits" '
+    (.hooks.PostToolUse, .hooks.PostToolUseFailure) += [{hooks: [{type: "command", command: $v, timeout: 30}]}]' \
+    "$(jq -nr --arg hook "$LIMIT_HOOK" --arg dir "$limit_dir" '"bash \($hook | @sh) \($dir | @sh)"')"
+}
+
+# Changes the settings run_args gives claude with a jq filter; $v in it is the fourth argument. claude only takes the last
+# --settings, so the change goes into the one CLAUDE_ARGS has, if any (inline JSON or a file), rather than dropping it.
+add_settings() {
+  local id=$1 what=$2 filter=$3 v=${4:-} i at= value merged
   for i in "${!run_args[@]}"; do
     [[ ${run_args[i]} == --settings || ${run_args[i]} == --settings=* ]] && at=$i
   done
   if [[ -z $at ]]; then
-    run_args+=(--settings '{"ultracode":true}')
+    run_args+=(--settings "$(jq -nc --arg v "$v" "{} | $filter")")
     return 0
   fi
   if [[ ${run_args[at]} == --settings ]]; then value=${run_args[at + 1]-}; else value=${run_args[at]#--settings=}; fi
-  if [[ $value == '{'* ]]; then merged=$(jq -c '. + {ultracode: true}' <<<"$value" 2>/dev/null); else
-    merged=$(jq -c '. + {ultracode: true}' "$value" 2>/dev/null)
+  if [[ $value == '{'* ]]; then merged=$(jq -c --arg v "$v" "$filter" <<<"$value" 2>/dev/null); else
+    merged=$(jq -c --arg v "$v" "$filter" "$value" 2>/dev/null)
   fi
   if [[ -z $merged ]]; then
-    log "ticket $id: can't add ultracode to the settings CLAUDE_ARGS gives claude ($value); running without it"
+    log "ticket $id: can't add $what to the settings CLAUDE_ARGS gives claude ($value); running without it"
   elif [[ ${run_args[at]} == --settings ]]; then
     run_args[at + 1]=$merged
   else
@@ -817,14 +860,16 @@ record_run() {
 # final message (and keeps it in claude_result, and what it printed to stderr in claude_errors), reports the tokens
 # it used and records what it did on the ticket (record_run). Returns claude's exit status. If someone takes the ticket
 # away from the agent meanwhile, the run is stopped and claude_stopped says why; if someone asks for the run to stop, it
-# is killed (kill_run) and claude_stop_requested says who asked (both are empty otherwise). A run stopped either way, or along
+# is killed (kill_run) and claude_stop_requested says who asked (both are empty otherwise). limit_hit is the last hardware
+# limit the run hit (JSON, see check_limits), if any, and claude_limit_stopped names the one the board stopped the ticket
+# at: the run was killed for it, or claude itself was. A run stopped any of these ways, or along
 # with the loop (stopping), returns a failure, whatever claude exited with. With api_key_budget set (see use_api_key),
 # the run goes on the agents' API key (AGENT_API_KEY, as claude's ANTHROPIC_API_KEY) and may spend at most that many
 # dollars; other runs never see the key.
 # claude_subtype is the subtype of the run's result, e.g. error_max_budget_usd for one that reached that cap.
 run_claude() {
   local id=$1 prompt=$2 output errors stopped code usage=null totals response scratch= run started summary kind= reason= \
-    budget_args=() scope_args=() limits
+    budget_args=() scope_args=() limits limit_dir= limit_stop
   shift 2
   output=$(mktemp) && errors=$(mktemp) && stopped=$(mktemp) || return 1
   use_skills
@@ -832,7 +877,7 @@ run_claude() {
   # A question's run is read-only (run_on_ticket's question). claude adds up repeated --disallowedTools.
   if ((${question:-0})); then run_args+=(--disallowedTools "Edit,Write,NotebookEdit"); fi
   if ! use_docker "$id"; then
-    claude_stopped= claude_stop_requested= claude_errors= claude_subtype= claude_result="Can't run it in Docker: $docker_error."
+    claude_stopped= claude_stop_requested= claude_limit_stopped= limit_hit= claude_errors= claude_subtype= claude_result="Can't run it in Docker: $docker_error."
     rm -f "$output" "$errors" "$stopped"
     return 1
   fi
@@ -856,6 +901,8 @@ in memory and is never cleaned up. \$TMPDIR is on disk, and the loop empties it 
   max_turns=$(board | jq -r '.board.agentMaxTurns // empty' 2>/dev/null)
   [[ $max_turns =~ ^[0-9]+$ ]] || max_turns=
   run=$(new_session_id)
+  watch_limits "$scratch"
+  use_limit_hook "$id"
   run_scope "$run" "$id"
   started=$(date +%s%3N)
   (
@@ -885,14 +932,24 @@ in memory and is never cleaned up. \$TMPDIR is on disk, and the loop empties it 
   while kill -0 "$running" 2>/dev/null; do wait "$running" 2>/dev/null; code=$?; done
   kill "$watcher" 2>/dev/null
   wait "$watcher" 2>/dev/null
+  limit_hit=
+  if [[ -n $limit_dir ]]; then
+    # What the watcher didn't get to see, above all claude itself being killed.
+    if ((code != 0)) && [[ ! -s $stopped && -z $stopping ]]; then
+      check_limits "$id" "$run" "$code"
+      [[ -z $limit_stop ]] || printf 'limit\t%s\n' "$(limit_label "$limit_stop")" >"$stopped"
+    fi
+    limit_hit=$(cat "$limit_dir/last" 2>/dev/null)
+  fi
   end_run "$id"
   # A container whose docker client was killed would go on running.
   if ((${#docker_args[@]})); then "$DOCKER" rm --force "$(container "$id")" >/dev/null 2>&1; fi
   stop_leftovers "$id" "$run"
   running= watcher=
   IFS=$'\t' read -r kind reason <"$stopped"
-  claude_stopped= claude_stop_requested= claude_suspended=
+  claude_stopped= claude_stop_requested= claude_suspended= claude_limit_stopped=
   case $kind in
+    limit) claude_limit_stopped=$reason ;;
     reserve) claude_suspended=$reason ;;
     taken) claude_stopped=$reason ;;
     requested) claude_stop_requested=$reason ;;
@@ -980,9 +1037,14 @@ new_session_id() { { uuidgen 2>/dev/null || cat /proc/sys/kernel/random/uuid; } 
 # then waits for feedback that run wasn't handed, such as a comment with new instructions, rather than starting again
 # at once: its state's `stopped` holds the stopped run's snapshot, which TRIAGE compares the feedback with. The next
 # run resumes the session with that feedback, and drops `stopped`.
+#
+# A run that hit hardware limits too often (see check_limits) is one the board says to stop. It is treated as both of
+# the above: it keeps its session and isn't retried, and `stopped` keeps the ticket waiting for a person, whatever else
+# happens on it (failing CI, a comment from before the stop). The state's `limitHit` is the limit that ended the last
+# run, for the prompt of the next one (limit_hit_note); one that failed after its first hit leaves it too.
 run_on_ticket() {
   local id=$1 task=$2 snapshot=$3 fingerprint=$4 ci_runs=${5:-0} branch=${6:-} steps=${7:-1} fix=${8:-0} question=${9:-0} code limit \
-    why state session start prompt notes= work= until max_turns= alias ticket
+    why state session start prompt notes= work= until max_turns= alias ticket limit_hit= claude_limit_stopped= seen
   # Whether this run goes on the API key, Claude usage having run out (see use_api_key), which turns into a pause if
   # the board no longer allows that.
   use_api_key
@@ -1028,6 +1090,7 @@ from origin with no local changes."
 The repository is checked out on $branch$(
         [[ ${AGENT_LOOP_CLEAN:-0} == 1 ]] && printf '%s' ", freshly updated from origin with no local changes")."
     fi
+    notes+=$(limit_hit_note "$state")
     ((question)) && task+="
 
 $(question_rules)"
@@ -1046,7 +1109,7 @@ $task$notes"
 
 $task$(repeat_note "$ticket")$( ((steps)) && unchecked_steps "$id")$notes"
       fi
-      update_state "$id" '.session = ($v | fromjson) | del(.stopped) | .runStart = (now | floor)' \
+      update_state "$id" '.session = ($v | fromjson) | del(.stopped, .limitHit) | .runStart = (now | floor)' \
         "$(jq -nc --arg id "$session" --arg checkout "$PWD" --arg worker "$worker" --argjson fix "$fix" \
           '{id: $id, checkout: $checkout, worker: $worker} + if $fix == 1 then {fix: true} else {} end')"
       run_claude "$id" "$prompt" "$start" "$session"
@@ -1059,7 +1122,7 @@ $task$(repeat_note "$ticket")$( ((steps)) && unchecked_steps "$id")$notes"
       # The session is gone (e.g. claude's history was cleared): run again at once as a new session, with the whole
       # prompt. A session from another checkout isn't: claude --resume finds a session id in any project directory,
       # and the resumed run works in this one (checked with Claude Code 2.1.304).
-      if [[ $code != 0 && $start == --resume && -z $claude_stopped && -z $claude_stop_requested &&
+      if [[ $code != 0 && $start == --resume && -z $claude_stopped && -z $claude_stop_requested && -z $claude_limit_stopped &&
         $claude_errors == *"No conversation found"* ]]; then
         log "can't resume the session of the previous run on $id; starting a new one"
         session=
@@ -1097,6 +1160,20 @@ one) first, and follow them where they differ from what you were doing" '.sessio
     log "ticket $id: its run stopped at $claude_stop_requested's request; resuming it once there is new feedback"
     note "$id" "Stopped the agent's run at $claude_stop_requested's request. It resumes, where it left off, once \
 there is new feedback, such as a comment."
+    return 0
+  fi
+  if [[ -n $claude_limit_stopped ]]; then
+    # The board wrote the comment on the ticket and told people when it said to stop (POST /tickets/:id/limit-hits).
+    # `stopped` counts from that hit, not from what the run was handed: a comment from before it doesn't start a run.
+    seen=$(get "/tickets/$id/activity?afterId=$(jq -r '.activity // 0' <<<"$snapshot")" |
+      jq '[.[] | select(.type == "limit_hit") | .id] | max // 0') || seen=0
+    log "ticket $id: its run was stopped at $claude_limit_stopped; not starting another until a person comments"
+    write_state "$id" "$(read_state "$id" | jq -c --argjson snapshot "$snapshot" --arg fp "$fingerprint" \
+      --argjson now "$(date +%s)" --argjson ci "$ci_runs" --argjson max "$MAX_ATTEMPTS" --argjson seen "${seen:-0}" \
+      --argjson hit "$limit_hit" --arg why "it was stopped at a hardware limit, $claude_limit_stopped" '
+      . + {failures: $max, failedAt: $now, failedFor: $fp, ciRuns: $ci, limitHit: $hit} | .session.why = $why
+      | .stopped = ($snapshot | {activity: ([.activity // 0, $seen] | max), issue, review, inline, local}
+          | with_entries(select(.value != null)))')"
     return 0
   fi
   if [[ -n $claude_stopped ]]; then
@@ -1195,15 +1272,21 @@ key, or what was left of the month's)"
   elif [[ $code == 124 ]]; then
     why="it ran longer than the $TICKET_TIMEOUT timeout (TICKET_TIMEOUT) and was stopped"
   elif [[ $code == 137 ]]; then
-    why="claude was killed (SIGKILL), most likely by the kernel for running out of memory: the machine's, what a \
-single run may use, or what the agents may use together (app-ultrakanban.slice, see docs/agents.md)"
+    if [[ -n $limit_hit ]] && ((EPOCHSECONDS - $(jq .at <<<"$limit_hit") < 30)); then
+      why="claude itself was killed (SIGKILL) as the run hit $(limit_label "$limit_hit")"
+    elif [[ -n $guardrails ]] && ((${#scope_base[@]})) && ! ((${#docker_args[@]})); then
+      why="claude was killed (SIGKILL), but not for a hardware limit: the kernel counted no kill for memory as it ended"
+    else
+      why="claude was killed (SIGKILL). What for wasn't measured, as the loop doesn't watch for hardware limits here \
+(see docs/agents.md)"
+    fi
   else
     why="claude exited with status $code"
     [[ -n $claude_result ]] && why+=". Its last output: \"$(tail -n 1 <<<"$claude_result" | cut -c 1-300)\""
   fi
   write_state "$id" "$(read_state "$id" | jq -c --arg fp "$fingerprint" --argjson now "$(date +%s)" \
-    --argjson ci "$ci_runs" '. + {failures: (if .failedFor == $fp then (.failures // 0) + 1 else 1 end),
-      failedAt: $now, failedFor: $fp, ciRuns: $ci}
+    --argjson ci "$ci_runs" --argjson hit "${limit_hit:-null}" '. + {failures: (if .failedFor == $fp then (.failures // 0) + 1 else 1 end),
+      failedAt: $now, failedFor: $fp, ciRuns: $ci} | if $hit then .limitHit = $hit else . end
       | if .mainSession then .session = .mainSession else del(.session) end | del(.mainSession)
       | if $ci == 0 then del(.capNoted) else . end')"
   remove_scratch "$id"

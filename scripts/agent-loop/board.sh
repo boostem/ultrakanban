@@ -266,9 +266,9 @@ idle_columns() {
 ours() { [[ $1 == "$AGENT" || $1 == "$LOOP_ACTOR" || $1 == "$AGENT/"* ]]; }
 
 # Sends JSON (POST unless a method is given) as the worker, or as the given actor; prints the response body and then
-# the HTTP status on its own line.
+# the HTTP status on its own line. Waits at most the given number of seconds, if any (the fifth argument).
 post() {
-  curl -s -w '\n%{http_code}' -X "${4:-POST}" "$KANBAN/api$1" \
+  curl -s ${5:+--max-time "$5"} -w '\n%{http_code}' -X "${4:-POST}" "$KANBAN/api$1" \
     -H 'Content-Type: application/json' -H "X-Actor: ${3:-$worker}" -d "$2"
 }
 

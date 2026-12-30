@@ -376,23 +376,150 @@ release_slot() {
   close_slot
 }
 
-# Prints the free space in bytes on the disk of STATE_DIR and the checkout, the lower one if they are on two.
+# Runs in containers (use_docker in run.sh). A container of Docker's is a child of its daemon, outside the agents' slice,
+# so each gets limits of its own: those of a single run where they are set, else its share of the combined ones, so that
+# maxParallelRuns containers never add up to more. Rootless podman's containers can go in the agents' slice as well.
+
+# Sets what is known of $DOCKER here: docker_podman and docker_rootless if it is podman, and rootless; docker_slice if its
+# containers can go in the agents' slice; docker_root, where it keeps images and containers; and docker_has, what it can
+# limit (memory, swap, cpu, pids, shares and io, each between spaces).
+docker_podman= docker_rootless= docker_slice= docker_root= docker_has=
+docker_host() {
+  local memory swap cpu pids shares rootless manager controllers name
+  docker_podman= docker_rootless= docker_slice= docker_root= docker_has=' '
+  if "$DOCKER" --version 2>/dev/null | grep -qi podman; then
+    docker_podman=1
+    IFS='|' read -r rootless manager controllers docker_root < <("$DOCKER" info --format \
+      '{{.Host.Security.Rootless}}|{{.Host.CgroupManager}}|{{.Host.CgroupControllers}}|{{.Store.GraphRoot}}' 2>/dev/null)
+    [[ $rootless != true ]] || docker_rootless=1
+    [[ $rootless != true || $manager != systemd ]] || docker_slice=1
+    # As "[cpu io memory pids]".
+    controllers=${controllers#[} && controllers=" ${controllers%]} "
+    for name in memory cpu pids io; do [[ $controllers != *" $name "* ]] || docker_has+="$name "; done
+    [[ $docker_has != *' cpu '* ]] || docker_has+='shares '
+    [[ $docker_has != *' memory '* || " $(guardrails_controllers) " != *' swap '* ]] || docker_has+='swap '
+  else
+    IFS='|' read -r memory swap cpu pids shares docker_root < <("$DOCKER" info --format \
+      '{{.MemoryLimit}}|{{.SwapLimit}}|{{.CPUCfsQuota}}|{{.PidsLimit}}|{{.CPUShares}}|{{.DockerRootDir}}' 2>/dev/null)
+    for name in memory swap cpu pids shares; do [[ ${!name} != true ]] || docker_has+="$name "; done
+    # It doesn't say, and warns at each run where it can't.
+    ! grep -qw io "$GUARDRAILS_CGROUPS/cgroup.controllers" 2>/dev/null || docker_has+='io '
+  fi
+}
+
+# The limits of a run's container, given the board's.
+# shellcheck disable=SC2016 # jq's variables
+CONTAINER_JQ='
+  def container: . as $all | (.perRun // {}) as $own | ([.maxParallelRuns // 1, 1] | max) as $runs
+    | def limit($name): $own[$name] // ($all[$name] / $runs);
+      {memoryMaxBytes: (limit("memoryMaxBytes") | floor), swapMaxBytes: (limit("swapMaxBytes") | floor),
+       cpuCores: (([limit("cpuCores") * 100 + 0.000001 | floor, 1] | max) / 100),
+       tasksMax: ([limit("tasksMax") | floor, 1] | max)};'
+
+# Whether DOCKER_ARGS sets the given option of docker run, or one that ours would clash with.
+docker_args_set() {
+  local options=--$1
+  case $1 in
+    memory) options='--memory|-m' ;;
+    # Docker refuses a total below the memory.
+    memory-swap) options='--memory-swap|--memory|-m' ;;
+    cpus) options='--cpus|--cpu-quota|--cpu-period' ;;
+    cpu-shares) options='--cpu-shares|-c' ;;
+  esac
+  [[ " ${DOCKER_ARGS:-} " =~ [[:space:]]($options)[=[:space:]0-9] ]]
+}
+
+# Sets docker_limits to the arguments of docker run that hold the next run's container to its limits (after docker_host),
+# without those DOCKER_ARGS sets: a person's own go first. None where limits aren't supported.
+docker_limits=()
+docker_limit_args() {
+  local name value
+  docker_limits=()
+  [[ -n $guardrails ]] || return 0
+  [[ -z $docker_slice ]] || docker_args_set cgroup-parent || docker_limits+=(--cgroup-parent "$GUARDRAILS_SLICE")
+  # The weights are a fifth of what a container has by default, as in app-ultrakanban.slice.
+  while read -r name value; do
+    docker_args_set "$name" || docker_limits+=("--$name" "$value")
+  done < <(jq -r --arg has "$docker_has" "$CONTAINER_JQ"'
+    ($has | split(" ")) as $has | def can($name): $has | index([$name]) != null;
+    container
+    | (select(can("memory")) | "memory \(.memoryMaxBytes)"),
+      (select(can("memory") and can("swap")) | "memory-swap \(.memoryMaxBytes + .swapMaxBytes)"),
+      (select(can("cpu")) | "cpus \(.cpuCores)"), (select(can("pids")) | "pids-limit \(.tasksMax)"),
+      (select(can("shares")) | "cpu-shares 205"), (select(can("io")) | "blkio-weight 100")' <<<"$guardrails")
+}
+
+# Adds options to docker_args, before the image, which comes last.
+docker_options() { docker_args=("${docker_args[@]:0:${#docker_args[@]}-1}" "$@" "${docker_args[-1]}"); }
+
+# Prints the directory of the cgroup with the limits of the container of the run on a ticket. Fails when there is none
+# here: it doesn't run (yet), or it does in a virtual machine.
+container_cgroup() {
+  local pid= name= group rest
+  read -r pid name < <("$DOCKER" inspect --format '{{.State.Pid}} {{.Id}}' "$(container "$1")" 2>/dev/null)
+  [[ $pid =~ ^[1-9][0-9]*$ && -n $name ]] || return 1
+  process_cgroup "$pid"
+  [[ $group == *"$name"* ]] || return 1
+  # Podman can have the processes in a cgroup inside it.
+  rest=${group#*"$name"}
+  group=${group%"$rest"}${rest%%/*}
+  [[ -d $GUARDRAILS_CGROUPS$group ]] && printf '%s\n' "$GUARDRAILS_CGROUPS$group"
+}
+
+# Whether Docker says that the kernel killed something for memory in the container of the run on a ticket, which ended.
+container_oomed() {
+  ((${#docker_args[@]})) &&
+    [[ $("$DOCKER" inspect --format '{{.State.OOMKilled}}' "$(container "$1")" 2>/dev/null) == true ]]
+}
+
+# Prints the enforcement given (see guardrails_enforcement) as it is with runs in Docker, given the board's limits too
+# (JSON, or empty): containers outside the agents' slice don't count against the combined limits.
+docker_enforcement() {
+  docker_host
+  if [[ -n $docker_slice ]]; then printf '%s\n' "$1"; return; fi
+  jq -c --argjson own "$(jq -c '.perRun // {}' <<<"${2:-null}")" '
+    with_entries(.key as $name | if .value.level == "enforced" then .value = {level: "partial", reason:
+      (if $own[$name] then "Docker runs: each is held to the per-run limit, but not all together to the combined one"
+       else "Docker runs: the combined limit is split evenly between runs" end)} else . end)' <<<"$1"
+}
+
+# Docker's data folder, whose disk needs free space too, while runs go in containers.
+docker_disk= docker_used=
+# Sets docker_disk when the board has its runs in containers, or this loop had one for a ticket that asks for it
+# (docker_used, see use_docker).
+find_docker_disk() {
+  docker_disk=
+  [[ -n $docker_used ]] || board | jq -e '.board.agentDocker == true' >/dev/null 2>&1 || return 0
+  docker_host
+  docker_disk=$docker_root
+}
+
+# Prints the free space in bytes on the disk of the given folders, the lowest one if they are on several. Without any,
+# those of STATE_DIR, the checkout and docker_disk.
 disk_free() {
-  LC_ALL=C df -Pk "$STATE_DIR" . 2>/dev/null |
+  (($#)) || set -- "$STATE_DIR" . ${docker_disk:+"$docker_disk"}
+  LC_ALL=C df -Pk "$@" 2>/dev/null |
     awk 'NR > 1 && (least == "" || $4 < least) { least = $4 } END { if (least != "") printf "%.0f\n", least * 1024 }'
 }
 
-# Whether the disk of STATE_DIR and the checkout has the least free space for a run to start. If not, says so in the log
+# Whether the disk of STATE_DIR and the checkout (and Docker's, see docker_disk) has the least free space for a run to start. If not, says so in the log
 # (once) and on the board, where it shows as why the agent takes no ticket until it has. The file disk-low notes, for the
 # loops sharing STATE_DIR, that the board was told.
 disk_low=
 disk_ready() {
-  local min free= message response told=$STATE_DIR/disk-low
+  local min free= docker_free message response told=$STATE_DIR/disk-low where="the agents' disk"
   min=$(jq -r '.minFreeDiskBytes // 0' <<<"${guardrails:-null}")
-  ((min > 0)) && free=$(disk_free)
+  if ((min > 0)); then
+    find_docker_disk
+    free=$(disk_free "$STATE_DIR" .)
+    if [[ -n $docker_disk ]] && docker_free=$(disk_free "$docker_disk") && [[ -n $docker_free ]] &&
+      ((docker_free < ${free:-docker_free + 1})); then
+      free=$docker_free where="Docker's disk ($docker_disk)"
+    fi
+  fi
   if ((min > 0)) && [[ -n $free ]] && ((free < min)); then
     # Without the space left, so that it stays the same failure on the board while that changes.
-    message="less than $(guardrails_size "$min") is free on the agents' disk, the minimum for starting a run"
+    message="less than $(guardrails_size "$min") is free on $where, the minimum for starting a run"
     [[ $disk_low == "$message" ]] || log "not starting runs: $message ($(guardrails_size "$free") free)"
     disk_low=$message
     : >"$told"
@@ -430,12 +557,19 @@ run_limit_args() {
 }
 
 # Sets limits to the limits the next run is under, for its environment and prompt, as {memory, cpus, tasks}, each
-# {value, own}: its own one (own) when set, or else the one it shares with all runs. Empty when it is under none: in a
-# container (docker_args), or when neither the run nor this loop is in the agents' slice. Without those this machine
-# can't enforce.
+# {value, own}: its own one (own) when set, or else the one it shares with all runs. Empty when it is under none, as when
+# neither the run nor this loop is in the agents' slice. Without those this machine can't enforce. A container has only
+# limits of its own (docker_limits).
 run_limits() {
   limits=
-  [[ -n $guardrails ]] && ! ((${#docker_args[@]})) || return 0
+  [[ -n $guardrails ]] || return 0
+  if ((${#docker_args[@]})); then
+    limits=$(jq -Rnc '[inputs] | [range(0; length; 2) as $at | {key: .[$at], value: .[$at + 1]}] | from_entries as $set
+      | {memory: "--memory", cpus: "--cpus", tasks: "--pids-limit"}
+      | with_entries(select($set[.value]) | .value = {value: ($set[.value] | tonumber), own: true}) | select(. != {})' \
+      < <(((${#docker_limits[@]})) && printf '%s\n' "${docker_limits[@]}"))
+    return 0
+  fi
   ((${#scope_base[@]})) || grep -qF "/$GUARDRAILS_SLICE/" /proc/self/cgroup 2>/dev/null || return 0
   limits=$(jq -c --argjson scoped "$((${#scope_base[@]} > 0))" '
     . as $all | (if $scoped == 1 then .perRun // {} else {} end) as $own
@@ -475,7 +609,8 @@ limits_note() {
 # Limit hits: while a run goes on, its watcher (watch_run) looks every LIMIT_CHECK_SECONDS whether the kernel killed
 # something in it for memory, whether it was refused a process, or whether the disk went below its minimum. Each hit goes
 # to the board (POST /tickets/:id/limit-hits), which counts them per ticket and answers whether to stop the run, and to
-# the agent, through a hook of claude's (limit-hook.sh). Only for runs in scopes of their own under the board's limits.
+# the agent, through a hook of claude's (limit-hook.sh). Only for runs under the board's limits, in scopes of their own or
+# in containers.
 LIMIT_CHECK_SECONDS=${LIMIT_CHECK_SECONDS:-3}
 # From this many hits on the board says to stop, as in shared/domain.ts.
 LIMIT_HITS_BEFORE_STOP=2
@@ -483,7 +618,8 @@ LIMIT_HOOK=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/limit-hook.sh
 # Where a run's hits are kept, in its scratch directory; empty when it isn't watched for them. In it:
 #   seen     the counters as of the last check (see check_limits), which limit-hook.sh reads too
 #   pending  the hits the board hasn't recorded yet, one JSON object per line
-#   last     the last hit and when, with the board's answer once it has it: {limit, scope, value, process, at, hits, stop}
+#   last     the last hit and when, with the board's answer once it has it: {limit, scope, value, process, container, at,
+#            hits, stop}
 #   hit      what to tell the agent, until limit-hook.sh takes it
 limit_dir=
 
@@ -491,16 +627,29 @@ limit_dir=
 # the run started with systemd-run, or without one its scope.
 run_unit() { if [[ -n ${run_slice:-} ]]; then printf '%s\n' "$run_slice"; else scope_unit "$1"; fi; }
 
+# Prints the directory of the cgroup that holds all of a run: run_cgroup <ticket> <run>. Fails when it has none now.
+run_cgroup() {
+  if ((${#docker_args[@]})); then container_cgroup "$1"; else guardrails_cgroup "$(run_unit "$2")"; fi
+}
+
+# Prints the directory of the agents' slice's cgroup, unless the run isn't in it, as in a container of Docker's.
+shared_cgroup() {
+  if ! ((${#docker_args[@]})) || [[ -n $docker_slice ]]; then guardrails_cgroup "$GUARDRAILS_SLICE"; else return 1; fi
+}
+
 # Sets limit_dir for the run about to start, given its scratch directory, with the counters as they are before it. A new
 # scope's own start at zero.
 watch_limits() {
   local slice
   limit_dir=
-  [[ -n $guardrails && -n ${1:-} ]] && ((${#scope_base[@]})) && ! ((${#docker_args[@]})) || return 0
+  [[ -n $guardrails && -n ${1:-} ]] && ((${#scope_base[@]} || ${#docker_args[@]})) || return 0
   rm -rf "$1/.limits"
   mkdir -p "$1/.limits" || return 0
   limit_dir=$1/.limits
-  slice=$(guardrails_cgroup "$GUARDRAILS_SLICE")
+  # limit-hook.sh runs in the container.
+  ((${#docker_args[@]})) && docker_options --mount "type=bind,source=$limit_dir,destination=$limit_dir" \
+    --mount "type=bind,source=$LIMIT_HOOK,destination=$LIMIT_HOOK,readonly"
+  slice=$(shared_cgroup)
   printf '%s\n' "- 0 0 0 0 $(slice_counts "$slice") 0 -" >"$limit_dir/seen"
 }
 
@@ -529,12 +678,13 @@ slice_counts() {
     "$(cgroup_count "$1/pids.events.local" max)"
 }
 
-# Prints the board's value of a limit now, nothing when there is none: limit_now <memory, tasks or disk> <run or all>.
+# Prints the board's value of a limit now, nothing when there is none: limit_now <memory, tasks or disk> <run or all>
+# [<1 for that of a run in a container, else 0>], by default as the run that goes on.
 limit_now() {
   [[ -n $guardrails ]] || return 0
-  jq -r --arg limit "$1" --arg scope "$2" '
+  jq -r --arg limit "$1" --arg scope "$2" --argjson contained "${3:-$((${#docker_args[@]} > 0))}" "$CONTAINER_JQ"'
     {memory: "memoryMaxBytes", tasks: "tasksMax", disk: "minFreeDiskBytes"}[$limit] as $name
-    | (if $scope == "run" then .perRun // {} else . end)[$name] // empty' <<<"$guardrails"
+    | (if $scope != "run" then . elif $contained == 1 then container else .perRun // {} end)[$name] // empty' <<<"$guardrails"
 }
 
 # Prints a limit's value for people: limit_amount <memory, tasks or disk> <value>.
@@ -552,24 +702,29 @@ limit_label() {
   esac
 }
 
-# Prints the name of the process the kernel last killed in the run, if this user may read the kernel's log.
+# Prints the name of the process the kernel last killed in the unit (or container) with the given name, if this user may
+# read the kernel's log.
 killed_process() {
+  [[ -n $1 && $1 != - ]] || return 0
   timeout 2 journalctl -k -q -o cat --no-pager --since "-30s" 2>/dev/null |
-    sed -n "s/.*oom-kill:.*task_memcg=[^,]*$(run_unit "$1")[^,]*,task=\(.*\),pid=[0-9]*,uid=.*/\1/p" | tail -n 1
+    sed -n "s/.*oom-kill:.*task_memcg=[^,]*$1[^,]*,task=\(.*\),pid=[0-9]*,uid=.*/\1/p" | tail -n 1
 }
 
 # Adds a hit to those the board is to record: add_limit_hit <run> <limit> <scope> <the cgroup it is the limit of>.
 add_limit_hit() {
-  local value= process=
+  local value= process= unit
+  unit=$(run_unit "$1")
+  ((${#docker_args[@]})) && unit=${cgroup##*/}
   case $2 in
-    memory) value=$(cgroup_value "$4/memory.max") process=$(killed_process "$1") ;;
+    memory) value=$(cgroup_value "$4/memory.max") process=$(killed_process "$unit") ;;
     tasks) value=$(cgroup_value "$4/pids.max") ;;
   esac
   # What the kernel holds the run to, else (the scope is gone, or something outside the agents' slice ran out) the board's.
   [[ -n $value ]] || value=$(limit_now "$2" "$3")
   [[ -n $value ]] || value=$(limit_now "$2" all)
   jq -nc --arg limit "$2" --arg scope "$3" --argjson value "${value:-0}" --arg process "$process" \
-    '{limit: $limit, scope: $scope, value: $value} + if $process == "" then {} else {process: $process} end' \
+    --argjson contained "$((${#docker_args[@]} > 0))" '{limit: $limit, scope: $scope, value: $value}
+      + if $process == "" then {} else {process: $process} end + if $contained == 1 then {container: true} else {} end' \
     >>"$limit_dir/pending"
   jq -c --argjson at "$EPOCHSECONDS" '. + {at: $at}' < <(tail -n 1 "$limit_dir/pending") >"$limit_dir/last"
 }
@@ -579,17 +734,23 @@ add_limit_hit() {
 #
 # Several kills within a check are one hit, and so are those up to the next check: what one command does often falls
 # on both sides of a check. The counters of a scope are gone with it as soon as nothing runs in it, as when claude itself
-# is killed; then the slice's tell, which count its runs' kills too.
+# is killed; then the slice's tell, which count its runs' kills too, or for a container outside the slice, Docker.
 check_limits() {
   local id=$1 run=$2 code=${3:-} now=$EPOCHSECONDS slice scope dir same= gone= max
   local cgroup kills ooms tasks peak slice_kills slice_ooms slice_tasks hit_at disk
   local kills_now ooms_now tasks_now peak_now slice_kills_now slice_ooms_now slice_tasks_now
   limit_stop=
   read -r cgroup kills ooms tasks peak slice_kills slice_ooms slice_tasks hit_at disk <"$limit_dir/seen" || return 0
-  [[ $cgroup != - ]] || cgroup=$(guardrails_cgroup "$(run_unit "$run")") || cgroup=-
-  scope=$cgroup${run_slice:+/$(scope_unit "$run")}
+  [[ $cgroup != - ]] || cgroup=$(run_cgroup "$id" "$run") || cgroup=-
+  if ! ((${#docker_args[@]})); then
+    scope=$cgroup${run_slice:+/$(scope_unit "$run")}
+  elif [[ -d $cgroup/container ]]; then
+    scope=$cgroup/container
+  else
+    scope=$cgroup
+  fi
   slice_kills_now=$slice_kills slice_ooms_now=$slice_ooms slice_tasks_now=$slice_tasks
-  slice=$(guardrails_cgroup "$GUARDRAILS_SLICE") &&
+  slice=$(shared_cgroup) &&
     read -r slice_kills_now slice_ooms_now slice_tasks_now < <(slice_counts "$slice")
   if [[ -r $cgroup/memory.events || -r $cgroup/pids.events ]]; then
     kills_now=$(cgroup_count "$cgroup/memory.events" oom_kill)
@@ -609,6 +770,9 @@ check_limits() {
   elif ((kills_now > kills)); then
     # A cgroup whose limit was reached counts an `oom`.
     if ((ooms_now > ooms)); then add_limit_hit "$run" memory run "$cgroup"; else add_limit_hit "$run" memory all "$slice"; fi
+    hit_at=$now
+  elif [[ -n $gone && $code == 137 && -z $slice ]] && container_oomed "$id"; then
+    add_limit_hit "$run" memory run "$cgroup"
     hit_at=$now
   elif [[ -n $gone && $code == 137 ]] && ((slice_kills_now > slice_kills)); then
     if ((slice_ooms_now == slice_ooms)) && [[ -n $(limit_now memory run) ]]; then
@@ -675,7 +839,7 @@ record_limit_hits() {
   for i in "${!hits[@]}"; do
     hit=${hits[i]}
     response=$(post "/tickets/$id/limit-hits" \
-      "$(jq -c --arg agent "$worker" --arg run "$run" '{agent: $agent, run: $run} + .' <<<"$hit")" "$worker" POST 10)
+      "$(jq -c --arg agent "$worker" --arg run "$run" '{agent: $agent, run: $run} + del(.container)' <<<"$hit")" "$worker" POST 10)
     status=${response##*$'\n'}
     if [[ $status != 201 ]]; then
       log "ticket $id: can't record that its run hit $(limit_label "$hit"): ${response%$'\n'*} ($status)"
@@ -733,7 +897,7 @@ limit_hit_note() {
   else
     printf '%s' "That run failed. At the second hit since a person last commented, the run is stopped. "
   fi
-  now=$(limit_now "$limit" "$scope")
+  now=$(limit_now "$limit" "$scope" "$(jq 'if .container then 1 else 0 end' <<<"$hit")")
   if [[ -n $now ]]; then
     printf '%s' "That limit is $([[ $now == "$value" ]] && printf still || printf now) $(limit_amount "$limit" "$now"). "
   elif [[ -n $guardrails && $scope == run ]]; then

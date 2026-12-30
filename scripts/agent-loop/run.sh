@@ -725,7 +725,8 @@ use_limit_hook() {
   [[ -n $limit_dir ]] || return 0
   add_settings "$1" "the hook for hardware limits" '
     (.hooks.PostToolUse, .hooks.PostToolUseFailure) += [{hooks: [{type: "command", command: $v, timeout: 30}]}]' \
-    "$(jq -nr --arg hook "$LIMIT_HOOK" --arg dir "$limit_dir" '"bash \($hook | @sh) \($dir | @sh)"')"
+    "$(jq -nr --arg hook "$LIMIT_HOOK" --arg dir "$limit_dir" --argjson contained "$((${#docker_args[@]} > 0))" \
+      '"bash \($hook | @sh) \($dir | @sh)" + if $contained == 1 then " /sys/fs/cgroup" else "" end')"
 }
 
 # Changes the settings run_args gives claude with a jq filter; $v in it is the fourth argument. claude only takes the last
@@ -767,12 +768,12 @@ DOCKERFILE
 # The container sees the checkout (and, for a worktree, the clone's .git) at the same path, and the agent's Claude,
 # GitHub and git settings, so claude logs in, resumes sessions, pushes and opens pull requests as it does on the
 # machine; nothing else of the home directory. It runs as the agent's user, on the host's network to reach the board,
-# and is removed when the run ends. GitHub's token goes in GH_TOKEN, as gh can't reach the machine's keyring from there.
+# and is removed when the run ends. It has the limits of docker_limit_args; DOCKER_ARGS can set others. GitHub's token goes in GH_TOKEN, as gh can't reach the machine's keyring from there.
 # With podman, the container keeps the agent's user id (rootless podman maps it to root otherwise) and runs without
 # SELinux labels, which would deny it the mounted files.
 use_docker() {
   local id=$1 setting git_dir origin home=$HOME path extra
-  docker_args=() docker_error=
+  docker_args=() docker_error= docker_disk=
   setting=$(get "/tickets/$id" | jq -r 'if .agentDocker == null then empty else .agentDocker end')
   [[ -n $setting ]] || setting=$(board | jq -r '.board.agentDocker // false')
   [[ $setting == true ]] || return 0
@@ -786,7 +787,10 @@ use_docker() {
     fi
     [[ -z $docker_error ]] || { log "$docker_error"; return 1; }
   fi
-  docker_args=("$DOCKER" run --rm --interactive --init --name "$(container "$id")" --network host
+  docker_host
+  docker_used=1 docker_disk=$docker_root
+  docker_limit_args
+  docker_args=("$DOCKER" run --interactive --init --name "$(container "$id")" --network host
     --user "$(id -u):$(id -g)" --workdir "$PWD" --env HOME="$home" --env KANBAN --env BOARD
     --env CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS --env BASH_MAX_OUTPUT_LENGTH
     --mount "type=tmpfs,destination=$home,tmpfs-mode=1777" --mount "type=bind,source=$PWD,destination=$PWD")
@@ -802,9 +806,15 @@ use_docker() {
   for path in .claude .claude.json .config/gh .gitconfig .config/git; do
     [[ -e $home/$path ]] && docker_args+=(--mount "type=bind,source=$home/$path,destination=$home/$path")
   done
-  if "$DOCKER" --version 2>/dev/null | grep -qi podman; then
+  if [[ -n $docker_podman ]]; then
     docker_args+=(--security-opt label=disable)
-    [[ $("$DOCKER" info --format '{{.Host.Security.Rootless}}' 2>/dev/null) == true ]] && docker_args+=(--userns keep-id)
+    [[ -n $docker_rootless ]] && docker_args+=(--userns keep-id)
+  fi
+  if ((${#docker_limits[@]})); then
+    # Not --rm: container_oomed asks about it after it ended, and the loop removes it then.
+    docker_args+=("${docker_limits[@]}" --env ULTRAKANBAN_MEMORY_MAX --env ULTRAKANBAN_CPUS --env ULTRAKANBAN_TASKS_MAX)
+  else
+    docker_args+=(--rm)
   fi
   [[ -n ${GH_TOKEN:-} ]] || GH_TOKEN=$(gh auth token 2>/dev/null) || GH_TOKEN=
   [[ -n $GH_TOKEN ]] && export GH_TOKEN && docker_args+=(--env GH_TOKEN)
@@ -884,9 +894,7 @@ run_claude() {
   if [[ -n $api_key_budget ]]; then
     budget_args=(--max-budget-usd "$api_key_budget")
     # The container gets the key from the environment, as an option before the image.
-    if ((${#docker_args[@]})); then
-      docker_args=("${docker_args[@]:0:${#docker_args[@]}-1}" --env ANTHROPIC_API_KEY "${docker_args[-1]}")
-    fi
+    if ((${#docker_args[@]})); then docker_options --env ANTHROPIC_API_KEY; fi
   fi
   # A run in a container has its own /tmp, which goes with the container.
   if ! ((${#docker_args[@]})) && scratch=$(make_scratch "$id"); then
@@ -901,7 +909,8 @@ in memory and is never cleaned up. \$TMPDIR is on disk, and the loop empties it 
   max_turns=$(board | jq -r '.board.agentMaxTurns // empty' 2>/dev/null)
   [[ $max_turns =~ ^[0-9]+$ ]] || max_turns=
   run=$(new_session_id)
-  watch_limits "$scratch"
+  # A container gets only the limits' part of a scratch directory.
+  watch_limits "$(if ((${#docker_args[@]})); then make_scratch "$id"; else printf '%s' "$scratch"; fi)"
   use_limit_hook "$id"
   run_scope "$run" "$id"
   started=$(date +%s%3N)
@@ -1274,7 +1283,7 @@ key, or what was left of the month's)"
   elif [[ $code == 137 ]]; then
     if [[ -n $limit_hit ]] && ((EPOCHSECONDS - $(jq .at <<<"$limit_hit") < 30)); then
       why="claude itself was killed (SIGKILL) as the run hit $(limit_label "$limit_hit")"
-    elif [[ -n $guardrails ]] && ((${#scope_base[@]})) && ! ((${#docker_args[@]})); then
+    elif [[ -n $guardrails ]] && ((${#scope_base[@]} || ${#docker_args[@]})); then
       why="claude was killed (SIGKILL), but not for a hardware limit: the kernel counted no kill for memory as it ended"
     else
       why="claude was killed (SIGKILL). What for wasn't measured, as the loop doesn't watch for hardware limits here \

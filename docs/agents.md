@@ -334,8 +334,9 @@ over limits set with `systemctl --user edit` or `set-property`: those files stay
 `GET /api/system/guardrails` lists them. The same answer shows the limits in force (`inEffect`) and what the agents use
 now. Slices of your own inside the agents' slice (`app-ultrakanban-<name>.slice`) are never changed, only listed as
 `unmanaged` while something runs in them; the combined limits hold for them too. All of this needs Linux with systemd
-user services; elsewhere the supervisor only reports the machine. Runs in Docker (see below) are outside the slice:
-limit them with `DOCKER_ARGS`.
+user services; elsewhere the supervisor only reports the machine. The containers of runs in Docker belong to Docker's
+daemon and are outside the slice, so each gets limits of its own instead; those of rootless Podman are in the slice too
+(see "Running agents in Docker" below).
 
 The loops see to the rest, reading the settings before each run. **Per-run limits**, when set, go on the run's own slice
 (see below), so one run can't take all that the agents may use; a run keeps the limits it started with. **Max parallel
@@ -343,7 +344,8 @@ runs** counts the runs of all boards: a loop takes one of that many slots (locks
 `~/.local/share/ultrakanban-agent/run-slots`, `RUN_SLOTS_DIR`) before it claims a ticket or starts any run, and holds it
 until the run is cleaned up after. With none free it claims nothing, logs that once, and goes on when one is. Lowering
 the number stops no run. Below the **minimum free disk space** on the disk of the agents' folders, no run starts, on any
-board; the log says so, and the agents' button in the header shows it as why the agent takes no ticket. Each run is told
+board; the log says so, and the agents' button in the header shows it as why the agent takes no ticket. With runs in
+Docker, the same goes for the disk of Docker's data folder. Each run is told
 its limits, in its prompt and as `ULTRAKANBAN_MEMORY_MAX` (bytes), `ULTRAKANBAN_CPUS` and `ULTRAKANBAN_TASKS_MAX`: its
 own where it has them, or else those all runs share.
 
@@ -365,8 +367,8 @@ minimum free space. Several kills within a check, or up to the next one, are one
 The board counts a ticket's hits over all its runs since a person last commented. So when claude itself is killed, that
 is a hit too: after a first one the run fails and is retried like any other, told which limit ended the last one, and the
 second one ends it for good. A hit on the disk's minimum counts again only once another quarter of the minimum is gone.
-All of this is for runs in systemd scopes (Linux). Elsewhere, in Docker and for the runs that write plans, no hits are
-looked for, and a run that is killed is retried like any failed one.
+All of this is for runs in systemd scopes (Linux) and, where the board's limits are supported, in Docker. Elsewhere, and
+for the runs that write plans, no hits are looked for, and a run that is killed is retried like any failed one.
 
 Runs also clean up after themselves. Agents like to put clones, builds and test output in `/tmp`, which is often held
 in memory (tmpfs) and never emptied, so it ends up in swap for good. Each run gets a scratch directory on disk instead,
@@ -683,9 +685,19 @@ property, either way. It needs Docker or Podman on the host (Podman, rootless or
 with `DOCKER=podman`); the default image, `ultrakanban-agent` (Node.js, Claude Code, git, gh, jq), is built the first
 time a run needs it, and kept: `docker rmi ultrakanban-agent` has the next run build it anew, with the current Claude Code
 and Node.js. A repository that needs more to build and test (another language, a database) needs an image of its
-own with Claude Code, git and gh in it: set `DOCKER_IMAGE` for the loop, and `DOCKER_ARGS` for limits such as `--memory
-8g --cpus 4`. A gh login kept in the machine's keyring reaches the container as `GH_TOKEN`, and the `ANTHROPIC_*`
-variables (see [Other models](#other-models)) reach it too.
+own with Claude Code, git and gh in it (and bash, for telling the agent about limit hits): set `DOCKER_IMAGE` for the
+loop, and `DOCKER_ARGS` for more arguments of `docker run`. A gh login kept in the machine's keyring reaches the
+container as `GH_TOKEN`, and the `ANTHROPIC_*` variables (see [Other models](#other-models)) reach it too.
+
+Where the board's hardware limits are supported (see "Memory, swap and CPU" above), each container gets limits on
+memory, swap, CPU and processes, as far as Docker can set them there: the per-run limit where one is set, and otherwise
+the combined limit divided by the max parallel runs, so that all containers together stay below the combined one. It is
+split evenly, also while fewer runs go. Per-run limits aren't split: containers of Docker's can add up to more than the
+combined limit if those times the max parallel runs do. The supervisor reports this as `partial` in `enforcement` when a
+board has Docker runs on. Containers of rootless Podman also go in `app-ultrakanban.slice`, so the combined limits hold
+for them as for any other run. The containers have a lower CPU and disk priority than others, too. What `DOCKER_ARGS`
+sets, such as `--memory 8g --cpus 4`, goes instead of the loop's own. On macOS and Windows, containers get no limits but
+those.
 
 To run the loop by hand instead, start it in a dedicated clone of the repository:
 

@@ -362,12 +362,16 @@ guardrails_failed=
 # Reports this machine to the board (see reportGuardrailsSchema) and makes the limits it answers with the ones in force
 # on the agents' slice, every GUARDRAILS_SECONDS, or at once when last_guardrails is empty.
 report_guardrails() {
-  local host answer
+  local host answer enforcement
   [[ -n $guardrails ]] || return 0
   [[ -z $last_guardrails ]] || ((SECONDS - last_guardrails >= GUARDRAILS_SECONDS)) || return 0
   host=$(guardrails_host "$AGENT_HOME")
   if guardrails_supported; then
-    answer=$(jq -nc --argjson host "$host" --argjson enforcement "$(guardrails_enforcement)" \
+    enforcement=$(guardrails_enforcement)
+    if [[ -n $DOCKER ]] && curl -sf -m 5 "$KANBAN/api/boards" | jq -e 'any(.[]; .agentDocker == true)' >/dev/null 2>&1; then
+      enforcement=$(docker_enforcement "$enforcement" "$applied_limits")
+    fi
+    answer=$(jq -nc --argjson host "$host" --argjson enforcement "$enforcement" \
       '{host: $host, supported: true, enforcement: $enforcement}' | send /system/guardrails/status @-)
   else
     applied_limits=
@@ -396,6 +400,7 @@ check_guardrails() {
   [[ -n $applied_limits ]] || return 0
   limits=$(curl -sf -m 5 "$KANBAN/api/system/guardrails" | jq -c '.effective // empty' 2>/dev/null)
   [[ -n $limits && $limits != "$applied_limits" ]] || return 0
+  applied_limits=$limits
   last_guardrails=
   report_guardrails
 }

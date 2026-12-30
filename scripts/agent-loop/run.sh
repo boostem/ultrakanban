@@ -245,10 +245,16 @@ stop_reason() {
 }
 
 # Waits for the next look at a run (process pid): until SECONDS reaches the given time, or less when the board wakes the
-# loop up (see RUN_WAKE_FILE), which sets woken. Fails once the run has ended.
+# loop up (see RUN_WAKE_FILE), which sets woken. Fails once the run has ended. Meanwhile it looks every SWEEP_SECONDS for
+# processes of the run (id $4, on the ticket $3 or plan-<id>) that left the agents' slice (see sweep_escaped).
+SWEEP_SECONDS=3 swept_at=0
 wait_for_check() {
   woken=
   while kill -0 "$2" 2>/dev/null; do
+    if ((SECONDS - swept_at >= SWEEP_SECONDS)); then
+      sweep_escaped "$3" "$4"
+      swept_at=$SECONDS
+    fi
     if [[ -e $RUN_WAKE_FILE ]]; then
       rm -f "$RUN_WAKE_FILE"
       woken=1
@@ -283,7 +289,7 @@ watch_run() {
       stop_on_request "ticket $id" "$id" "$run" "$pid" "$file"
       return
     fi
-    wait_for_check "$next" "$pid" || return
+    wait_for_check "$next" "$pid" "$id" "$run" || return
     if [[ -n $woken ]]; then
       run_steps=
       heartbeat "$id"
@@ -360,41 +366,189 @@ forget() {
   remove_scratch "$1"
 }
 
-# Each run goes in a systemd scope of its own, ultrakanban-run-<run>.scope in app-ultrakanban.slice, so that when it
-# ends everything it started can be stopped, whatever environment that was started with (env -i, or a script's
+# Each run goes in a systemd scope of its own, ultrakanban-run-<run>.scope, so that when it ends everything it started
+# can be stopped, whatever environment that was started with (env -i, or a script's
 # subprocess given an environment of its own), not only what still has its ULTRAKANBAN_RUN marker. The scope is part of
 # the loop's own unit, if the loop runs in one, so stopping the loop stops its runs too. Not with RUN_SCOPE=0, or
 # where systemd-run can't start a user scope (macOS, Docker, no user manager): then only the marker is used.
+#
+# The scope is in a slice of the run's own inside the agents' slice, app-ultrakanban-run<run>.slice (the id without its
+# dashes, which would nest it deeper). What the run starts with systemd-run goes in that slice as well (see shims.sh), so
+# it is under the run's limits together with the rest of the run, and is stopped with it.
 scope_unit() { printf 'ultrakanban-run-%s.scope' "$1"; }
+# The slice of the run that goes on, if it has one, and the folder with the shims, if runs get them.
+run_slice= shims=
 
 # Finds out whether runs can go in scopes of their own (see above), once as the loop starts: sets scope_base to the
 # start of the command a run starts in (empty if they can't), and scope_part_of to the loop's own unit.
 check_scopes() {
-  local expand
-  scope_base=() scope_part_of=
-  [[ $RUN_SCOPE == 1 ]] && command -v systemd-run >/dev/null || return 0
+  local expand command
+  scope_base=() scope_part_of= shims=
+  # By its path, as a run's PATH has the shim first.
+  [[ $RUN_SCOPE == 1 ]] && command=$(command -v systemd-run) || return 0
   # systemd 254 and later expand $VARIABLES in the command (claude's arguments) unless told not to; older ones
   # neither do nor know the option.
   for expand in --expand-environment=no ''; do
-    if systemd-run --user --scope --quiet --collect --slice=app-ultrakanban.slice ${expand:+"$expand"} true </dev/null >/dev/null 2>&1; then
-      scope_base=(systemd-run --user --scope --quiet --collect --slice=app-ultrakanban.slice ${expand:+"$expand"})
+    if "$command" --user --scope --quiet --collect --slice=app-ultrakanban.slice ${expand:+"$expand"} true </dev/null >/dev/null 2>&1; then
+      scope_base=("$command" --user --scope --quiet --collect --slice=app-ultrakanban.slice ${expand:+"$expand"})
       scope_part_of=$(sed -n 's|^0::.*/\([^/]*\.service\)$|\1|p' /proc/self/cgroup 2>/dev/null)
+      write_shims || log "can't write the shims for systemd-run and systemctl to $STATE_DIR/shims: runs go without"
       return 0
     fi
   done
   log "can't start runs in systemd scopes of their own; when a run ends, only what has its marker is stopped"
 }
 
+# Writes the commands that stand in for systemd-run and systemctl in a run (see shims.sh) and sets shims to their folder.
+# The loops that share STATE_DIR write the same.
+write_shims() {
+  local dir=$STATE_DIR/shims file name tmp
+  file=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/shims.sh
+  [[ -r $file ]] && mkdir -p "$dir" || return 1
+  for name in systemd-run systemctl; do
+    tmp=$(mktemp "$dir/.$name.XXXXXX") && printf '#!/usr/bin/env bash\n. %q && shim %s "$@"\n' "$file" "$name" >"$tmp" &&
+      chmod 755 "$tmp" && mv -f "$tmp" "$dir/$name" || return 1
+  done
+  shims=$(cd "$dir" && pwd)
+}
+
+# Puts the shims first in the PATH of a run in a scope, and tells them the run's slice. Called in the run's own process.
+use_shims() {
+  ((${#scope_args[@]})) || return 0
+  # Not the one of a run this loop is in: without a slice, the shims refuse to start units.
+  unset ULTRAKANBAN_RUN_SLICE
+  if [[ -n $run_slice ]]; then export ULTRAKANBAN_RUN_SLICE=$run_slice; fi
+  if [[ -n $shims ]] && ! ((${#docker_args[@]})); then export PATH=$shims:$PATH; fi
+}
+
 # Sets scope_args to the command the given run (on the given ticket) starts in, before timeout: none when runs don't
-# go in scopes. The scope has the limits of a single run, if the board sets any (see run_limit_args); a run keeps those it
-# started with.
+# go in scopes. The scope, and run_slice around it, have the limits of a single run, if the board sets any (see
+# run_limit_args); a run keeps those it started with.
 run_scope() {
   local limit_args
-  scope_args=()
+  scope_args=() run_slice=
   ((${#scope_base[@]})) || return 0
   run_limit_args
-  scope_args=("${scope_base[@]}" --unit="$(scope_unit "$1")" --description="ultrakanban run on ticket $2"
-    -p TimeoutStopSec=5 ${limit_args[@]+"${limit_args[@]}"} ${scope_part_of:+-p "PartOf=$scope_part_of"} --)
+  make_run_slice "$1" "$2" ||
+    log "can't make a systemd slice for the run on $2: what it starts with systemd-run --user is refused"
+  scope_args=("${scope_base[@]}" ${run_slice:+--slice="$run_slice"} --unit="$(scope_unit "$1")"
+    --description="ultrakanban run on ticket $2" -p TimeoutStopSec=5 ${limit_args[@]+"${limit_args[@]}"}
+    ${scope_part_of:+-p "PartOf=$scope_part_of"} --)
+}
+
+# Makes the slice of the given run (on the given ticket) with limit_args, and sets run_slice to it. systemd-run can't
+# make one, and `systemctl set-property` would leave files behind. In a loop that is itself part of a run, it goes in
+# that run's slice.
+make_run_slice() {
+  local id=${1//-/} parent=${ULTRAKANBAN_RUN_SLICE:-$GUARDRAILS_SLICE} arg properties=() count=1 slice
+  slice=${parent%.slice}-run$id.slice
+  for arg in ${limit_args[@]+"${limit_args[@]}"}; do
+    case $arg in
+      -p) continue ;;
+      CPUQuota=*) arg=${arg#*=} && properties+=(CPUQuotaPerSecUSec t "$((${arg%\%} * 10000))") ;;
+      *) properties+=("${arg%%=*}" t "${arg#*=}") ;;
+    esac
+    ((++count))
+  done
+  if [[ -n $scope_part_of ]]; then
+    properties+=(PartOf as 1 "$scope_part_of")
+    ((++count))
+  fi
+  busctl --user --quiet call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager \
+    StartTransientUnit 'ssa(sv)a(sa(sv))' "$slice" fail "$count" Description s "ultrakanban run on ticket $2" \
+    ${properties[@]+"${properties[@]}"} 0 >/dev/null 2>&1 && run_slice=$slice
+}
+
+# Adds everything in the run's slice to pids, if it has one.
+slice_processes() {
+  local cgroup more
+  [[ -n $run_slice ]] && cgroup=$(systemctl --user show -p ControlGroup --value "$run_slice" 2>/dev/null) &&
+    [[ $cgroup == */"$run_slice" ]] || return 0
+  mapfile -t more < <(find "$GUARDRAILS_CGROUPS$cgroup" -name cgroup.procs -exec cat {} + 2>/dev/null)
+  pids+=(${more[@]+"${more[@]}"})
+}
+
+# Sets group to the cgroup the given process is in, or to nothing.
+process_cgroup() {
+  local line
+  group=
+  while read -r line; do
+    if [[ $line == 0::* ]]; then group=${line#0::}; fi
+  done 2>/dev/null <"/proc/$1/cgroup"
+}
+
+# Whether a unit of the user's systemd was made on the fly since the run began, so that everything in it can be taken for
+# the run's. A process can also have been moved into a unit of the person's.
+made_by_run() {
+  local since
+  since=$(systemctl --user show -p ActiveEnterTimestampMonotonic --value "$(scope_unit "$2")" 2>/dev/null)
+  systemctl --user show -p Transient -p ActiveEnterTimestampMonotonic "$1" 2>/dev/null |
+    awk -F= -v since="${since:-0}" '$1 == "Transient" { made = $2 == "yes" } $1 ~ /^Active/ { at = $2 }
+      END { exit !(made && since > 0 && at >= since) }'
+}
+
+# Moves everything in the given cgroup to a new scope in the run's slice. Fails if it can't.
+bring_back() {
+  local pids=()
+  [[ -n $run_slice ]] && mapfile -t pids 2>/dev/null <"$GUARDRAILS_CGROUPS$1/cgroup.procs" && ((${#pids[@]})) || return 1
+  busctl --user --quiet call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager \
+    StartTransientUnit 'ssa(sv)a(sa(sv))' "ultrakanban-moved-${pids[0]}-$RANDOM.scope" fail 3 Slice s "$run_slice" \
+    TimeoutStopUSec t 5000000 PIDs au "${#pids[@]}" "${pids[@]}" 0 >/dev/null 2>&1
+}
+
+# Looks for processes of a run (id $2, on the ticket $1 or plan-<id>) that are outside the agents' slice, and so outside
+# all limits, and kills them with the unit they are in, which the log and (once) the ticket say. Some apps leave by
+# themselves, though: Chromium, also without a window, puts itself in a scope named after it (app-<name>-<pid>.scope, as
+# desktops name an app's). Agents use it for screenshots and tests, so what is in such a scope is moved into the run's
+# slice instead, unless the run has ended (a third argument).
+#
+# This catches what gets past the shims, such as /usr/bin/systemd-run, but only by the run's marker in the environment:
+# not a process without it (env -i, a service that systemd starts from a unit file), nor what is in a container the run
+# started. Not for a run in a container, or one outside a scope.
+escape_noted=
+sweep_escaped() {
+  local id=$1 run=$2 ended=${3:-} pids=() pid group own path unit names escaped=() killed=()
+  local -A units=() moved=()
+  ((${#scope_base[@]})) && ! ((${#docker_args[@]})) || return 0
+  marked_processes "$run"
+  ((${#pids[@]})) || return 0
+  # The run starts in the loop's own cgroup, before systemd-run moves it to its scope.
+  process_cgroup self
+  own=$group
+  for pid in "${pids[@]}"; do
+    process_cgroup "$pid"
+    [[ -n $group && $group != "$own" && $group != */"$GUARDRAILS_SLICE"/* ]] || continue
+    # The unit of the user's systemd: what follows its slices.
+    unit=
+    if [[ $group == */user@*.service/* ]]; then
+      path=${group#*/user@*.service/}
+      while [[ $path == */* && ${path%%/*} == *.slice ]]; do path=${path#*/}; done
+      unit=${path%%/*}
+    fi
+    if [[ $unit == *.scope || $unit == *.service ]] && [[ -z ${units[$unit]:-} ]] && made_by_run "$unit" "$run"; then
+      units[$unit]=${group%%/"$unit"*}/$unit
+      if [[ -z $ended && $unit == app-*.scope ]] && bring_back "${units[$unit]}"; then
+        moved[$unit]=1
+        log "ticket $id: moved $unit, which its run started outside $GUARDRAILS_SLICE, back under the run's limits"
+      else
+        killed+=("$unit")
+      fi
+    fi
+    [[ -n $unit && -n ${moved[$unit]:-} ]] || escaped+=("$pid")
+  done
+  ((${#escaped[@]})) || return 0
+  names=$(process_names "${escaped[@]}")
+  kill -KILL "${escaped[@]}" 2>/dev/null
+  for unit in ${killed[@]+"${killed[@]}"}; do
+    systemctl --user kill --signal=KILL "$unit" 2>/dev/null
+    systemctl --user stop --no-block "$unit" 2>/dev/null
+  done
+  log "ticket $id: killed what its run started outside $GUARDRAILS_SLICE: ${names:-?}${killed[*]:+ (${killed[*]})}"
+  [[ -z $escape_noted && -z $ended && $id != plan-* ]] || return 0
+  escape_noted=1
+  note "$id" "The run started something outside the agents' hardware limits, so I killed it: \`${names:-?}\`\
+${killed[*]:+ in \`${killed[*]}\`}. \`systemd-run --user\` as the run finds it in its \`PATH\` keeps a unit within the \
+limits; \`/usr/bin/systemd-run\` and other ways past it don't."
 }
 
 # The names of the given processes, once each, comma separated.
@@ -405,9 +559,11 @@ marked_processes() {
   local run=$1 proc pid rest
   pids=()
   if [[ -d /proc/self ]]; then
-    for proc in /proc/[0-9]*; do
-      [[ -O $proc ]] && grep -qzxF "ULTRAKANBAN_RUN=$run" "$proc/environ" 2>/dev/null && pids+=("${proc#/proc/}")
-    done
+    # One grep for all, as the run's watcher does this every few seconds.
+    while read -r proc; do
+      proc=${proc%/environ}
+      if [[ -O $proc ]]; then pids+=("${proc#/proc/}"); fi
+    done < <(grep -lzxF "ULTRAKANBAN_RUN=$run" /proc/[0-9]*/environ 2>/dev/null)
   else
     # macOS has no /proc; its ps shows the environment with -E.
     while read -r pid rest; do
@@ -460,6 +616,7 @@ kill_run() {
   # Again until none is left, for those started meanwhile.
   for ((i = 0; i < 20; i++)); do
     marked_processes "$run"
+    slice_processes
     ((${#pids[@]})) || break
     kill -KILL "${pids[@]}" 2>/dev/null
     sleep 0.05
@@ -472,18 +629,26 @@ kill_run() {
   fi
 }
 
-# Stops what a run left running when it ended, such as a dev server it started in the background: its scope (see
-# run_scope), with everything still in it, then every process that still has the run's ULTRAKANBAN_RUN marker in its
-# environment, including those that left its process group.
+# Stops what a run left running when it ended, such as a dev server it started in the background: its slice or, without
+# one, its scope (see run_scope), with everything still in it, then every process that still has the run's ULTRAKANBAN_RUN
+# marker in its environment, including those that left its process group.
 stop_leftovers() {
   local id=$1 run=$2 unit cgroup pid pids=() left i
-  unit=$(scope_unit "$run")
-  # A scope that emptied when the run ended is already gone.
-  if ((${#scope_base[@]})) && cgroup=$(systemctl --user show -p ControlGroup --value "$unit" 2>/dev/null) &&
-    [[ -n $cgroup ]]; then
-    mapfile -t pids < <(find "/sys/fs/cgroup$cgroup" -name cgroup.procs -exec cat {} + 2>/dev/null)
+  sweep_escaped "$id" "$run" ended
+  if [[ -n $run_slice ]]; then
+    slice_processes
     ((${#pids[@]})) && log "ticket $id: stopping what its run left running: $(process_names "${pids[@]}")"
-    systemctl --user stop "$unit" 2>/dev/null
+    systemctl --user stop "$run_slice" 2>/dev/null
+    run_slice=
+  else
+    unit=$(scope_unit "$run")
+    # A scope that emptied when the run ended is already gone.
+    if ((${#scope_base[@]})) && cgroup=$(systemctl --user show -p ControlGroup --value "$unit" 2>/dev/null) &&
+      [[ -n $cgroup ]]; then
+      mapfile -t pids < <(find "$GUARDRAILS_CGROUPS$cgroup" -name cgroup.procs -exec cat {} + 2>/dev/null)
+      ((${#pids[@]})) && log "ticket $id: stopping what its run left running: $(process_names "${pids[@]}")"
+      systemctl --user stop "$unit" 2>/dev/null
+    fi
   fi
   marked_processes "$run"
   ((${#pids[@]})) || return 0
@@ -699,6 +864,7 @@ in memory and is never cleaned up. \$TMPDIR is on disk, and the loop empties it 
     close_slot
     # The marker stop_leftovers looks for, inherited by everything the run starts.
     export ULTRAKANBAN_RUN=$run
+    use_shims
     if [[ -n $scratch ]]; then export TMPDIR=$scratch; fi
     export_limits
     # The agents' API key reaches only a run that goes on it, as claude's own.

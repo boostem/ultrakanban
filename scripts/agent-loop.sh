@@ -76,7 +76,7 @@
 #
 # Runs clean up after themselves, so nothing they leave holds memory or swap for good: each run's TMPDIR is a scratch
 # directory of its ticket's on disk (STATE_DIR/tmp/<ticket>), removed once a run on the ticket finishes, and when a run
-# ends the loop stops whatever it left running: its systemd scope, and what has its marker (see run_scope and
+# ends the loop stops whatever it left running: its systemd slice, and what has its marker (see run_scope and
 # stop_leftovers in agent-loop/run.sh).
 #
 # Each run's token usage (from the result at the end of claude's stream-json output) is reported to the board with
@@ -137,7 +137,9 @@
 # and keeps doing so for as long as more comes in during its runs, rather than leaving it for the other loops.
 #
 # Hardware limits: before each run the loop reads the board's limits for agent runs (GET /system/guardrails; Linux only,
-# and only where they are supported). A run's scope gets the limits of a single run, if there are any. At most
+# and only where they are supported). A run's slice gets the limits of a single run, if there are any. What the run starts
+# with systemd-run goes in that slice too (agent-loop/shims.sh), and what still ends up outside the agents' slice is
+# killed (sweep_escaped in agent-loop/run.sh). At most
 # maxParallelRuns runs go at once over the loops of all boards: a loop takes a slot (a lock in RUN_SLOTS_DIR) before it
 # claims a ticket or starts a run, and holds it until the run is cleaned up after; with none free it claims nothing and
 # waits for one. While the disk has less free space than minFreeDiskBytes no run starts, and the board shows that as why

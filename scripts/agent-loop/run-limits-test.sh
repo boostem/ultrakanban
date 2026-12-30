@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks the loop's part of the hardware limits, with whole loops (agent-loop.sh) against a stub board and a stub claude:
 # one run at a time over two boards, the least free disk space, a run's own limits on its scope and in its environment
-# and prompt, and that nothing changes where limits aren't supported: bash scripts/agent-loop/run-limits-test.sh
+# and prompt, what it starts with systemd-run in and outside its slice, and that nothing changes where limits aren't supported: bash scripts/agent-loop/run-limits-test.sh
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 [[ $(uname -s) == Linux ]] || { echo "skip: hardware limits are only supported on Linux"; exit 0; }
@@ -58,6 +58,7 @@ case "$method $url" in
       code=404
     fi
     ;;
+  "POST /tickets/"*/comments) jq -r .body <<<"$body" >>"$dir/notes" ;;
   "PUT "*/claim-error) jq -r .message <<<"$body" >>"$dir/claim-errors" ;;
   "GET /tickets/"*/*) echo '[]' ;;
   "GET /tickets/"*) ticket "${url##*/}" ;;
@@ -74,6 +75,8 @@ cat >"$dir/prompt"
 env | grep '^ULTRAKANBAN_[MCT]' | sort >"$dir/env"
 unit=$(sed -n 's|.*/\(ultrakanban-run-.*\.scope\)$|\1|p' /proc/self/cgroup)
 [[ -z $unit ]] || systemctl --user show "$unit" -p MemoryMax -p MemorySwapMax -p CPUQuotaPerSecUSec -p TasksMax | sort >"$dir/scope"
+unset unit
+[[ ! -e $TEST/work ]] || . "$TEST/work"
 # Left running, as a dev server would be: it mustn't keep the run's slot.
 setsid env -i sleep 4 >/dev/null 2>&1 &
 sleep "${RUN_SECONDS:-1}"
@@ -237,11 +240,76 @@ shared_limits() {
 and 900 processes (\$ULTRAKANBAN_TASKS_MAX) shared with all other agent runs.")" yes
 }
 
+# What the run started for "escapes" is told by its sleep's length; systemd-run makes it /usr/bin/sleep.
+slept() { pgrep -xf "[^ ]*sleep $1" | head -n 1; }
+escapes() {
+  echo "Processes that a run starts with systemd-run:"
+  limits true "$own"
+  # $$ makes the lengths this test's own.
+  export HELD=1$$.1 SERVICE=1$$.2 ESCAPED=1$$.3 BARE=1$$.4 APP=1$$.5 APP_NAME=uktest$$ RUN_SECONDS=10
+  cat >"$TEST/work" <<'WORK'
+note_cgroup() { sed -n 's/^0:://p' "/proc/$(pgrep -xf "[^ ]*sleep $2" | head -n 1)/cgroup" >"$dir/$1"; }
+sed -n 's/^0:://p' /proc/self/cgroup >"$dir/run"
+echo "$ULTRAKANBAN_RUN_SLICE" >"$dir/slice"
+systemctl --user show "$ULTRAKANBAN_RUN_SLICE" -p MemoryMax -p CPUQuotaPerSecUSec | sort >"$dir/slice-limits"
+systemd-run --user --scope -p MemoryMax=512M sleep "$HELD" 2>/dev/null &
+systemd-run --user --quiet sleep "$SERVICE"
+sleep 1
+note_cgroup held "$HELD"
+note_cgroup service "$SERVICE"
+for unit in "$ULTRAKANBAN_RUN_SLICE" app-ultrakanban.slice "ultrakanban-run-$ULTRAKANBAN_RUN.scope"; do
+  systemctl --user stop "$unit"
+  systemctl --user set-property --runtime "$unit" MemoryMax=infinity
+done 2>"$dir/refused"
+/usr/bin/systemd-run --user --scope --quiet bash -c 'env -i sleep "$BARE" & sleep "$ESCAPED"; :' 2>/dev/null &
+for ((i = 0; i < 20; i++)); do pgrep -xf "[^ ]*sleep $ESCAPED" && pgrep -xf "[^ ]*sleep $BARE" && break; sleep 0.1; done >"$dir/pids"
+note_cgroup escaped "$ESCAPED"
+/usr/bin/systemd-run --user --scope --quiet --unit="app-$APP_NAME-1.scope" sleep "$APP" 2>/dev/null &
+WORK
+  SCOPE=1 start i i1
+  await "$TEST/i/escaped" . 1
+  local i=0 slice inside
+  while [[ -n $(slept "$ESCAPED")$(slept "$BARE") ]] && ((i++ < 60)); do sleep 0.1; done
+  check "  one outside the agents' slice, with another without its environment" \
+    "$(has "$TEST/i/escaped" /app-ultrakanban),$(tail -n 2 "$TEST/i/pids" | wc -l)" no,2
+  check "  is killed within seconds, while the run goes on" "$(slept "$ESCAPED"),$(lines "$TEST/runs" end)" ",0"
+  check "  with what else is in its unit" "$(slept "$BARE")" ""
+  slice=$(cat "$TEST/i/slice") inside="*/app-ultrakanban.slice/*$slice/*"
+  # shellcheck disable=SC2053 # a pattern
+  check "  the run is in a slice of its own" "$([[ $(cat "$TEST/i/run") == $inside ]] && echo yes)" yes
+  check "  which has its limits" "$(xargs <"$TEST/i/slice-limits")" "CPUQuotaPerSecUSec=1.500000s MemoryMax=1073741824"
+  # shellcheck disable=SC2053
+  check "  as is a scope it starts" "$([[ $(cat "$TEST/i/held") == $inside ]] && echo yes)" yes
+  # shellcheck disable=SC2053
+  check "  and a service" "$([[ $(cat "$TEST/i/service") == $inside ]] && echo yes)" yes
+  check "  it can't change or stop its limits or itself" "$(lines "$TEST/i/refused" 'refused in an agent run')" 6
+  check "  what it started within them goes on" "$([[ -n $(slept "$HELD") && -n $(slept "$SERVICE") ]] && echo yes)" yes
+  await "$TEST/i/log" "moved app-$APP_NAME-" 1
+  sleep 0.3
+  # shellcheck disable=SC2053
+  check "  an app that put itself in a scope outside is moved back" \
+    "$([[ $(sed -n 's/^0:://p' "/proc/$(slept "$APP")/cgroup") == $inside ]] && echo yes),$(lines "$TEST/runs" end)" yes,0
+  await "$TEST/runs" end 1
+  for ((i = 0; i < 100; i++)); do
+    [[ -n $(slept "$HELD")$(slept "$SERVICE")$(slept "$APP") ]] || break
+    sleep 0.1
+  done
+  check "  until the run ends" "$(slept "$HELD")$(slept "$SERVICE")$(slept "$APP")" ""
+  check "  with the run's slice" "$(systemctl --user show "$slice" -p ActiveState --value)" inactive
+  # Where systemd put the app's scope.
+  systemctl --user stop "app-$APP_NAME.slice" 2>/dev/null
+  check "  the ticket says what was killed, once" "$(lines "$TEST/i/notes" "outside the agents' hardware limits.*sleep")" 1
+  export RUN_SECONDS=1
+  stop
+}
+
 # Each part has a folder ($TEST) with boards, limits and slots of its own, so they all run at the same time.
 parts=(one_at_a_time slot_taken disk_low unsupported)
 scopes=1
 systemd-run --user --scope --quiet --collect true >/dev/null 2>&1 || scopes=
-[[ -z $scopes ]] || parts+=(own_limits shared_limits)
+[[ -z $scopes ]] || parts+=(own_limits shared_limits escapes)
+# Only the parts named as arguments, if any.
+(($# == 0)) || parts=("$@")
 pids=()
 for part in "${parts[@]}"; do
   (

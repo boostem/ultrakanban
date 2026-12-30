@@ -337,7 +337,7 @@ now. Slices of your own inside the agents' slice (`app-ultrakanban-<name>.slice`
 user services; elsewhere the supervisor only reports the machine. Runs in Docker (see below) are outside the slice:
 limit them with `DOCKER_ARGS`.
 
-The loops see to the rest, reading the settings before each run. **Per-run limits**, when set, go on the run's own scope
+The loops see to the rest, reading the settings before each run. **Per-run limits**, when set, go on the run's own slice
 (see below), so one run can't take all that the agents may use; a run keeps the limits it started with. **Max parallel
 runs** counts the runs of all boards: a loop takes one of that many slots (locks in
 `~/.local/share/ultrakanban-agent/run-slots`, `RUN_SLOTS_DIR`) before it claims a ticket or starts any run, and holds it
@@ -351,14 +351,38 @@ Runs also clean up after themselves. Agents like to put clones, builds and test 
 in memory (tmpfs) and never emptied, so it ends up in swap for good. Each run gets a scratch directory on disk instead,
 as `TMPDIR`, under the loop's state directory (`boards/<board>/state/tmp/<ticket>`), and its prompt asks it to use that
 directory. The directory is removed when the ticket's run finishes, and kept when the run stops partway and will be
-resumed. Directories no run has used for 3 days are removed too. Each run also goes in a systemd scope of its own,
-`ultrakanban-run-<id>.scope` in `app-ultrakanban.slice`. When the run ends, the loop stops the scope with everything
-still in it, such as a dev server started in the background, so nothing the run started keeps holding memory or swap.
+resumed. Directories no run has used for 3 days are removed too. Each run also goes in a systemd scope and slice of its
+own, `ultrakanban-run-<id>.scope` in `app-ultrakanban-run<id>.slice`, inside `app-ultrakanban.slice`. When the run ends,
+the loop stops that slice with everything still in it, such as a dev server started in the background, so nothing the
+run started keeps holding memory or swap.
 That includes processes started with an environment of their own (`env -i`, or a script's `subprocess` with `env=`).
 Stopping the loop's service stops its runs' scopes too. Where systemd can't start scopes (macOS, the Docker image), or
 with `RUN_SCOPE=0`, the loop instead stops whatever still has the run's `ULTRAKANBAN_RUN` marker in its environment,
-which every process the run starts inherits unless it is given an environment of its own. Processes that a run hands
-to another service manager escape both: units started with `systemd-run --user`, and Docker or Podman containers.
+which every process the run starts inherits unless it is given an environment of its own.
+
+**What can leave the limits.** On Linux with systemd, the loop keeps what a run hands to systemd within the limits too:
+
+- `systemd-run --user`, as a run finds it in its `PATH`, starts the unit in the run's own slice. A limit the agent sets
+  for it (`-p MemoryMax=20G`) holds, but under the run's and the combined limits. A slice of yours inside the agents'
+  slice (`--slice=app-ultrakanban-<name>.slice`) is left as asked for: it has its own limits and the combined ones, not
+  the run's. What can't be held to the limits, such as a timer or a unit of the system, is refused, with a message that
+  names the run's limits.
+- `systemctl --user` reads anything, but a run can't change or stop the agents' slice, the slices in it, the board, the
+  loops or other runs with it, nor change the environment that systemd gives to what is started later.
+- Every 3 seconds the loop looks for processes with the run's `ULTRAKANBAN_RUN` marker outside `app-ultrakanban.slice`,
+  such as those of `/usr/bin/systemd-run`, called past the above. It kills them with their unit, and says so in its log
+  and once on the ticket. Apps that put themselves in a scope of their own (`app-<name>-<pid>.scope`), as Chromium does
+  even without a window, are moved back into the run's slice instead, so screenshots and browser tests go on working.
+
+This stops accidents and shortcuts, not an agent set on getting out. Not caught are:
+
+- a process that both drops its environment (`env -i`) and talks to the user's systemd directly;
+- a service the agent writes a unit file for and starts with `systemctl --user start`, as systemd starts it without the
+  marker;
+- Docker and Podman containers the agent starts itself, which belong to Docker or to a scope of Podman's.
+
+Only running the agents as another user or in a container (see "Running agents in Docker") closes those. With `RUN_SCOPE=0`,
+or where systemd can't start scopes, none of this applies.
 
 **Max turns.** The board's **Max turns per run** setting (`agentMaxTurns`) caps how many turns one `claude -p` run may
 take; the loop passes it as `--max-turns`. Without it a run is limited only by `TICKET_TIMEOUT`. A run that hits the cap

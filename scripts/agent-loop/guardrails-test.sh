@@ -96,8 +96,9 @@ esac
 exit 0
 STUB
 # The platform, which the test changes.
-printf '#!/bin/sh\ncat "$FAKE/uname"\n' >"$tmp/bin/uname"
+printf '#!/bin/sh\n[ "$1" != -r ] || { cat "$FAKE/release"; exit; }\ncat "$FAKE/uname"\n' >"$tmp/bin/uname"
 echo Linux >"$tmp/uname"
+echo 6.8.0-generic >"$tmp/release"
 chmod +x "$tmp/bin/systemctl" "$tmp/bin/uname"
 PATH=$tmp/bin:$PATH
 # shellcheck source=guardrails.sh
@@ -244,8 +245,47 @@ check "not supported without pids" "$(supported)" "The pids controller isn't del
 echo >"$tmp/cgroups/manager/cgroup.controllers"
 check "not supported without any" "$(supported)" "The memory and pids controllers aren't delegated to user services"
 check "without systemd" "$(NO_SYSTEMD=1 supported)" "Currently not supported without systemd user services"
-check "in the agents container" "$(NO_SYSTEMD=1 ULTRAKANBAN_AGENTS_CONTAINER=1 supported)" \
-  "Currently not supported in the agents container"
+
+# The agents container, which sees its own cgroup as the root.
+(
+  export NO_SYSTEMD=1 ULTRAKANBAN_AGENTS_CONTAINER=1 GUARDRAILS_CGROUPS=$tmp/container
+  mkdir "$GUARDRAILS_CGROUPS" && cd "$GUARDRAILS_CGROUPS" || exit 1
+  fails=0
+  check "in the agents container, without cgroup v2" "$(supported)" "Currently not supported in a container without cgroup v2"
+  echo $((8 * GB)) >memory.max; echo max >memory.high; echo 0 >memory.swap.max; echo "350000 100000" >cpu.max; echo 512 >pids.max
+  check "in the agents container" "$(supported)" yes
+  check "it says so" "$(guardrails_host "$tmp" | jq -c '[.platform, .kind]')" '["linux","container"]'
+  check "its limits in effect" "$(guardrails_in_effect)" '{"inEffect":{"memoryMaxBytes":8589934592,"memoryHighBytes":null,'\
+'"swapMaxBytes":0,"cpuCores":3.5,"tasksMax":512},"overrides":[],"unmanaged":[]}'
+  wanted=$(jq -nc --argjson memory $((8 * GB + 100)) '{memoryMaxBytes: $memory, swapMaxBytes: 0, cpuCores: 3.5, tasksMax: 512}')
+  enforced() { guardrails_enforcement "$1" "$(guardrails_limits)"; }
+  check "enforced once the updater applied the board's" "$(enforced "$wanted" | jq -c 'map_values(.level)')" \
+    '{"memoryMaxBytes":"enforced","swapMaxBytes":"enforced","cpuCores":"enforced","tasksMax":"enforced","perRun":"none",'\
+'"minFreeDiskBytes":"enforced","maxParallelRuns":"enforced"}'
+  check "but not limits for each run" "$(enforced "$wanted" | jq -r .perRun.reason)" "all runs share one container"
+  check "nor one that differs" "$(enforced "$(jq -c '.memoryMaxBytes += 1048576' <<<"$wanted")" | jq -c '[.memoryMaxBytes, .tasksMax.level]')" \
+    '[{"level":"none","reason":"the updater isn'\''t running: start it with --profile updater, or set the limits in docker-compose.yml"},"enforced"]'
+  echo max >cpu.max
+  check "nor without any" "$(enforced "$wanted" | jq -r .cpuCores.level)" none
+  rm memory.swap.max
+  check "nor swap the kernel doesn't count" "$(enforced "$wanted" | jq -r .swapMaxBytes.reason)" "the kernel doesn't count swap by cgroup"
+  calls=$(cat "$tmp/calls")
+  guardrails_apply "$wanted"
+  check "nothing is applied from inside" "$(cat "$tmp/calls")" "$calls"
+
+  echo 1000 >memory.current; echo 0 >memory.swap.current; echo 7 >pids.current; echo "usage_usec 1000000" >cpu.stat
+  guardrails_runs() { echo 2; }
+  guardrails_usage; sleep 0.5; echo "usage_usec 1500000" >cpu.stat; guardrails_usage
+  check "what it uses" "$(jq -c '[.memoryBytes, .tasks, .runs, (.cpuCores > 0)]' <<<"$guardrails_used")" "[1000,7,2,true]"
+
+  desktop() { echo "$1" >"$tmp/release"; echo "$(supported), $(guardrails_host "$tmp" | jq -c '[.platform, .kind]')"; }
+  check "on Docker Desktop" "$(desktop 6.10.14-linuxkit)" 'Currently not supported on Docker Desktop, ["darwin","container"]'
+  check "on Docker Desktop with WSL 2" "$(desktop 5.15.167.4-microsoft-standard-WSL2)" \
+    'Currently not supported on Docker Desktop, ["windows","container"]'
+  exit "$fails"
+) || fails=$((fails + 1))
+echo 5.15.167.4-microsoft-standard-WSL2 >"$tmp/release"
+check "in WSL itself, with systemd, it is Linux" "$(guardrails_platform)" linux
 echo Darwin >"$tmp/uname"
 check "on macOS" "$(supported)" "Currently not supported on macOS"
 check "which is what the machine says" "$(guardrails_host "$tmp" | jq -c '[.platform, .kind]')" '["darwin","none"]'

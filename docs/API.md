@@ -1540,7 +1540,7 @@ the `changedAt` it saw to.
 ## Hardware limits for agent runs
 
 Limits that keep agent runs from freezing the machine they run on, set by a person and recommended for the machine the
-agent supervisor reports. Linux only for now. The board stores and serves them; the machine that runs the agents applies
+agent supervisor reports. Linux only for now, with systemd or in the agents container (not on Docker Desktop). The board stores and serves them; the machine that runs the agents applies
 them. `GET /system/guardrails` returns:
 
 ```ts
@@ -1558,7 +1558,7 @@ them. `GET /system/guardrails` returns:
     memoryBytes: number, swapBytes: number, cpuCores: number, diskBytes: number, diskFreeBytes: number, reportedAt: string
   } | null
   supported: boolean // on Linux, once the machine says it can enforce limits
-  unsupportedReason: string | null // e.g. "Currently not supported on macOS"; null when supported
+  unsupportedReason: string | null // e.g. "Currently not supported on Docker Desktop"; null when supported
   // by limit (the fields of settings, perRun as one); a limit is missing until the machine reports it
   enforcement: { [limit]: { level: 'enforced' | 'partial' | 'none', reason: string | null } }
   // the limits the machine really has now, null = none; null as a whole until it was reported

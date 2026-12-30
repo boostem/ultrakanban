@@ -400,7 +400,15 @@ interface Ticket {
   // and is null when none did
   usage: { runs: number; tokens: number; costUsd: number | null }
   run: AgentRun | null // the agent run working it right now, as its heartbeats tell (see below)
-  waitingSince: string | null // when its agent started waiting on a person: the newest comment is its assignee's, or its plan is newer than every comment and waits for approval, and it isn't in review or done; what was posted before a repeating ticket was last sent back doesn't count
+  waitingSince: string | null // when its agent started waiting on a person: the newest comment is its assignee's, or its plan is newer than every comment and waits for approval, and it isn't in review or done (in review too while limitStop is set); what was posted before a repeating ticket was last sent back doesn't count
+  // The hardware limit its runs were stopped at, while it waits for a person's comment because of that (see Limit hits)
+  limitStop: {
+    limit: 'memory' | 'tasks' | 'disk'
+    scope: 'run' | 'all'
+    value: number
+    process: string | null
+    hits: number
+  } | null
   estimate: 'S' | 'M' | 'L' | null // the size its agent estimated it at in its latest plan (see Plans and approval)
   approval: 'pending' | 'approved' | null // its plan waits for approval, or has it; null when it needs none
   movedAt: string // when it entered its current column
@@ -672,7 +680,7 @@ With `notifyUrl` set, the server sends a message there when a ticket needs a per
 - `question`: its assignee comments while working it (not in review or done), i.e. its agent waits for an answer
   (`waitingSince` is set).
 - `attention`: a comment posted with `notify: true`. The agent loop does this when CI didn't run properly or it stopped
-  starting runs for failing CI.
+  starting runs for failing CI. Also, once, when a ticket's runs are stopped at a hardware limit (see Limit hits).
 - `approval`: its agent posted a plan that waits for approval (see `approvalSize`).
 - `answer`: a question ticket was submitted for review with its answer, or its assignee (the assignee's name, its
   agent's or one of that agent's workers') answered a follow-up: a comment on the question while it is in the review
@@ -768,7 +776,7 @@ and end the run.
 
 `GET /tickets/:ticketId/activity` lists everything that happened to the ticket, oldest first. `?type=comment` (repeat
 `type` for several: `created`, `updated`, `checked`, `moved`, `claimed`, `released`, `archived`, `unarchived`,
-`repeated`, `comment`, `plan`, `approved`, `stopped`, `attachment`, `pull_request`) lists only those, and
+`repeated`, `comment`, `plan`, `approved`, `stopped`, `limit_hit`, `attachment`, `pull_request`) lists only those, and
 `?afterId=<id>` only entries newer than that one (activity ids only grow), so an agent can fetch the comments it hasn't
 seen yet with `?afterId=<the last id it read>&type=comment`.
 
@@ -1574,6 +1582,44 @@ The supervisor reports with `POST /system/guardrails/status` and any of `{ host,
 enforcement, inEffect, overrides, unmanaged, usage }`, in the shapes above without `reportedAt` and `at`, which the server
 sets. What it leaves out stays as last reported, so the frequent report can send `usage` alone; what it sends replaces the
 last as a whole, and a `supported` without a reason clears the last one.
+
+### Limit hits
+
+| Method | Path                            | Body or query                                   | Returns                                 |
+| ------ | ------------------------------- | ----------------------------------------------- | --------------------------------------- |
+| POST   | `/tickets/:ticketId/limit-hits` | `{ agent, run, limit, scope, value, process? }` | `{ hits, stop }` (201)                  |
+| GET    | `/system/guardrails/hits`       | `?limit=50` (1 to 200)                          | `LimitHit[]` (all boards, newest first) |
+
+The agent loop reports a run that hit a limit with its `agent` name, an id for the `run`, the `limit` (`memory`, `tasks`
+or `disk`), its `scope` (`run` for the run's own limit, `all` for the one for all runs together), its `value` (bytes, for
+`disk` the least free space; a count for `tasks`) and the name of the `process` that was killed, if any. The ticket's
+activity gets a `limit_hit` entry (`data: { limit, scope, value, process, stop }`).
+
+`hits` counts the ticket's hits, over all its runs, since a person last commented on it (or a repeating ticket was last
+sent back). `stop` is true from the 2nd: the loop should stop the run. The hit that gets there also posts a comment as
+the agent, so the ticket waits for a person as after a question (`waitingSince`, here in the review column too, with
+`limitStop` saying why), and sends one `attention` notification; more hits add neither. Any comment by a person restarts
+the ticket and the count; one by its agent (any of its names) doesn't. For a ticket the agent no longer holds, the hit is
+only recorded.
+
+```ts
+interface LimitHit {
+  id: number
+  boardId: string
+  boardName: string
+  ticketId: string
+  ticketNumber: number
+  ticketTitle: string
+  agent: string
+  run: string
+  limit: 'memory' | 'tasks' | 'disk'
+  scope: 'run' | 'all'
+  value: number
+  process: string | null
+  stopped: boolean // whether the answer was to stop the run
+  createdAt: string
+}
+```
 
 ## Live updates
 

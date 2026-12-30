@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import type { SetupStatus } from '../../shared/domain.ts'
 import {
   agentLoginCodeSchema,
+  listLimitHitsQuerySchema,
   reportAgentApiKeySchema,
   reportAgentHostSchema,
   reportAgentLoginSchema,
@@ -33,6 +34,7 @@ import { cancelAppUpdate, getAppUpdate, reportAppUpdate, requestAppUpdate } from
 import { getClaudeUsage, reportClaudeUsage, setAgentApiKey, setUsageReserve } from '../store/claude-usage.ts'
 import { reportDiskUsage } from '../store/disk-usage.ts'
 import { getGuardrails, reportGuardrails, setGuardrails } from '../store/guardrails.ts'
+import { listLimitHits } from '../store/limit-hits.ts'
 import {
   cancelAgentLogin,
   getAgentHost,
@@ -169,6 +171,10 @@ export const systemRoutes = ({ pullRequests: { github } }: AppServices) => {
       .put('/guardrails', async (c) => {
         const input = await readJson(c, setGuardrailsSchema)
         return c.json(transaction(() => setGuardrails(input)))
+      })
+      .get('/guardrails/hits', (c) => {
+        const { limit } = listLimitHitsQuerySchema.parse({ limit: c.req.query('limit') })
+        return c.json(listLimitHits(limit))
       })
       // For the supervisor: its machine and the limits there, and every few seconds what the runs use, on its own.
       .post('/guardrails/status', async (c) => {

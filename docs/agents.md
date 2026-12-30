@@ -62,9 +62,9 @@ agent draft it, comment on it and have it revise it as often as you like:
    descriptions (`Blocked by #12`), so the agent works them in order like any other tickets.
 
 The board backs off a plan whose runs fail (2, 4, then 8 minutes) and after three failures waits for you to retry it.
-Stopping a run (the plan's Stop button) leaves the plan to you rather than starting it again. A board whose agent is
-off leaves its plans waiting: the plan's page can copy a prompt that has Claude Code draft it with the skill's
-"Plans" section.
+Stopping a run (the plan's Stop button) kills it at once with everything it started, as on a ticket, and leaves the plan
+to you rather than starting it again. A board whose agent is off leaves its plans waiting: the plan's page can copy a
+prompt that has Claude Code draft it with the skill's "Plans" section.
 
 ### Repeating tickets
 
@@ -453,12 +453,20 @@ away from the agent.
 **Stopping a run to redirect it.** A run already going doesn't see a new comment until its next run, and a run can
 take hours. To change its course without taking the ticket away (which forgets the run), press **Stop** on the
 running ticket's card or in the ticket, or write your new instructions in the ticket's comment box and press
-**Comment and stop run**. The loop sees the request at its next check of the ticket (within `TICKET_CHECK_SECONDS`;
-the card says "Stopping…" until then), stops the run, and notes on the ticket that it did. Nothing of the run is lost
-and it doesn't count as a failure: the loop keeps its `claude` session, its scratch directory and, in a dedicated
-clone, the work it left in the checkout (as for a run cut short by a restart, below). The ticket then waits for
-feedback the stopped run wasn't given: a comment, an approved plan or a move back into In progress, or pull request
-feedback. A comment posted just before the stop, as **Comment and stop run** does, counts, so that one resumes right
+**Comment and stop run**. The board wakes the loop up for it, so the run is gone within about two seconds (the card
+says "Stopping…" until then). When the loop can't read the board's event stream, it sees the request at its next
+heartbeat, within `TICKET_CHECK_SECONDS`.
+
+Stop kills the run with everything it started (`SIGKILL`), without a grace period, so it also ends a build or test
+that is eating the machine's memory or ignores being asked to stop. That works on every platform: the loop kills the
+run's process tree and process groups, its systemd scope where it has one, every process with its `ULTRAKANBAN_RUN`
+marker, and its Docker container. What the run itself handed to another service manager goes on, as when a run ends
+(see above). A run stopped like this usually leaves no token usage on its record.
+
+The loop then notes on the ticket who stopped the run. Nothing the run did is lost and it doesn't count as a failure:
+the loop keeps its `claude` session, its scratch directory and, in a dedicated clone, the work it left in the checkout
+(as for a run cut short by a restart, below). The ticket then waits for feedback the stopped run wasn't given: a
+comment, an approved plan or a move back into In progress, or pull request feedback. A comment posted just before the stop, as **Comment and stop run** does, counts, so that one resumes right
 away. The next run resumes the stopped session with `claude --resume`, told that you stopped it to give it new
 instructions and handed the new feedback, so it carries on with everything it already knew. A stopped claimed ticket
 whose first run hadn't finished still counts against `CLAIM_LIMIT` while it waits, so the agent doesn't start on

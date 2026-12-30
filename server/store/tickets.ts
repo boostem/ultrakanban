@@ -1113,8 +1113,8 @@ export function endRun(id: string) {
 
 /**
  * Asks the agent run working the ticket to stop (see `AgentRun.stopRequested`), logged as `stopped`, and wakes the
- * board's agent. Its loop sees the request at its next check of the ticket, stops the run without losing its session
- * or work, and resumes it once someone gives new feedback, e.g. new instructions in a comment. Asking again before the
+ * board's agent. Its loop then sees the request within about a second (or else at its next heartbeat), kills the run with
+ * everything it started, without losing its session or work, and resumes it once someone gives new feedback, e.g. new instructions in a comment. Asking again before the
  * run has stopped changes nothing. Throws 409 `no_run` when no run is going.
  */
 export function requestStop(id: string, actor: string): Ticket {

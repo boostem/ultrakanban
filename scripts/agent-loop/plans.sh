@@ -31,6 +31,7 @@ watch_plan() {
   local id=$1 pid=$2 file=$3 output=$4 revision=$5 run=$6 step checked=$SECONDS now
   local interval=$TICKET_CHECK_SECONDS run_tokens= plan_gone= next woken
   trap - INT TERM
+  close_slot
   ((RUN_STEP_SECONDS > 0 && RUN_STEP_SECONDS < interval)) && interval=$RUN_STEP_SECONDS
   plan_heartbeat "$id"
   next=$((SECONDS + interval))
@@ -150,10 +151,11 @@ $models}"
 # new session next time; the board counts its failures and backs off (see PLAN_MAX_ATTEMPTS).
 handle_plans() {
   local response status plan id number title revision state session start prompt code summary usage output errors \
-    stopped kind reason scratch= run started feedback limit until alias posted
+    stopped kind reason scratch= run started feedback limit until alias posted limits
   [[ $CONFLICTS_ONLY == 1 || $PLANS != 1 ]] && return 1
   paused && return 1
   board | jq -e '.board.agentEnabled != false' >/dev/null 2>&1 || return 1
+  may_start || return 1
   response=$(post "/boards/$BOARD/plans/claim-next" "$(jq -nc --arg agent "$AGENT" '{agent: $agent}')" "$AGENT")
   status=${response##*$'\n'}
   plan=${response%$'\n'*}
@@ -218,6 +220,8 @@ feedback since it."
 
 Put scratch files in \$TMPDIR ($scratch), not in /tmp."
     fi
+    run_limits
+    prompt+=$(limits_note)
     # The session's last totals stay, for what this run adds to them (session_usage).
     write_state "plan-$id" "$(jq -c --arg s "$session" \
       '{session: $s} + ({sessionTotals} | with_entries(select(.value != null)))' <<<"$(read_state "plan-$id")")"
@@ -226,8 +230,10 @@ Put scratch files in \$TMPDIR ($scratch), not in /tmp."
     started=$(date +%s)
     run_step=$( ((revision)) && echo "Reading the feedback" || echo "Reading the goal")
     (
+      close_slot
       export ULTRAKANBAN_RUN=$run
       if [[ -n $scratch ]]; then export TMPDIR=$scratch; fi
+      export_limits
       unset AGENT_API_KEY AGENT_API_KEY_FILE
       exec ${scope_args[@]+"${scope_args[@]}"} timeout --foreground -k "${TICKET_KILL_AFTER:-30}" "$TICKET_TIMEOUT" \
         ${docker_args[@]+"${docker_args[@]}"} claude -p ${run_args[@]+"${run_args[@]}"} \

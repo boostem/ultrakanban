@@ -230,6 +230,23 @@ $(date -d "@$until" '+%F %T') for Claude usage"
 
 get() { curl -sf "$KANBAN/api$1"; }
 
+# Reads the board's hardware limits for agent runs (GET /system/guardrails) into guardrails: the effective ones, with
+# what the machine can enforce (enforcement), or empty where limits aren't supported or none are known. The last good
+# answer stays in STATE_DIR, for when the board can't be reached.
+guardrails=
+read_guardrails() {
+  local answer file=$STATE_DIR/guardrails
+  if answer=$(get /system/guardrails | jq -ce 'select(.supported != null) | {supported, effective, enforcement}' 2>/dev/null); then
+    printf '%s\n' "$answer" >"$file.$$" && mv "$file.$$" "$file"
+  else
+    answer=$(cat "$file" 2>/dev/null)
+  fi
+  guardrails=
+  [[ $(guardrails_platform) == linux ]] || return 0
+  guardrails=$(jq -c 'select(.supported == true and .effective != null)
+    | .effective + {enforcement: (.enforcement // {})}' <<<"$answer" 2>/dev/null) || guardrails=
+}
+
 # The board (compact: its tickets without descriptions and the like), fetched once per round by refresh_board and
 # reused by everything that reads it during the round. Fetches it itself if the round's fetch failed.
 board_json=

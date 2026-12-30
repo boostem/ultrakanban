@@ -400,6 +400,9 @@ export const claimNextSchema = z.object({
   skipModels: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
 })
 
+/** The agent loop saying why it takes no ticket on a board although it could ask for one; null when it does again. */
+export const claimErrorSchema = z.object({ message: z.string().trim().min(1).max(1000).nullable() })
+
 export const mergeRunSchema = z.object({ method: z.enum(MERGE_METHODS) })
 
 export const mergeTicketSchema = z.object({ method: z.enum(MERGE_METHODS).optional() })

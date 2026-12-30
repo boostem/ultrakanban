@@ -7,7 +7,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 tmp=$(mktemp -d) || exit 1
 # Before board.sh, which uses it as it loads.
 STATE_DIR=$tmp/state
-for part in triage board checkout run tickets plans; do
+for part in triage board checkout guardrails run tickets plans; do
   # shellcheck source=/dev/null
   source "$here/$part.sh"
 done

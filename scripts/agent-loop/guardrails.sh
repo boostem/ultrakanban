@@ -6,6 +6,10 @@
 # What depends on the platform is behind guardrails_supported, guardrails_host, guardrails_apply, guardrails_in_effect
 # and guardrails_usage. Only Linux with systemd user services is implemented, where the limits are those of the slice
 # all loops and runs are in. Anywhere else guardrails_supported fails, and nothing but guardrails_host may be called.
+#
+# The loop's part is at the end: the limits of a single run, the cap on parallel runs over all boards and the least free
+# disk space. It goes by the board's settings (read_guardrails in board.sh), which are empty where limits aren't
+# supported; then all of it lets every run start as if it weren't there.
 
 GUARDRAILS_SLICE=${GUARDRAILS_SLICE:-app-ultrakanban.slice}
 GUARDRAILS_CGROUPS=${GUARDRAILS_CGROUPS:-/sys/fs/cgroup}
@@ -318,4 +322,147 @@ guardrails_usage() {
     --argjson cpu "$((cpu - last))" --argjson time "$((at - last_at))" --arg scopes "$scopes" \
     '{memoryBytes: $memory, swapBytes: $swap, cpuCores: ($cpu / $time * 100 | round / 100), tasks: $tasks,
       runs: ($scopes | split("\n") | map(select(. != "")) | length)}')
+}
+
+# The loop's part (see agent-loop.sh). Everything below goes by guardrails: the board's effective limits, or empty.
+
+# Where the loops of every board keep the locks of the run slots (see take_slot).
+RUN_SLOTS_DIR=${RUN_SLOTS_DIR:-${ULTRAKANBAN_AGENT_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/ultrakanban-agent}/run-slots}
+# The slot this loop holds (a file descriptor), if any, and whether it waits for one, which the log says once.
+slot_fd= slot_wanted=
+slots_failed=
+
+# Takes one of the first maxParallelRuns slots for this loop's next run, unless it holds one already: a lock like the
+# ticket locks, so the slot of a loop that dies is free again. Fails when all are taken. Loops hold a slot for a moment
+# while they look for work too, so the first time it tries for 2 seconds.
+take_slot() {
+  local max n tries=5
+  [[ -z $slot_fd ]] || return 0
+  max=$(jq -r '.maxParallelRuns // empty' <<<"$guardrails")
+  [[ -n $max ]] || { slot_wanted=; return 0; }
+  if ! mkdir -p "$RUN_SLOTS_DIR" 2>/dev/null || [[ ! -w $RUN_SLOTS_DIR ]]; then
+    [[ -n $slots_failed ]] || log "can't write to $RUN_SLOTS_DIR: not limiting how many runs go at once"
+    slots_failed=1
+    return 0
+  fi
+  [[ -z $slot_wanted ]] || tries=1
+  while :; do
+    for ((n = 1; n <= max; n++)); do
+      exec {slot_fd}>"$RUN_SLOTS_DIR/$n.lock" && flock -n "$slot_fd" && { slot_wanted=; return 0; }
+      close_slot
+    done
+    ((--tries)) || break
+    sleep 0.5
+  done
+  [[ -n $slot_wanted ]] || log "not starting a run: $max run(s) are going on all boards together, the most the board's \
+hardware limits allow; waiting for one to end"
+  slot_wanted=1
+  return 1
+}
+
+# Closes the slot in a process of its own (a run, its watcher), which mustn't keep it taken; the loop still holds it.
+close_slot() {
+  if [[ -n $slot_fd ]]; then exec {slot_fd}>&-; fi
+  slot_fd=
+}
+
+# Gives the loop's slot back once its run and the cleanup after it are over, also when something it started (such as
+# git's background maintenance) still has it open. Fails when it held none.
+release_slot() {
+  [[ -n $slot_fd ]] || return 1
+  flock -u "$slot_fd"
+  close_slot
+}
+
+# Whether the disk of STATE_DIR and the checkout has the least free space for a run to start. If not, says so in the log
+# (once) and on the board, where it shows as why the agent takes no ticket until it has. The file disk-low notes, for the
+# loops sharing STATE_DIR, that the board was told.
+disk_low=
+disk_ready() {
+  local min free= message response told=$STATE_DIR/disk-low
+  min=$(jq -r '.minFreeDiskBytes // 0' <<<"${guardrails:-null}")
+  if ((min > 0)); then
+    free=$(LC_ALL=C df -Pk "$STATE_DIR" . 2>/dev/null |
+      awk 'NR > 1 && (least == "" || $4 < least) { least = $4 } END { if (least != "") printf "%.0f\n", least * 1024 }')
+  fi
+  if ((min > 0)) && [[ -n $free ]] && ((free < min)); then
+    # Without the space left, so that it stays the same failure on the board while that changes.
+    message="less than $(guardrails_size "$min") is free on the agents' disk, the minimum for starting a run"
+    [[ $disk_low == "$message" ]] || log "not starting runs: $message ($(guardrails_size "$free") free)"
+    disk_low=$message
+    : >"$told"
+    post "/boards/$BOARD/claim-error" "$(jq -nc --arg message "$message" '{message: $message}')" "$LOOP_ACTOR" PUT >/dev/null
+    return 1
+  fi
+  [[ -z $disk_low ]] || log "the agents' disk has enough free space again: starting runs"
+  disk_low=
+  if [[ -e $told ]]; then
+    response=$(post "/boards/$BOARD/claim-error" '{"message":null}' "$LOOP_ACTOR" PUT)
+    [[ ${response##*$'\n'} != 200 ]] || rm -f "$told"
+  fi
+  return 0
+}
+
+# Prints a size in bytes for people, as limitLabel in shared/guardrails.ts does.
+guardrails_size() {
+  jq -nr --argjson bytes "$1" '1073741824 as $gb | if $bytes < $gb then "\($bytes / 1048576 | round) MB"
+    else "\($bytes / $gb * 10 | round / 10) GB" end'
+}
+
+# Whether a run may start now, by the board's settings read again. The loop then holds a slot until release_slot.
+may_start() {
+  read_guardrails
+  disk_ready && take_slot
+}
+
+# Sets limit_args to the properties of the next run's scope that hold it to the limits of a single run, if any are set.
+run_limit_args() {
+  limit_args=()
+  [[ -n $guardrails ]] || return 0
+  mapfile -t limit_args < <(jq -r "$GUARDRAILS_JQ"'
+    (.perRun // {} | with_entries(select(.value != null))) as $own
+    | . + $own | properties[] | .limit as $limit | select($own | has($limit)) | "-p", "\(.name)=\(.value)"' <<<"$guardrails")
+}
+
+# Sets limits to the limits the next run is under, for its environment and prompt, as {memory, cpus, tasks}, each
+# {value, own}: its own one (own) when set, or else the one it shares with all runs. Empty when it is under none: in a
+# container (docker_args), or when neither the run nor this loop is in the agents' slice. Without those this machine
+# can't enforce.
+run_limits() {
+  limits=
+  [[ -n $guardrails ]] && ! ((${#docker_args[@]})) || return 0
+  ((${#scope_base[@]})) || grep -qF "/$GUARDRAILS_SLICE/" /proc/self/cgroup 2>/dev/null || return 0
+  limits=$(jq -c --argjson scoped "$((${#scope_base[@]} > 0))" '
+    . as $all | (if $scoped == 1 then .perRun // {} else {} end) as $own
+    | def limit($name): select($all.enforcement[$name].level != "none")
+        | {value: ($own[$name] // $all[$name]), own: ($own[$name] != null)};
+      ({memory: limit("memoryMaxBytes")} // {}) + ({cpus: limit("cpuCores")} // {}) + ({tasks: limit("tasksMax")} // {})
+    | select(. != {})' <<<"$guardrails")
+}
+
+# Exports the run's limits (see run_limits) to it, in bytes and counts. Called in the run's own process.
+export_limits() {
+  local name value
+  unset ULTRAKANBAN_MEMORY_MAX ULTRAKANBAN_CPUS ULTRAKANBAN_TASKS_MAX
+  [[ -n $limits ]] || return 0
+  while IFS='=' read -r name value; do export "$name=$value"; done < <(jq -r '
+    {memory: "ULTRAKANBAN_MEMORY_MAX", cpus: "ULTRAKANBAN_CPUS", tasks: "ULTRAKANBAN_TASKS_MAX"} as $names
+    | to_entries[] | "\($names[.key])=\(.value.value)"' <<<"$limits")
+}
+
+# Prints what the run's prompt says about its limits (see run_limits); nothing when it is under none.
+limits_note() {
+  [[ -n $limits ]] || return 0
+  jq -r --arg size "$(guardrails_size "$(jq '.memory.value // 0' <<<"$limits")")" '
+    def list: if length < 3 then join(" and ") else (.[:-1] | join(", ")) + " and " + .[-1] end;
+    [(.memory // empty | {own, text: "\($size) of memory (in bytes in $ULTRAKANBAN_MEMORY_MAX)"}),
+     (.cpus // empty | {own, text: "\(.value) CPU core(s) ($ULTRAKANBAN_CPUS)"}),
+     (.tasks // empty | {own, text: "\(.value) processes ($ULTRAKANBAN_TASKS_MAX)"})]
+    | (map(select(.own) | .text)) as $own | (map(select(.own | not) | .text)) as $shared
+    | [if $own != [] then ($own | list) + " for this run alone" else empty end,
+       if $shared != [] then ($shared | list) + " shared with all other agent runs" else empty end]
+    | "\n\nHardware limits hold for this run and everything it starts: \(join(", and ")). "
+      + "They can'\''t be raised from inside the run: work within them (such as with fewer parallel jobs) rather than "
+      + "retry what hits one."' \
+    <<<"$limits"
 }

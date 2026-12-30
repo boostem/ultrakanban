@@ -40,8 +40,8 @@ cd ultrakanban
 scripts/setup.sh --agents   # leave out --agents for the board alone
 ```
 
-It builds and starts the board at <http://localhost:4317> and opens its Setup page, where you do the rest. It is safe
-to run again, and stops and says what's missing if a tool isn't installed.
+It builds and starts the board at <http://localhost:4317> and opens **Settings > Setup** (`/settings/setup`), where you do the rest. It
+is safe to run again, and stops and says what's missing if a tool isn't installed.
 
 **Linux.** git, curl and [Docker Engine](https://docs.docker.com/engine/install/) with the compose plugin, with your user
 in the `docker` group ([post-install steps](https://docs.docker.com/engine/install/linux-postinstall/)); or podman and
@@ -70,7 +70,7 @@ copy .env.example .env
 docker compose --profile agents --profile updater up -d --build   # leave out --profile agents for the board alone
 ```
 
-Then open <http://localhost:4317/setup>.
+Then open <http://localhost:4317/settings/setup>.
 
 **Without Docker** (any system with Node.js 22.13+): `scripts/setup.sh --no-docker` builds the board and runs it in the
 foreground; see [Running the board](docs/running.md#without-docker). For agents without Docker, see
@@ -78,7 +78,7 @@ foreground; see [Running the board](docs/running.md#without-docker). For agents 
 
 ### Then, in the board
 
-The **Setup page** (`/setup`, the gear in the header) shows what's left and does it for you:
+**Settings > Setup** (`/settings/setup`, the gear in the header) shows what's left and does it for you:
 
 1. **GitHub.** **Log in to GitHub** under the agents shows a code to enter on github.com. The agents push and open pull
    requests with that login, and the board gets its token too. For the board alone, paste a token instead (the page

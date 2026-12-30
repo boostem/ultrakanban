@@ -36,8 +36,16 @@
 # And every DISK_USAGE_SECONDS it measures the disk space each board's agent folder takes (its clone, worktrees and loop
 # state, in AGENT_HOME/boards/<board>), and reports it to the board for the overview.
 #
+# And it holds all the agent runs together to the hardware limits set on the board (GET /api/system/guardrails; the ones
+# recommended for this machine while nobody set any), so they can't freeze the machine: it writes them to a drop-in of
+# app-ultrakanban.slice whenever they change, within a few seconds and without stopping the runs. Every
+# GUARDRAILS_SECONDS it checks that they are still in force and reports the machine, and every GUARDRAILS_USAGE_SECONDS
+# while a loop is running, what the runs use. Only on Linux with systemd: elsewhere it just reports the machine. See
+# agent-loop/guardrails.sh.
+#
 # Settings: KANBAN (default http://localhost:4317), POLL_SECONDS (default 30), UPDATE_FETCH_SECONDS (default 900),
-# CLAUDE_USAGE_SECONDS (default 300), DISK_USAGE_SECONDS (default 1800), NO_SYSTEMD and ULTRAKANBAN_AGENT_HOME.
+# CLAUDE_USAGE_SECONDS (default 300), DISK_USAGE_SECONDS (default 1800), GUARDRAILS_SECONDS (default 120),
+# GUARDRAILS_USAGE_SECONDS (default 12), NO_SYSTEMD and ULTRAKANBAN_AGENT_HOME.
 
 set -uo pipefail
 
@@ -46,6 +54,8 @@ POLL_SECONDS=${POLL_SECONDS:-30}
 UPDATE_FETCH_SECONDS=${UPDATE_FETCH_SECONDS:-900}
 CLAUDE_USAGE_SECONDS=${CLAUDE_USAGE_SECONDS:-300}
 DISK_USAGE_SECONDS=${DISK_USAGE_SECONDS:-1800}
+GUARDRAILS_SECONDS=${GUARDRAILS_SECONDS:-120}
+GUARDRAILS_USAGE_SECONDS=${GUARDRAILS_USAGE_SECONDS:-12}
 AGENT_HOME=${ULTRAKANBAN_AGENT_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/ultrakanban-agent}
 self=$(readlink -f "$0")
 # What agent runs start their containers with, as in agent-loop.sh; empty when there is neither.
@@ -65,6 +75,16 @@ INSTALLED=(bin/agent-loop.sh:scripts/agent-loop.sh bin/agent-board.sh:scripts/ag
 # which it fills in for this machine.
 UNIT_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 UNITS=(ultrakanban-agent.service ultrakanban-agent@.service app-ultrakanban.slice)
+
+# Without its part for the hardware limits this script still does the rest, such as installing what is missing.
+guardrails=${self%/*}/agent-loop/guardrails.sh
+if [[ -r $guardrails ]]; then
+  # shellcheck source=agent-loop/guardrails.sh
+  . "$guardrails"
+else
+  echo "$guardrails is missing: not applying the hardware limits for agent runs"
+  guardrails=
+fi
 
 # The checkout's default branch, as origin has it (main when it doesn't say).
 default_branch() {
@@ -128,8 +148,8 @@ update_scripts() {
   printf '%s\n%s\n' "$checkout" "$commit" >"$AGENT_HOME/installed-from"
   [[ -n $updated ]] || return 0
   echo "updated$updated to $branch at ${commit:0:7} in $checkout"
-  if [[ $updated == *agent-supervisor.sh* ]]; then
-    echo "restarting with the new agent-supervisor.sh"
+  if [[ $updated == *agent-supervisor.sh* || $updated == *agent-loop/guardrails.sh* ]]; then
+    echo "restarting with the new scripts"
     # A login running in the background carries on: the new one looks after it.
     ULTRAKANBAN_LOGIN_PID=$login_pid exec "$self"
   fi
@@ -333,6 +353,71 @@ report_disk_usage() {
       send /system/disk-usage @- >/dev/null || echo "couldn't report the agents' disk usage to $KANBAN"
   ) &
   disk_pid=$!
+}
+
+# The board's limits for all runs together as last applied (JSON); empty where they can't be.
+applied_limits=
+last_guardrails=
+guardrails_failed=
+# Reports this machine to the board (see reportGuardrailsSchema) and makes the limits it answers with the ones in force
+# on the agents' slice, every GUARDRAILS_SECONDS, or at once when last_guardrails is empty.
+report_guardrails() {
+  local host answer
+  [[ -n $guardrails ]] || return 0
+  [[ -z $last_guardrails ]] || ((SECONDS - last_guardrails >= GUARDRAILS_SECONDS)) || return 0
+  host=$(guardrails_host "$AGENT_HOME")
+  if guardrails_supported; then
+    answer=$(jq -nc --argjson host "$host" --argjson enforcement "$(guardrails_enforcement)" \
+      '{host: $host, supported: true, enforcement: $enforcement}' | send /system/guardrails/status @-)
+  else
+    applied_limits=
+    # With nothing left of what a machine that could enforce them reported.
+    answer=$(jq -nc --argjson host "$host" --arg reason "$guardrails_reason" \
+      --argjson enforcement "$([[ $(guardrails_kind) == systemd ]] && guardrails_enforcement || echo '{}')" \
+      '{host: $host, supported: false, unsupportedReason: $reason, enforcement: $enforcement, inEffect: null,
+        overrides: [], unmanaged: [], usage: null}' | send /system/guardrails/status @-)
+  fi
+  if [[ -z $answer ]]; then
+    # Once: a board from before the limits doesn't take the report until it is updated.
+    [[ -n $guardrails_failed ]] || echo "couldn't report this machine to $KANBAN for the agents' hardware limits"
+    guardrails_failed=1
+    return 0
+  fi
+  guardrails_failed= last_guardrails=$SECONDS
+  [[ -z $guardrails_reason ]] || return 0
+  applied_limits=$(jq -c '.effective // empty' <<<"$answer")
+  [[ -z $applied_limits ]] || guardrails_apply "$applied_limits"
+  guardrails_in_effect | send /system/guardrails/status @- >/dev/null
+}
+
+# Applies the limits when someone changed them on the board.
+check_guardrails() {
+  local limits
+  [[ -n $applied_limits ]] || return 0
+  limits=$(curl -sf -m 5 "$KANBAN/api/system/guardrails" | jq -c '.effective // empty' 2>/dev/null)
+  [[ -n $limits && $limits != "$applied_limits" ]] || return 0
+  last_guardrails=
+  report_guardrails
+}
+
+last_guardrails_usage=
+usage_reported=
+# Reports what the runs use, every GUARDRAILS_USAGE_SECONDS while a loop is running, and once that none is any more.
+# Says nothing when the board can't be reached: the next report is seconds away.
+report_guardrails_usage() {
+  [[ -n $applied_limits ]] || return 0
+  [[ -z $last_guardrails_usage ]] || ((SECONDS - last_guardrails_usage >= GUARDRAILS_USAGE_SECONDS)) || return 0
+  last_guardrails_usage=$SECONDS
+  if guardrails_usage; then
+    [[ -n $guardrails_used ]] || return 0
+    usage_reported=1
+  elif [[ -n $usage_reported ]]; then
+    guardrails_used=null usage_reported=
+  else
+    return 0
+  fi
+  curl -sf -m 5 "$KANBAN/api/system/guardrails/status" -H 'Content-Type: application/json' \
+    -H 'X-Actor: agent-supervisor' -d "{\"usage\":$guardrails_used}" >/dev/null
 }
 
 # The API key saved in the app, which the loops use before the AGENT_API_KEY they were started with (see agent-board.sh).
@@ -585,8 +670,8 @@ after_github_login() {
   fi
 }
 
-# Waits POLL_SECONDS, but starts a login asked for on the Setup page within a few seconds, and checks in again as soon
-# as one finishes.
+# Waits POLL_SECONDS, but starts a login asked for on the Setup page within a few seconds, checks in again as soon as one
+# finishes, and applies changed limits for the agent runs.
 wait_poll() {
   local waited=0 switched
   while ((waited < POLL_SECONDS)); do
@@ -594,6 +679,8 @@ wait_poll() {
     wait $!
     ((waited += 3))
     change_api_key
+    check_guardrails
+    report_guardrails_usage
     if [[ -n $login_pid ]]; then
       kill -0 "$login_pid" 2>/dev/null && continue
       wait "$login_pid" 2>/dev/null
@@ -810,6 +897,7 @@ while true; do
   report_agents
   change_api_key
   update_scripts
+  report_guardrails
   reconcile
   report_services
   wait_poll

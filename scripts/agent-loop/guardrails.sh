@@ -4,8 +4,10 @@
 # reports the machine to the board and applies what the board says, and by agent-loop.sh.
 #
 # What depends on the platform is behind guardrails_supported, guardrails_host, guardrails_apply, guardrails_in_effect
-# and guardrails_usage. Only Linux with systemd user services is implemented, where the limits are those of the slice
-# all loops and runs are in. Anywhere else guardrails_supported fails, and nothing but guardrails_host may be called.
+# and guardrails_usage. Two are implemented, both on Linux: systemd user services, where the limits are those of the slice
+# all loops and runs are in, and the agents container (docker-compose.yml), where they are the container's own, which only
+# the updater container can change (deploy/updater.sh). Anywhere else, Docker Desktop included, guardrails_supported fails,
+# and nothing but guardrails_host may be called.
 #
 # The loop's part is at the end: the limits of a single run, the cap on parallel runs over all boards and the least free
 # disk space, and what happens when a run hits a limit. It goes by the board's settings (read_guardrails in board.sh), which are empty where limits aren't
@@ -35,8 +37,15 @@ GUARDRAILS_JQ='
      {name: "CPUQuota", value: "\($percent)%", limit: "cpuCores", wanted: ($percent / 100), needs: "cpu", off: 0.01},
      {name: "TasksMax", value: "\(.tasksMax)", limit: "tasksMax", wanted: .tasksMax, needs: "pids", off: 1}];'
 
-# linux, darwin or windows (Git Bash and the like).
+# linux, darwin or windows (Git Bash and the like). A container of Docker Desktop's runs in a virtual machine, which the
+# kernel's name tells: what that is on is a best guess.
 guardrails_platform() {
+  if [[ -n ${ULTRAKANBAN_AGENTS_CONTAINER:-} ]]; then
+    case $(uname -r) in
+      *[Mm]icrosoft* | *WSL2*) echo windows; return ;;
+      *linuxkit*) echo darwin; return ;;
+    esac
+  fi
   case $(uname -s) in
     Darwin) echo darwin ;;
     MINGW* | MSYS* | CYGWIN*) echo windows ;;
@@ -55,6 +64,9 @@ guardrails_kind() {
     echo none
   fi
 }
+
+# Whether this is the agents container, on a machine where it can have limits.
+guardrails_contained() { [[ $(guardrails_kind) == container && $(guardrails_platform) == linux ]]; }
 
 # Prints the directory of a user unit's cgroup, or of the user manager's own without a unit. Nothing when it has none
 # now: a slice has one only while something runs in it.
@@ -80,9 +92,16 @@ guardrails_supported() {
   local controllers controller missing=()
   guardrails_reason=
   case $(guardrails_platform)/$(guardrails_kind) in
+    linux/container)
+      # Its own cgroup is the root of what it sees, with cgroup v2.
+      [[ -r $GUARDRAILS_CGROUPS/memory.max && -r $GUARDRAILS_CGROUPS/pids.max ]] ||
+        guardrails_reason='Currently not supported in a container without cgroup v2'
+      [[ -z $guardrails_reason ]]
+      return
+      ;;
+    */container) guardrails_reason='Currently not supported on Docker Desktop' ;;
     darwin/*) guardrails_reason='Currently not supported on macOS' ;;
     windows/*) guardrails_reason='Currently not supported on Windows' ;;
-    */container) guardrails_reason='Currently not supported in the agents container' ;;
     */none) guardrails_reason='Currently not supported without systemd user services' ;;
   esac
   [[ -z $guardrails_reason ]] || return 1
@@ -100,7 +119,23 @@ guardrails_supported() {
 }
 
 # Prints, by limit, whether the slice holds the runs to it, as the board's `enforcement`. Only of the combined limits.
+# In the agents container, given the board's effective limits and those in force, of all limits: whether the updater
+# applied them.
 guardrails_enforcement() {
+  if guardrails_contained; then
+    # shellcheck disable=SC2016 # jq's variables
+    jq -c --argjson now "$2" --argjson swap "$([[ -e $GUARDRAILS_CGROUPS/memory.swap.max ]] && echo true || echo false)" \
+      "$GUARDRAILS_JQ"'
+      def none($reason): {level: "none", reason: $reason};
+      {level: "enforced", reason: null} as $enforced
+      | (properties | map(select(.limit != "memoryHighBytes") | {key: .limit, value:
+          (if .limit == "swapMaxBytes" and ($swap | not) then none("the kernel doesn'\''t count swap by cgroup")
+           elif $now[.limit] != null and ($now[.limit] - .wanted | fabs) < .off then $enforced
+           else none("the updater isn'\''t running: start it with --profile updater, or set the limits in docker-compose.yml")
+           end)}) | from_entries)
+        + {perRun: none("all runs share one container"), minFreeDiskBytes: $enforced, maxParallelRuns: $enforced}' <<<"$1"
+    return
+  fi
   jq -nc --arg controllers "$(guardrails_controllers)" '
     ($controllers | split(" ")) as $has
     | def needs($name): if ($has | index([$name])) then {level: "enforced", reason: null}
@@ -141,12 +176,14 @@ guardrails_host() {
 }
 
 # Prints the limits a slice really has now, whoever set them, null for none: those of its cgroup, and while it has none,
-# those systemd will give it.
+# those systemd will give it. In the agents container, the container's.
 guardrails_limits() {
-  local shown cgroup file
-  shown=$(systemctl --user show "$1" -p MemoryMax -p MemoryHigh -p MemorySwapMax -p CPUQuotaPerSecUSec -p TasksMax \
-    2>/dev/null) || return 1
-  cgroup=$(guardrails_cgroup "$1")
+  local shown= cgroup=$GUARDRAILS_CGROUPS file
+  if ! guardrails_contained; then
+    shown=$(systemctl --user show "$1" -p MemoryMax -p MemoryHigh -p MemorySwapMax -p CPUQuotaPerSecUSec -p TasksMax \
+      2>/dev/null) || return 1
+    cgroup=$(guardrails_cgroup "$1")
+  fi
   {
     printf '%s\n' "$shown"
     if [[ -n $cgroup ]]; then
@@ -224,9 +261,11 @@ guardrails_change() {
 
 # Makes the board's effective limits (JSON) the ones in force on the slice, without restarting anything in it. The
 # drop-in is written only when it changes. If something else still wins (a drop-in sorted after it, a set-property since),
-# the properties that differ are set at runtime too. The person's own drop-ins stay as they are.
+# the properties that differ are set at runtime too. The person's own drop-ins stay as they are. Nothing to do in the
+# agents container: the updater, which has Docker, applies them.
 guardrails_apply() {
   local effective=$1 text before after changes differing properties controllers property path tmp reload=
+  ! guardrails_contained || return 0
   text=$(guardrails_drop_in "$effective") || { echo "can't read the board's limits for the agents: $effective"; return 1; }
   before=$(guardrails_limits "$GUARDRAILS_SLICE") || { echo "can't read the limits of $GUARDRAILS_SLICE"; return 1; }
   controllers=$(guardrails_controllers)
@@ -298,22 +337,37 @@ guardrails_unmanaged() {
 # Prints the limits in force, the other files that set them and the slices of others, as the board's fields.
 guardrails_in_effect() {
   local limits
+  if guardrails_contained; then
+    guardrails_limits | jq -c '{inEffect: ., overrides: [], unmanaged: []}'
+    return
+  fi
   limits=$(guardrails_limits "$GUARDRAILS_SLICE") || limits=null
   guardrails_overrides | jq -Rnc --argjson limits "$limits" --argjson unmanaged "$(guardrails_unmanaged)" \
     '{inEffect: $limits, overrides: [inputs], unmanaged: $unmanaged}'
 }
 
-# Sets guardrails_used to what all runs use now, as the board's `usage`. Fails when no loop is running. The CPU is the
+# Prints how many runs go on in the agents container, by the markers in their processes' environment.
+guardrails_runs() {
+  grep -ahzo '^ULTRAKANBAN_RUN=.*' /proc/[0-9]*/environ 2>/dev/null | sort -zu | tr -cd '\0' | wc -c
+}
+
+# Sets guardrails_used to what all runs use now, as the board's `usage`. Fails when no loop is running, but in the agents
+# container, where it is what the whole container uses. The CPU is the
 # average since the last call, so the first one leaves guardrails_used empty; not to be called in a subshell.
 guardrails_cpu= guardrails_cpu_at=
 guardrails_usage() {
-  local cgroup loops scopes memory=0 swap=0 tasks=0 cpu='' at last=$guardrails_cpu last_at=$guardrails_cpu_at
+  local cgroup loops scopes runs memory=0 swap=0 tasks=0 cpu='' at last=$guardrails_cpu last_at=$guardrails_cpu_at
   guardrails_used= guardrails_cpu=
-  cgroup=$(guardrails_cgroup "$GUARDRAILS_SLICE") || return 1
-  loops=$(compgen -G "$cgroup/ultrakanban-agent@*.service") || return 1
-  [[ -n $loops ]] || return 1
-  # A run's scope is in the run's own slice, if it could be made.
-  scopes=$(compgen -G "$cgroup/ultrakanban-run-*.scope"; compgen -G "$cgroup/*-run*.slice/ultrakanban-run-*.scope")
+  if guardrails_contained; then
+    cgroup=$GUARDRAILS_CGROUPS runs=$(guardrails_runs)
+  else
+    cgroup=$(guardrails_cgroup "$GUARDRAILS_SLICE") || return 1
+    loops=$(compgen -G "$cgroup/ultrakanban-agent@*.service") || return 1
+    [[ -n $loops ]] || return 1
+    # A run's scope is in the run's own slice, if it could be made.
+    scopes=$(compgen -G "$cgroup/ultrakanban-run-*.scope"; compgen -G "$cgroup/*-run*.slice/ultrakanban-run-*.scope")
+    runs=$(grep -c . <<<"$scopes")
+  fi
   { read -r memory <"$cgroup/memory.current"; read -r swap <"$cgroup/memory.swap.current"
     read -r tasks <"$cgroup/pids.current"; read -r _ cpu <"$cgroup/cpu.stat"; } 2>/dev/null
   at=${EPOCHREALTIME//[!0-9]/}
@@ -321,9 +375,9 @@ guardrails_usage() {
   # The count starts again when the slice does.
   [[ -n $cpu && -n $last ]] && ((cpu >= last && at > last_at)) || return 0
   guardrails_used=$(jq -nc --argjson memory "${memory:-0}" --argjson swap "${swap:-0}" --argjson tasks "${tasks:-0}" \
-    --argjson cpu "$((cpu - last))" --argjson time "$((at - last_at))" --arg scopes "$scopes" \
+    --argjson cpu "$((cpu - last))" --argjson time "$((at - last_at))" --argjson runs "$runs" \
     '{memoryBytes: $memory, swapBytes: $swap, cpuCores: ($cpu / $time * 100 | round / 100), tasks: $tasks,
-      runs: ($scopes | split("\n") | map(select(. != "")) | length)}')
+      runs: $runs}')
 }
 
 # The loop's part (see agent-loop.sh). Everything below goes by guardrails: the board's effective limits, or empty.
@@ -558,7 +612,7 @@ run_limit_args() {
 
 # Sets limits to the limits the next run is under, for its environment and prompt, as {memory, cpus, tasks}, each
 # {value, own}: its own one (own) when set, or else the one it shares with all runs. Empty when it is under none, as when
-# neither the run nor this loop is in the agents' slice. Without those this machine can't enforce. A container has only
+# neither the run nor this loop is in the agents' slice or their container. Without those this machine can't enforce. A container has only
 # limits of its own (docker_limits).
 run_limits() {
   limits=
@@ -570,7 +624,7 @@ run_limits() {
       < <(((${#docker_limits[@]})) && printf '%s\n' "${docker_limits[@]}"))
     return 0
   fi
-  ((${#scope_base[@]})) || grep -qF "/$GUARDRAILS_SLICE/" /proc/self/cgroup 2>/dev/null || return 0
+  ((${#scope_base[@]})) || guardrails_contained || grep -qF "/$GUARDRAILS_SLICE/" /proc/self/cgroup 2>/dev/null || return 0
   limits=$(jq -c --argjson scoped "$((${#scope_base[@]} > 0))" '
     . as $all | (if $scoped == 1 then .perRun // {} else {} end) as $own
     | def limit($name): select($all.enforcement[$name].level != "none")
@@ -609,8 +663,9 @@ limits_note() {
 # Limit hits: while a run goes on, its watcher (watch_run) looks every LIMIT_CHECK_SECONDS whether the kernel killed
 # something in it for memory, whether it was refused a process, or whether the disk went below its minimum. Each hit goes
 # to the board (POST /tickets/:id/limit-hits), which counts them per ticket and answers whether to stop the run, and to
-# the agent, through a hook of claude's (limit-hook.sh). Only for runs under the board's limits, in scopes of their own or
-# in containers.
+# the agent, through a hook of claude's (limit-hook.sh). Only for runs under the board's limits, in scopes of their own, in
+# containers, or all together in the agents container. There the kernel only counts for the whole container, so what it
+# kills or refuses is a hit of every run that goes on at the time, at the limit all share.
 LIMIT_CHECK_SECONDS=${LIMIT_CHECK_SECONDS:-3}
 # From this many hits on the board says to stop, as in shared/domain.ts.
 LIMIT_HITS_BEFORE_STOP=2
@@ -623,26 +678,32 @@ LIMIT_HOOK=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/limit-hook.sh
 #   hit      what to tell the agent, until limit-hook.sh takes it
 limit_dir=
 
+# Whether the next run is watched for hits where runs have limits.
+limits_watched() { ((${#scope_base[@]} || ${#docker_args[@]})) || guardrails_contained; }
+
+# Whether the run has no cgroup of its own, but shares the agents container's.
+shares_container() { ! ((${#scope_base[@]} || ${#docker_args[@]})) && guardrails_contained; }
+
 # The unit that holds all of a run, whose counters check_limits goes by: its slice (see run_scope), which also has what
 # the run started with systemd-run, or without one its scope.
 run_unit() { if [[ -n ${run_slice:-} ]]; then printf '%s\n' "$run_slice"; else scope_unit "$1"; fi; }
 
 # Prints the directory of the cgroup that holds all of a run: run_cgroup <ticket> <run>. Fails when it has none now.
 run_cgroup() {
-  if ((${#docker_args[@]})); then container_cgroup "$1"; else guardrails_cgroup "$(run_unit "$2")"; fi
+  if shares_container; then printf '%s\n' "$GUARDRAILS_CGROUPS"; elif ((${#docker_args[@]})); then container_cgroup "$1"; else guardrails_cgroup "$(run_unit "$2")"; fi
 }
 
 # Prints the directory of the agents' slice's cgroup, unless the run isn't in it, as in a container of Docker's.
 shared_cgroup() {
-  if ! ((${#docker_args[@]})) || [[ -n $docker_slice ]]; then guardrails_cgroup "$GUARDRAILS_SLICE"; else return 1; fi
+  if shares_container; then printf '%s\n' "$GUARDRAILS_CGROUPS"; elif ! ((${#docker_args[@]})) || [[ -n $docker_slice ]]; then guardrails_cgroup "$GUARDRAILS_SLICE"; else return 1; fi
 }
 
 # Sets limit_dir for the run about to start, given its scratch directory, with the counters as they are before it. A new
-# scope's own start at zero.
+# scope's own start at zero; the agents container's have what was before.
 watch_limits() {
-  local slice
+  local slice counts='- 0 0 0'
   limit_dir=
-  [[ -n $guardrails && -n ${1:-} ]] && ((${#scope_base[@]} || ${#docker_args[@]})) || return 0
+  [[ -n $guardrails && -n ${1:-} ]] && limits_watched || return 0
   rm -rf "$1/.limits"
   mkdir -p "$1/.limits" || return 0
   limit_dir=$1/.limits
@@ -650,7 +711,9 @@ watch_limits() {
   ((${#docker_args[@]})) && docker_options --mount "type=bind,source=$limit_dir,destination=$limit_dir" \
     --mount "type=bind,source=$LIMIT_HOOK,destination=$LIMIT_HOOK,readonly"
   slice=$(shared_cgroup)
-  printf '%s\n' "- 0 0 0 0 $(slice_counts "$slice") 0 -" >"$limit_dir/seen"
+  ! shares_container || counts="$slice $(cgroup_count "$slice/memory.events" oom_kill) \
+$(cgroup_count "$slice/memory.events" oom) $(cgroup_count "$slice/pids.events" max)"
+  printf '%s\n' "$counts 0 $(slice_counts "$slice") 0 -" >"$limit_dir/seen"
 }
 
 # Prints one of the counts in a cgroup's events file, 0 without it: cgroup_count <file> <name>.
@@ -736,10 +799,11 @@ add_limit_hit() {
 # on both sides of a check. The counters of a scope are gone with it as soon as nothing runs in it, as when claude itself
 # is killed; then the slice's tell, which count its runs' kills too, or for a container outside the slice, Docker.
 check_limits() {
-  local id=$1 run=$2 code=${3:-} now=$EPOCHSECONDS slice scope dir same= gone= max
+  local id=$1 run=$2 code=${3:-} now=$EPOCHSECONDS slice scope dir same= gone= max shared=
   local cgroup kills ooms tasks peak slice_kills slice_ooms slice_tasks hit_at disk
   local kills_now ooms_now tasks_now peak_now slice_kills_now slice_ooms_now slice_tasks_now
   limit_stop=
+  ! shares_container || shared=1
   read -r cgroup kills ooms tasks peak slice_kills slice_ooms slice_tasks hit_at disk <"$limit_dir/seen" || return 0
   [[ $cgroup != - ]] || cgroup=$(run_cgroup "$id" "$run") || cgroup=-
   if ! ((${#docker_args[@]})); then
@@ -769,7 +833,7 @@ check_limits() {
     :
   elif ((kills_now > kills)); then
     # A cgroup whose limit was reached counts an `oom`.
-    if ((ooms_now > ooms)); then add_limit_hit "$run" memory run "$cgroup"; else add_limit_hit "$run" memory all "$slice"; fi
+    if [[ -z $shared ]] && ((ooms_now > ooms)); then add_limit_hit "$run" memory run "$cgroup"; else add_limit_hit "$run" memory all "$slice"; fi
     hit_at=$now
   elif [[ -n $gone && $code == 137 && -z $slice ]] && container_oomed "$id"; then
     add_limit_hit "$run" memory run "$cgroup"
@@ -786,7 +850,7 @@ check_limits() {
     # The run's slice has none of its own without one of the board's; then it is the scope's.
     dir=$cgroup
     max=$(cgroup_value "$dir/pids.max") || { dir=$scope && max=$(cgroup_value "$dir/pids.max"); }
-    if [[ -n $max ]] && ((max < $(cgroup_value "$slice/pids.max" || echo "$max + 1"))); then
+    if [[ -z $shared && -n $max ]] && ((max < $(cgroup_value "$slice/pids.max" || echo "$max + 1"))); then
       add_limit_hit "$run" tasks run "$dir"
     else
       add_limit_hit "$run" tasks all "$slice"

@@ -189,6 +189,18 @@ volume. Log it in once, on the board's Setup page:
 The container can't do everything the services on the machine do: **Run the agent in Docker containers** doesn't work
 in it (there is no Docker inside). Logs: `docker compose logs -f agents`.
 
+On a Linux host, the hardware limits in Settings > Resources hold for the container as a whole:
+
+- The updater container (below) applies the combined limits, within seconds and without restarting the agents. Without it,
+  the limits in `docker-compose.yml` hold (see [Running with Docker](running.md#running-with-docker)), and the board
+  shows which of its own aren't enforced.
+- Max parallel runs and the minimum free disk space work as elsewhere. Per-run limits don't: all runs share one container.
+- The kernel counts what it kills or refuses only for the whole container, so that is a hit of every run going on at the
+  time, whichever caused it, and a second one stops them all. Lower max parallel runs if that happens.
+
+On Docker Desktop (and with Docker in WSL 2, which looks the same from inside) none of this applies: the board says
+"Currently not supported on Docker Desktop", and runs go on without limits of the board's.
+
 The app's update button needs the **updater container** there instead of the services (`--profile updater`, which
 `scripts/setup.sh` adds where there are no systemd user services, with docker compose;
 [`deploy/updater.sh`](../deploy/updater.sh)). It mounts the checkout and the Docker socket: when someone asks for an
@@ -335,7 +347,8 @@ over limits set with `systemctl --user edit` or `set-property`: those files stay
 `GET /api/system/guardrails` lists them. The same answer shows the limits in force (`inEffect`) and what the agents use
 now. Slices of your own inside the agents' slice (`app-ultrakanban-<name>.slice`) are never changed, only listed as
 `unmanaged` while something runs in them; the combined limits hold for them too. All of this needs Linux with systemd
-user services; elsewhere the supervisor only reports the machine. The containers of runs in Docker belong to Docker's
+user services. In the agents container on Linux, the updater container applies the limits instead (see "the agents
+container" above); elsewhere the supervisor only reports the machine. The containers of runs in Docker belong to Docker's
 daemon and are outside the slice, so each gets limits of its own instead; those of rootless Podman are in the slice too
 (see "Running agents in Docker" below).
 
@@ -368,7 +381,8 @@ minimum free space. Several kills within a check, or up to the next one, are one
 The board counts a ticket's hits over all its runs since a person last commented. So when claude itself is killed, that
 is a hit too: after a first one the run fails and is retried like any other, told which limit ended the last one, and the
 second one ends it for good. A hit on the disk's minimum counts again only once another quarter of the minimum is gone.
-All of this is for runs in systemd scopes (Linux) and, where the board's limits are supported, in Docker. Elsewhere, and
+All of this is for runs in systemd scopes (Linux) and, where the board's limits are supported, in Docker or in the agents
+container. Elsewhere, and
 for the runs that write plans, no hits are looked for, and a run that is killed is retried like any failed one.
 
 Runs also clean up after themselves. Agents like to put clones, builds and test output in `/tmp`, which is often held

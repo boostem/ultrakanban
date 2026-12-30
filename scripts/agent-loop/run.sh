@@ -1283,7 +1283,7 @@ key, or what was left of the month's)"
   elif [[ $code == 137 ]]; then
     if [[ -n $limit_hit ]] && ((EPOCHSECONDS - $(jq .at <<<"$limit_hit") < 30)); then
       why="claude itself was killed (SIGKILL) as the run hit $(limit_label "$limit_hit")"
-    elif [[ -n $guardrails ]] && ((${#scope_base[@]} || ${#docker_args[@]})); then
+    elif [[ -n $guardrails ]] && limits_watched; then
       why="claude was killed (SIGKILL), but not for a hardware limit: the kernel counted no kill for memory as it ended"
     else
       why="claude was killed (SIGKILL). What for wasn't measured, as the loop doesn't watch for hardware limits here \

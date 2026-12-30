@@ -13,7 +13,7 @@ tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
 
 unset GIT_DIR GIT_WORK_TREE AGENT_LOOP_CLEAN CONFLICTS_ONLY LOOP_ID WATCH_FILES CLAUDE_ARGS AGENT_API_KEY_FILE LIMIT_CHECK_SECONDS
-unset ULTRAKANBAN_MEMORY_MAX ULTRAKANBAN_CPUS ULTRAKANBAN_TASKS_MAX
+unset ULTRAKANBAN_AGENTS_CONTAINER ULTRAKANBAN_MEMORY_MAX ULTRAKANBAN_CPUS ULTRAKANBAN_TASKS_MAX
 
 fail=0
 check() {
@@ -242,6 +242,45 @@ thing again as it was: use less (smaller batches, fewer workers), or say on the 
     '["m",true,{"PostToolUse":2,"PostToolUseFailure":1}]'
   answer=$(jq -r '.hooks.PostToolUseFailure[0].hooks[0].command' <<<"${run_args[1]#--settings=}")
   check "  its command runs" "$(sh -c "$answer" <<<'{}'; echo $?)" 0
+
+  echo "In the agents container, whose cgroup all runs share:"
+  scope_base=() run_args=()
+  uname() { [[ ${1:-} == -r ]] && echo 6.8.0-generic || echo Linux; }
+  export ULTRAKANBAN_AGENTS_CONTAINER=1 GUARDRAILS_CGROUPS=$TEST/container
+  # As begin, in a container that has counted kills before.
+  begin_contained() {
+    rm -rf "$GUARDRAILS_CGROUPS" "$TEST/hits"
+    mkdir -p "$GUARDRAILS_CGROUPS"
+    events 2 6 | tee "$GUARDRAILS_CGROUPS/memory.events" >"$GUARDRAILS_CGROUPS/memory.events.local"
+    echo 'max 4' | tee "$GUARDRAILS_CGROUPS/pids.events" >"$GUARDRAILS_CGROUPS/pids.events.local"
+    echo 2147483648 >"$GUARDRAILS_CGROUPS/memory.max"
+    echo 512 >"$GUARDRAILS_CGROUPS/pids.max"
+    watch_limits "$scratch"
+  }
+  begin_contained
+  next
+  check "  what it counted before the run is no hit" "$answer" ""
+  events 3 7 | tee "$GUARDRAILS_CGROUPS/memory.events" >"$GUARDRAILS_CGROUPS/memory.events.local"
+  (sleep 1; check_limits x r1) &
+  check "  the agent's hook waits for the watcher" "$(hook PostToolUseFailure | jq -r '.hookSpecificOutput.additionalContext[:75]')" \
+    "This run just hit a hardware limit: the memory limit all agent runs share ("
+  wait $!
+  next 0
+  check "  a kill is one at the limit all share, with the container's value" "$answer" "memory all 2147483648"
+  begin_contained
+  events 3 7 | tee "$GUARDRAILS_CGROUPS/memory.events" >"$GUARDRAILS_CGROUPS/memory.events.local"
+  next 10 137
+  check "  also when it was claude itself" "$answer" "memory all 2147483648"
+  begin_contained
+  echo 'max 5' | tee "$GUARDRAILS_CGROUPS/pids.events" >"$GUARDRAILS_CGROUPS/pids.events.local"
+  next
+  next
+  check "  a refused process too, once" "$answer" "tasks all 512"
+  uname() { [[ ${1:-} == -r ]] && echo 6.10.14-linuxkit || echo Linux; }
+  watch_limits "$scratch"
+  check "  not on Docker Desktop" "$limit_dir" ""
+  unset -f uname
+  unset ULTRAKANBAN_AGENTS_CONTAINER
 
   guardrails=
   watch_limits "$scratch"

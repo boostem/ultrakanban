@@ -40,7 +40,8 @@
 # recommended for this machine while nobody set any), so they can't freeze the machine: it writes them to a drop-in of
 # app-ultrakanban.slice whenever they change, within a few seconds and without stopping the runs. Every
 # GUARDRAILS_SECONDS it checks that they are still in force and reports the machine, and every GUARDRAILS_USAGE_SECONDS
-# while a loop is running, what the runs use. Only on Linux with systemd: elsewhere it just reports the machine. See
+# while a loop is running, what the runs use. In the agents container on Linux, the updater container applies them
+# (deploy/updater.sh), and this reports which are in force. Elsewhere it just reports the machine. See
 # agent-loop/guardrails.sh.
 #
 # Settings: KANBAN (default http://localhost:4317), POLL_SECONDS (default 30), UPDATE_FETCH_SECONDS (default 900),
@@ -359,14 +360,21 @@ report_disk_usage() {
 applied_limits=
 last_guardrails=
 guardrails_failed=
+# In the agents container: the limits in force as last reported, and since when the board's have been others.
+reported_limits= limits_wait=
+# How long the updater has to apply a change before the limits are reported as not enforced.
+GUARDRAILS_APPLY_SECONDS=15
 # Reports this machine to the board (see reportGuardrailsSchema) and makes the limits it answers with the ones in force
 # on the agents' slice, every GUARDRAILS_SECONDS, or at once when last_guardrails is empty.
 report_guardrails() {
-  local host answer enforcement
+  local host answer enforcement in_effect
   [[ -n $guardrails ]] || return 0
   [[ -z $last_guardrails ]] || ((SECONDS - last_guardrails >= GUARDRAILS_SECONDS)) || return 0
   host=$(guardrails_host "$AGENT_HOME")
-  if guardrails_supported; then
+  if guardrails_supported && guardrails_contained; then
+    # What is enforced depends on the limits it answers with, so that follows.
+    answer=$(jq -nc --argjson host "$host" '{host: $host, supported: true}' | send /system/guardrails/status @-)
+  elif [[ -z $guardrails_reason ]]; then
     enforcement=$(guardrails_enforcement)
     if [[ -n $DOCKER ]] && curl -sf -m 5 "$KANBAN/api/boards" | jq -e 'any(.[]; .agentDocker == true)' >/dev/null 2>&1; then
       enforcement=$(docker_enforcement "$enforcement" "$applied_limits")
@@ -391,15 +399,29 @@ report_guardrails() {
   [[ -z $guardrails_reason ]] || return 0
   applied_limits=$(jq -c '.effective // empty' <<<"$answer")
   [[ -z $applied_limits ]] || guardrails_apply "$applied_limits"
-  guardrails_in_effect | send /system/guardrails/status @- >/dev/null
+  in_effect=$(guardrails_in_effect)
+  if [[ -n $applied_limits ]] && guardrails_contained; then
+    reported_limits=$(jq -c .inEffect <<<"$in_effect") limits_wait=
+    in_effect=$(jq -c --argjson enforcement "$(guardrails_enforcement "$applied_limits" "$reported_limits")" \
+      '. + {enforcement: $enforcement}' <<<"$in_effect")
+  fi
+  send /system/guardrails/status @- <<<"$in_effect" >/dev/null
 }
 
-# Applies the limits when someone changed them on the board.
+# Applies the limits when someone changed them on the board. In the agents container, reports them once the updater did, or
+# when it hasn't for GUARDRAILS_APPLY_SECONDS.
 check_guardrails() {
   local limits
   [[ -n $applied_limits ]] || return 0
   limits=$(curl -sf -m 5 "$KANBAN/api/system/guardrails" | jq -c '.effective // empty' 2>/dev/null)
-  [[ -n $limits && $limits != "$applied_limits" ]] || return 0
+  if guardrails_contained && [[ $(guardrails_limits) == "$reported_limits" ]]; then
+    [[ -n $limits && $limits != "$applied_limits" ]] || { limits_wait=; return 0; }
+    : "${limits_wait:=$SECONDS}"
+    ((SECONDS - limits_wait >= GUARDRAILS_APPLY_SECONDS)) || return 0
+  elif ! guardrails_contained; then
+    [[ -n $limits && $limits != "$applied_limits" ]] || return 0
+  fi
+  [[ -n $limits ]] || return 0
   applied_limits=$limits
   last_guardrails=
   report_guardrails

@@ -252,7 +252,10 @@ wait_for_check() {
   woken=
   while kill -0 "$2" 2>/dev/null; do
     if ((SECONDS - swept_at >= SWEEP_SECONDS)); then
+      # Not interrupted by run_claude ending this watcher, so that what was killed is also noted on the ticket.
+      trap '' TERM
       sweep_escaped "$3" "$4"
+      trap - TERM
       swept_at=$SECONDS
     fi
     if [[ -e $RUN_WAKE_FILE ]]; then
@@ -405,8 +408,8 @@ check_scopes() {
   # systemd 254 and later expand $VARIABLES in the command (claude's arguments) unless told not to; older ones
   # neither do nor know the option.
   for expand in --expand-environment=no ''; do
-    if "$command" --user --scope --quiet --collect --slice=app-ultrakanban.slice ${expand:+"$expand"} true </dev/null >/dev/null 2>&1; then
-      scope_base=("$command" --user --scope --quiet --collect --slice=app-ultrakanban.slice ${expand:+"$expand"})
+    if "$command" --user --scope --quiet --collect --slice="$GUARDRAILS_SLICE" ${expand:+"$expand"} true </dev/null >/dev/null 2>&1; then
+      scope_base=("$command" --user --scope --quiet --collect --slice="$GUARDRAILS_SLICE" ${expand:+"$expand"})
       scope_part_of=$(sed -n 's|^0::.*/\([^/]*\.service\)$|\1|p' /proc/self/cgroup 2>/dev/null)
       write_shims || log "can't write the shims for systemd-run and systemctl to $STATE_DIR/shims: runs go without"
       "${scope_base[@]}" -p OOMPolicy=continue true </dev/null >/dev/null 2>&1 && scope_oom=(-p OOMPolicy=continue)

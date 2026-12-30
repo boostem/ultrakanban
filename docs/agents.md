@@ -371,6 +371,15 @@ second one ends it for good. A hit on the disk's minimum counts again only once 
 All of this is for runs in systemd scopes (Linux) and, where the board's limits are supported, in Docker. Elsewhere, and
 for the runs that write plans, no hits are looked for, and a run that is killed is retried like any failed one.
 
+**Proving that the limits hold.** `npm run test:guardrails` runs the real loop against a real board server, with a stub
+claude whose commands eat memory, in about a minute. It shows that such a process is killed at the combined limit and at
+the run's own, also when it asks systemd for more or gets past the shim (see "What can leave the limits" below), that too
+many processes are a hit, and that the second hit stops the run and tells a person once. It is safe on a machine in use:
+the test has a slice of its own with 512 MB and no swap, its processes stop by themselves at 800 MB, it never touches
+`app-ultrakanban.slice`, and it removes everything at the end. It isn't part of `npm test`, as it needs Linux with
+systemd user services. Without those, and inside an agent run, it says why it skips. Its slice doesn't have the
+`MemoryHigh` that the supervisor sets at 90% of the memory limit, so it says nothing about how runs slow down from there.
+
 Runs also clean up after themselves. Agents like to put clones, builds and test output in `/tmp`, which is often held
 in memory (tmpfs) and never emptied, so it ends up in swap for good. Each run gets a scratch directory on disk instead,
 as `TMPDIR`, under the loop's state directory (`boards/<board>/state/tmp/<ticket>`), and its prompt asks it to use that

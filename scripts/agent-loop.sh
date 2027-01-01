@@ -232,7 +232,8 @@
 #                       scripts and skill)
 #
 # Requires curl, jq, gh (except for a board with a local repository), timeout (coreutils), flock and uuidgen
-# (util-linux) and claude. Logs go to stdout. Stop it with Ctrl-C or SIGTERM.
+# (util-linux) and claude. Fetching and scanning skills (agent-loop/skills.sh) also needs npx from Node.js 22.20 or newer
+# and SkillSpector, which setup.sh installs. Logs go to stdout. Stop it with Ctrl-C or SIGTERM.
 
 set -uo pipefail
 
@@ -302,7 +303,7 @@ mkdir -p "$STATE_DIR/github" || exit 1
 
 # The rest of the loop is split into parts by what they do, so that changing one means reading only that part.
 parts=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/agent-loop
-for part in triage board ci checkout run tickets plans; do
+for part in triage board ci checkout run tickets plans skills; do
   [[ -r $parts/$part.sh ]] || { echo "agent-loop: $parts/$part.sh is missing" >&2; exit 1; }
   # shellcheck source=/dev/null
   . "$parts/$part.sh"

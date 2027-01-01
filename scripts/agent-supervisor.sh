@@ -83,11 +83,13 @@ update_scripts() {
   { read -r checkout && read -r installed; } 2>/dev/null <"$AGENT_HOME/installed-from" || return 0
   branch=$(default_branch "$checkout")
   commit=$(git -C "$checkout" rev-parse --verify --quiet "$branch^{commit}" 2>/dev/null) || return 0
-  # Every part of the agent loop on the branch (agent-loop.sh stops when one is missing), but not their tests.
+  # Every part of the agent loop on the branch (agent-loop.sh stops when one is missing) and the rules skills are
+  # scanned with, but not the tests.
   entries=("${INSTALLED[@]}")
   while read -r part; do
-    [[ $part == *.sh && $part != *-test.sh ]] && entries+=("bin/agent-loop/${part##*/}:$part")
-  done < <(git -C "$checkout" ls-tree --name-only "$commit" scripts/agent-loop/ 2>/dev/null)
+    [[ $part == *.sh && $part != *-test.sh || $part == *.yar ]] && entries+=("bin/${part#scripts/}:$part")
+  done < <(git -C "$checkout" ls-tree --name-only "$commit" scripts/agent-loop/ scripts/agent-loop/skill-rules/ \
+    2>/dev/null)
   # A file that isn't installed yet is copied even when the commit is the same: an older version of this script may
   # have installed that commit without it.
   if [[ $commit == "$installed" ]]; then

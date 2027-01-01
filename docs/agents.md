@@ -600,8 +600,35 @@ run reads when it gets to that part of the work. Runs of other tickets, and plan
   without it, and the loop reports the scan to the library, which decides the skill's status again.
 - A skill that is turned off, blocked or deleted in the library is gone from the next run's prompt, and the loops remove
   its copy in their next round.
+- Finding them: see **Finding skills for a ticket** below.
 - Claude Code otherwise keeps a session's first system prompt when it is resumed, so on such a board runs are started
   with `--system-prompt-snapshot off`, where the installed version has it.
+
+**Finding skills for a ticket:** on such a board, the loop looks for skills before a ticket's first run, so that they are
+in that run's prompt. Not before its later runs (feedback, CI, conflicts, retries, a ticket claimed again or sent back by
+its repeat), nor while Claude usage is out, and only with SkillSpector installed (the log says so once otherwise). Nobody
+is asked at any point:
+
+1. A small call (`haiku` at `low` effort, with no tools, skills or MCP servers) gets the ticket, the library's active
+   skills and the last 50 searches. It names library skills that help, which the ticket gets at once, and at most two
+   queries for what the library lacks. Most tickets need neither, and then that is all. A query that found nothing
+   before isn't searched again.
+2. Each query goes to `skills.sh`: only the query, at most 60 letters, digits, spaces and `-`. Results that aren't on
+   GitHub, have under 100 installs, or are in the library but not active there are dropped.
+3. A second call of the same kind shortlists the best two or three by name, source and installs. Nothing is downloaded
+   before that.
+4. In that order, one at a time: a skill the library has is used as it is. Another is downloaded into quarantine,
+   scanned and recorded. If it scans `SAFE`, the ticket gets it and the rest is never downloaded. If not, it stays in
+   the library as `held` or `blocked`, unused, and the next one is tried.
+
+A ticket gets at most two skills this way, and a comment says which and where they are from. Every search is kept with its
+outcome, also when it found nothing (`GET /api/skill-searches`, see [Skills](API.md#skills)). The calls' tokens count
+toward the ticket as one run of `<agent>/haiku/low`.
+
+All of it takes at most `SKILL_FIND_TIMEOUT` seconds (default 300). What isn't done by then is cut off, and whatever goes
+wrong (skills.sh down, a scan that fails), the run starts without a skill. The calls and the scans run on the machine, also
+for a board that runs its agent in Docker. With another provider's models (`ANTHROPIC_BASE_URL`), the calls need one it
+serves as `haiku`. `SKILL_SEARCH_URL` is where it searches.
 
 **Running agents in Docker:** with **Run the agent in Docker containers** (`agentDocker`) on in Board settings, the
 loop starts each run's `claude -p` in a throwaway container instead of directly on the machine. The container gets the

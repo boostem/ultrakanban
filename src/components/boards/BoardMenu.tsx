@@ -6,6 +6,7 @@ import {
   DownloadIcon,
   HardDriveIcon,
   MoreHorizontalIcon,
+  PuzzleIcon,
   SettingsIcon,
   TagsIcon,
   Trash2Icon,
@@ -29,9 +30,10 @@ import { api, errorMessage } from '@/lib/api'
 import { AgentApiDialog } from './AgentApiDialog'
 import { BoardSettingsDialog } from './BoardSettingsDialog'
 import { DiskUsageDialog } from './DiskUsageDialog'
+import { SkillsDialog } from './SkillsDialog'
 import { TagManagerDialog } from './TagManagerDialog'
 
-type OpenDialog = 'settings' | 'tags' | 'api' | 'disk' | 'archive' | 'delete' | null
+type OpenDialog = 'settings' | 'tags' | 'skills' | 'api' | 'disk' | 'archive' | 'delete' | null
 
 export function BoardMenu() {
   const { detail } = useBoardContext()
@@ -87,6 +89,10 @@ export function BoardMenu() {
             <TagsIcon />
             Manage tags
           </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setDialog('skills')}>
+            <PuzzleIcon />
+            Skills
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setDialog('api')}>
             <BotIcon />
             Agent API
@@ -122,6 +128,7 @@ export function BoardMenu() {
 
       <BoardSettingsDialog {...dialogProps('settings')} />
       <TagManagerDialog {...dialogProps('tags')} />
+      <SkillsDialog {...dialogProps('skills')} />
       <AgentApiDialog {...dialogProps('api')} />
       <DiskUsageDialog {...dialogProps('disk')} />
       <ConfirmDialog

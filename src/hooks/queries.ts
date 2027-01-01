@@ -33,6 +33,11 @@ export const queryKeys = {
   /** Not under `plans`: a plan's id is enough to find it. Live updates refetch all of them. */
   plan: (planId: string) => ['plan', planId] as const,
   allPlans: ['plan'] as const,
+  /** The skill library's lists, its skills and its searches, all refetched together. */
+  allSkills: ['skills'] as const,
+  skills: (boardId?: string) => ['skills', 'list', boardId ?? null] as const,
+  skill: (skillId: string) => ['skills', 'detail', skillId] as const,
+  skillSearches: (boardId: string) => ['skills', 'searches', boardId] as const,
   localPullRequests: (boardId: string) => ['local-pull-request', boardId] as const,
   localPullRequest: (boardId: string, number: number) => ['local-pull-request', boardId, number] as const,
   localPullRequestCommits: (boardId: string, number: number) =>
@@ -60,6 +65,19 @@ export const usePlans = (boardId: string) =>
 /** A plan with its revisions and comments. */
 export const usePlan = (planId: string) =>
   useQuery({ queryKey: queryKeys.plan(planId), queryFn: () => api.getPlan(planId) })
+
+/** The skill library, newest first: all of it, or what the board's tickets got. */
+export const useSkills = (boardId?: string) =>
+  useQuery({ queryKey: queryKeys.skills(boardId), queryFn: () => api.listSkills(boardId) })
+
+/** A skill with its text, findings and tickets. */
+export const useSkill = (skillId: string, enabled = true) =>
+  // Not retried: a skill just deleted stays asked for until the list without it is here.
+  useQuery({ queryKey: queryKeys.skill(skillId), queryFn: () => api.getSkill(skillId), enabled, retry: false })
+
+/** What the board's tickets searched the skill library and skills.sh for, newest first. */
+export const useSkillSearches = (boardId: string) =>
+  useQuery({ queryKey: queryKeys.skillSearches(boardId), queryFn: () => api.listSkillSearches(boardId) })
 
 export const useTicketActivity = (ticketId: string) =>
   useQuery({ queryKey: queryKeys.activity(ticketId), queryFn: () => api.listActivity(ticketId) })

@@ -2181,6 +2181,15 @@ export interface SkillSettings {
   deepScan: boolean
 }
 
+/** A newer version of a skill that wasn't taken, as its scan wasn't a complete `SAFE`. The skill stays as it was. */
+export interface SkippedUpdate extends Pick<
+  SkillScan,
+  'verdict' | 'score' | 'complete' | 'error' | 'scannedAt' | 'findings'
+> {
+  ref: string
+  contentHash: string
+}
+
 export interface SkillFile {
   path: string
   size: number
@@ -2212,13 +2221,41 @@ export interface Skill {
   /** Why fetching or scanning it last failed. */
   error: string | null
   rescanRequestedAt: string | null
+  /** The newest commit of its repository that a loop has looked at for a newer version. */
+  remoteHead: string | null
+  /** When a loop last looked for a newer version, also if that failed (see `error`). */
+  checkedAt: string | null
+  /** When a person asked for that, while no loop has done it. */
+  updateRequestedAt: string | null
+  /** When a newer version last replaced the one before. */
+  replacedAt: string | null
+  skippedUpdate: SkippedUpdate | null
   createdAt: string
   updatedAt: string
 }
 
+/** How long a skill isn't checked for a newer version again. */
+export const SKILL_CHECK_HOURS = 24
+
+/**
+ * Whether a person can have a skill checked for a newer version: one that was fetched and isn't blocked, and not within
+ * `SKILL_CHECK_HOURS` of the last time, unless something failed.
+ */
+export const canCheckSkill = (
+  { status, ref, checkedAt, error }: Pick<Skill, 'status' | 'ref' | 'checkedAt' | 'error'>,
+  now = Date.now(),
+) =>
+  ref !== null &&
+  status !== 'blocked' &&
+  (checkedAt === null || error !== null || now - Date.parse(checkedAt) >= SKILL_CHECK_HOURS * 60 * 60 * 1000)
+
+/** Findings as the library lists them: counted by severity. */
+type Counted<T extends { findings: SkillFinding[] }> = Omit<T, 'findings'> & { findingCounts: Record<string, number> }
+
 /** A skill as the library lists it: without its text, and with its findings counted by severity. */
-export interface SkillSummary extends Omit<Skill, 'skillMd' | 'scan'> {
-  scan: (Omit<SkillScan, 'findings'> & { findingCounts: Record<string, number> }) | null
+export interface SkillSummary extends Omit<Skill, 'skillMd' | 'scan' | 'skippedUpdate'> {
+  scan: Counted<SkillScan> | null
+  skippedUpdate: Counted<SkippedUpdate> | null
   /** The boards whose tickets got it, leaving out archived ones. */
   boards: { id: string; name: string }[]
   ticketCount: number

@@ -13,7 +13,10 @@ import {
   requestSkillSchema,
   scanErrorSchema,
   scanResultSchema,
+  skillCheckedSchema,
   skillSettingsSchema,
+  skillUpdateSchema,
+  skippedUpdateSchema,
 } from '../../shared/schemas.ts'
 import { transaction } from '../db.ts'
 import { actorOf, readJson } from '../http.ts'
@@ -28,6 +31,7 @@ import {
   listSkills,
   listSkillSearches,
   listTicketSkills,
+  recordCheck,
   recordScan,
   recordSkillSearch,
   reportSkill,
@@ -61,9 +65,15 @@ export const skillRoutes = new Hono()
   .patch('/skills/:skillId', async (c) => {
     const id = c.req.param('skillId')
     const body = await readJson(c, anyObject)
-    if ('enabled' in body || 'allow' in body || 'rescan' in body) {
+    if ('enabled' in body || 'allow' in body || 'rescan' in body || 'checkUpdate' in body) {
       const change = changeSkillSchema.parse(body)
       return c.json(transaction(() => changeSkill(id, change, actorOf(c))))
+    }
+    if ('checked' in body || 'skippedUpdate' in body || 'remoteHead' in body) {
+      const schema =
+        'checked' in body ? skillCheckedSchema : 'skippedUpdate' in body ? skippedUpdateSchema : skillUpdateSchema
+      const check = schema.parse(body)
+      return c.json(transaction(() => recordCheck(id, check)))
     }
     const result = 'error' in body ? scanErrorSchema.parse(body) : scanResultSchema.parse(body)
     return c.json(transaction(() => recordScan(id, result)))

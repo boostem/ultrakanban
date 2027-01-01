@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Checks that the loop fetches and scans the skills people ask for, and scans them again, against a real board server with
-# a fake `skills` CLI, GitHub and SkillSpector: bash scripts/agent-loop/skill-requests-test.sh (after npm install)
+# Checks that the loop fetches and scans the skills people ask for, scans them again, and replaces them with newer versions,
+# against a real board server with a fake `skills` CLI, GitHub and SkillSpector: bash scripts/agent-loop/skill-requests-test.sh (after npm install)
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -23,7 +23,7 @@ check() {
 KANBAN=
 for _ in 1 2 3 4 5; do
   port=$((20000 + RANDOM % 20000))
-  ULTRAKANBAN_DB=:memory: ULTRAKANBAN_ATTACHMENTS=$tmp/attachments PORT=$port \
+  ULTRAKANBAN_DB=$tmp/board.db ULTRAKANBAN_ATTACHMENTS=$tmp/attachments PORT=$port \
     "$repo/node_modules/.bin/tsx" "$repo/server/index.ts" >"$tmp/server.log" 2>&1 &
   server=$!
   for _ in {1..100}; do
@@ -40,7 +40,7 @@ if [[ -z $KANBAN ]]; then echo "FAIL the board server doesn't start: $(cat "$tmp
 api() {
   curl -sf -X "$1" "$KANBAN/api$2" -H 'Content-Type: application/json' -H "X-Actor: ${4:-someone}" ${3:+-d "$3"}
 }
-BOARD=$(api POST /boards '{"name": "Skills"}' | jq -er .id) || exit 1
+BOARD=$(api POST /boards '{"name": "Skills", "columns": ["Todo"]}' | jq -er .id) || exit 1
 # finds <true|false>: the board's "Find skills for use cases".
 finds() { api PATCH "/boards/$BOARD" "{\"agentFindSkills\": $1}" >/dev/null && refresh_board; }
 # add <skillId>: asks for a skill by hand, setting $id.
@@ -81,6 +81,7 @@ if [[ \$1 == --version ]]; then echo "SkillSpector v99.0.0"; exit; fi
 args=\$*
 while [[ \$1 != --output ]]; do shift; done
 if [[ " \$args " != *" --no-llm "* ]]; then echo read >>"$tmp/reads" && cp "$tmp/deep-report" "\$2" && exit 0; fi
+echo scan >>"$tmp/scans"
 [[ ! -e "$tmp/report" ]] || cp "$tmp/report" "\$2"
 exit "\$(cat "$tmp/exit")"
 STUB
@@ -107,14 +108,14 @@ downloads() { [[ -e $tmp/downloads ]] && paste -sd , "$tmp/downloads"; }
 
 # --- The loop ---
 
-AGENT=claude LOOP_ACTOR=claude-loop STATE_DIR=$tmp/state SKILLS_DIR=$tmp/skills
+AGENT=claude LOOP_ACTOR=claude-loop worker=claude/opus/high STATE_DIR=$tmp/state SKILLS_DIR=$tmp/skills
 # shellcheck source=board.sh
 source "$here/board.sh"
 # shellcheck source=skills.sh
 source "$here/skills.sh"
 # fulfil: a round's look at the requests, with what it logs in $tmp/log.
 fulfil() {
-  rm -f "$tmp/downloads"
+  rm -f "$tmp/downloads" "$tmp/scans"
   refresh_board
   fulfil_skills >"$tmp/log" 2>&1
 }
@@ -219,6 +220,151 @@ rm "$(model_pause_file haiku)"
 fulfil
 check "and is then made" "$(scan_is)" "active SAFE true true null"
 deep_scans false
+
+# --- Newer versions ---
+
+# What checking costs: "git HEAD" is an ls-remote, "npx" a download, and then the scans.
+cost() { echo "$(downloads)/$(cat "$tmp/scans" 2>/dev/null | wc -l)"; }
+# a_day_later: every skill was last checked more than 24 hours ago.
+a_day_later() {
+  node --disable-warning=ExperimentalWarning -e 'const { DatabaseSync } = require("node:sqlite")
+    const db = new DatabaseSync(process.argv[1], { timeout: 5000 })
+    db.prepare("UPDATE skills SET checked_at = ?").run(new Date(Date.now() - 25 * 3600e3).toISOString())' "$tmp/board.db"
+}
+check_update() { api PATCH "/skills/$id" '{"checkUpdate": true}' >/dev/null; }
+new_ticket() { api POST "/boards/$1/tickets" "{\"title\": \"$2\"}" | jq -er .id; }
+# given: a ticket gets the skill from the library, as the finder gives it, and its run is about to start.
+given() {
+  rm -f "$tmp/downloads" "$tmp/scans"
+  {
+    skill_finder "$ticket" skill_link "$ticket" "$id" ""
+    sync_skills "$ticket"
+  } >"$tmp/log" 2>&1
+}
+says() { grep -c "$1" "$SKILLS_DIR/$id/SKILL.md" 2>/dev/null; }
+
+ticket=$(new_ticket "$BOARD" "Mine")
+other_board=$(api POST /boards '{"name": "Other", "columns": ["Todo"]}' | jq -er .id)
+api PATCH "/boards/$other_board" '{"agentFindSkills": true}' >/dev/null
+theirs=$(new_ticket "$other_board" "Theirs")
+
+publish current "First." && scans_as SAFE && add current && fulfil
+first=$(head_of)
+check "a skill just fetched counts as checked" "$(field '"\(.remoteHead) \(.checkedAt != null)"')" "$first true"
+given
+check "so a ticket that gets it costs nothing" "$(cost)" "/0"
+a_day_later && given
+check "an unchanged repository costs one ls-remote" "$(cost)" "git HEAD/0"
+check "and the run gets the skill" "${skills_offered[*]}" "$id"
+given
+check "once in 24 hours" "$(cost)" "/0"
+
+publish unrelated "Another skill." && a_day_later && given
+check "a changed repository with the same skill costs one fetch and no scan" "$(cost)" "git HEAD,npx current/0"
+check "and its newest commit is recorded" "$(field '"\(.remoteHead) \(.ref) \(.replacedAt)"')" "$(head_of) $first null"
+a_day_later && given
+check "so that the next check is an ls-remote again" "$(cost)" "git HEAD/0"
+
+# A SAFE one.
+publish current "Second." && a_day_later
+api POST "/tickets/$theirs/skills" "{\"skill\": \"$id\"}" claude-loop >/dev/null
+given
+check "a newer version costs one fetch and one scan" "$(cost)" "git HEAD,npx current/1"
+check "one that scans SAFE replaces the skill, which stays active" \
+  "$(field '"\(.status) \(.ref) \(.remoteHead) \(.replacedAt != null) \(.skillMd | test("Second"))"')" \
+  "active $(head_of) $(head_of) true true"
+check "and the copy, before this very run" "$(says Second) ${skills_offered[*]}" "1 $id"
+check "which is the library's content" "$(skill_copy_ok "$id" "$(field .contentHash)" && echo same)" same
+rm -f "$tmp/downloads" "$tmp/scans"
+sync_skills "$theirs" >/dev/null 2>&1
+check "another board's run has it too, with nothing fetched" "$(cost) ${skills_offered[*]}" "/0 $id"
+(
+  SKILLS_DIR=$tmp/elsewhere
+  sync_skills "$theirs" >/dev/null 2>&1
+  check "a loop on another machine fetches that version before its run" "$(cost) $(says Second)" "git $(head_of)/1 1"
+  exit $fail
+) || fail=1
+check "nothing is left in the state directory" "$(leftovers)" 0
+
+# One that isn't.
+taken=$(head_of) hash=$(field .contentHash)
+publish current "Third." && a_day_later && scans_as CAUTION && given
+check "one that scans CAUTION is not taken" "$(cost) $(field '"\(.status) \(.ref) \(.contentHash) \(.scan.verdict)"')" \
+  "git HEAD,npx current/1 active $taken $hash SAFE"
+check "the run gets the current version" "$(says Second) ${skills_offered[*]}" "1 $id"
+check "what was skipped is stored" \
+  "$(field '"\(.skippedUpdate | "\(.ref) \(.verdict) \(.score) \(.complete)") \(.remoteHead) \(.error)"')" \
+  "$(head_of) CAUTION 10 true $(head_of) null"
+a_day_later && given
+check "and the same commit isn't fetched again" "$(cost)" "git HEAD/0"
+scans_as SAFE && jq '.analysis_completeness.is_complete = false' "$tmp/report" >"$tmp/partial" && mv "$tmp/partial" "$tmp/report"
+publish current "Fourth." && a_day_later && given
+check "nor is one whose scan is incomplete" "$(says Second) $(field '"\(.contentHash) \(.skippedUpdate.complete)"')" \
+  "1 $hash false"
+publish current "Fifth." && a_day_later && scans_as SAFE && given
+check "a later one that scans SAFE is, and clears what was skipped" \
+  "$(says Fifth) $(field '"\(.status) \(.skippedUpdate)"')" "1 active null"
+
+# What goes wrong.
+publish current "Sixth." && a_day_later && scans_as broken && given
+check "a scan that fails leaves the skill in use, and says why" \
+  "$(says Fifth) ${skills_offered[*]} $(field '"\(.status) \(.error | test("the scan failed")) \(.skippedUpdate)"')" \
+  "1 $id active true null"
+given
+check "and isn't tried again the same day" "$(cost)" "/0"
+mv "$tmp/github" "$tmp/gone" && a_day_later && given
+check "without GitHub the run has the skill as it is" "$(cost) $(says Fifth) ${skills_offered[*]}" "git HEAD/0 1 $id"
+mv "$tmp/gone" "$tmp/github"
+a_day_later && SKILL_FIND_TIMEOUT=300 && skill_deadline=$((SECONDS + 10))
+rm -f "$tmp/downloads" && skill_update "$id" >/dev/null 2>&1
+check "with little of the finder's time left, it waits for the next ticket" "$(cost)" "/0"
+unset skill_deadline
+
+
+# With the deep scan on.
+deep_scans true
+scans_as SAFE && reads_as SAFE && given
+check "a newer version that Claude finds safe too replaces the skill" \
+  "$(says Sixth) $(field '"\(.status) \(.scan.llm)"')" "1 active true"
+publish current "Deeper." && reads_as SAFE 0 && a_day_later && given
+check "when Claude can't be used for the deep scan, the check failed and skips nothing" \
+  "$(cost) $(says Sixth) $(field '"\(.status) \(.error | test("checks by Claude failed")) \(.skippedUpdate)"')" \
+  "git HEAD,npx current/1 1 active true null"
+a_day_later && echo $(($(date +%s) + 600)) >"$(model_pause_file haiku)" && given
+check "while its usage is out, the newer version waits" "$(cost) ${skills_offered[*]}" "git HEAD/0 $id"
+rm "$(model_pause_file haiku)"
+reads_as CAUTION && given
+check "one that Claude finds unsafe is not taken" \
+  "$(cost) $(says Sixth) $(field '"\(.status) \(.skippedUpdate.verdict)"')" "git HEAD,npx current/1 1 active CAUTION"
+deep_scans false
+publish unrelated "Another change."
+
+# What a person asks for.
+scans_as SAFE && a_day_later && check_update && fulfil
+check "\"Check for update\" is served once a round" \
+  "$(cost) $(says Deeper) $(field '"\(.updateRequestedAt) \(.error)"')" "git HEAD,npx current/1 1 null null"
+fulfil
+check "and then done" "$(cost)" "/0"
+publish current "Seventh." && a_day_later
+api POST /skills '{"source": "owner/repo", "skillId": "current"}' >/dev/null && fulfil
+check "adding a skill the library has checks it too" "$(cost) $(says Seventh)" "git HEAD,npx current/1 1"
+
+publish current "Eighth." && a_day_later && check_update
+api PATCH "/skills/$id" '{"enabled": false}' >/dev/null && fulfil
+check "a skill that is off is replaced and stays off" "$(field '"\(.status) \(.skillMd | test("Eighth"))"')" "disabled true"
+
+publish shaky "First." && scans_as CAUTION && add shaky && fulfil
+publish shaky "Second." && a_day_later && scans_as SAFE && check_update && fulfil
+check "a held one whose newer version scans SAFE is active, and placed" "$(field .status) $(says Second)" "active 1"
+
+publish shaky "Third." && a_day_later && check_update
+touch "$tmp/slow" && rm -f "$tmp/downloads" "$tmp/scans"
+refresh_board
+fulfil_skills >/dev/null 2>&1 &
+fulfil_skills >/dev/null 2>&1 &
+wait $(jobs -p | grep -vx "$server")
+rm "$tmp/slow"
+check "two loops at once check a skill once" "$(cost) $(says Third)" "git HEAD,npx shaky/1 1"
 
 # --- What stops a request ---
 

@@ -161,8 +161,8 @@ describe('reporting a scanned skill', () => {
       report({ ticketId: ticket.id, query: 'postgres', status: 'held', allowedBy: 'me' }),
     )
     assert.equal(status, 201)
-    const { id, createdAt, updatedAt, ...rest } = body
-    assert.ok(id && createdAt && updatedAt)
+    const { id, createdAt, updatedAt, checkedAt, ...rest } = body
+    assert.ok(id && createdAt && updatedAt && checkedAt)
     assert.deepEqual(rest, {
       ...result(),
       source: 'acme/skills',
@@ -173,6 +173,10 @@ describe('reporting a scanned skill', () => {
       addedBy: LOOP,
       error: null,
       rescanRequestedAt: null,
+      remoteHead: 'abc123',
+      updateRequestedAt: null,
+      replacedAt: null,
+      skippedUpdate: null,
       tickets: [{ id: ticket.id, number: ticket.number, title: 'A', board: { id: boardId, name: 'Test' } }],
     })
     assert.deepEqual((await call('GET', `/skills/${id}`)).body, body)
@@ -377,7 +381,13 @@ describe('changing a skill', () => {
     await call('PATCH', `/boards/${boardId}`, { agentName: 'bot' }, PERSON)
     const { id } = await add(caution)
     for (const agent of [...AGENTS, 'bot', 'bot-loop']) {
-      for (const change of [{ enabled: false }, { enabled: true }, { allow: true }, { rescan: true }]) {
+      for (const change of [
+        { enabled: false },
+        { enabled: true },
+        { allow: true },
+        { rescan: true },
+        { checkUpdate: true },
+      ]) {
         const { status, body } = await patch(id, change, agent)
         assert.deepEqual([status, errorCode(body)], [403, 'person_only'], `${agent} ${JSON.stringify(change)}`)
       }
@@ -443,6 +453,174 @@ describe('a deep scan that did not finish', () => {
   test('is the only reason to scan a held skill unasked', async () => {
     const skill = await add({ scan: scan({ verdict: 'CAUTION' }) })
     assert.equal(errorCode((await patch(skill.id, result(), LOOP)).body), 'no_scan_requested')
+  })
+})
+
+describe('keeping a skill current', () => {
+  const caution = { scan: scan({ verdict: 'CAUTION' }) }
+  /** As if it was last checked more than a day ago. */
+  const due = (id: string) => sql.run("UPDATE skills SET checked_at = '2026-12-01T00:00:00.000Z' WHERE id = ?", id)
+  const addDue = async (overrides: Record<string, unknown> = {}) => {
+    const skill = await add(overrides)
+    due(skill.id)
+    return skill
+  }
+  const newer = (overrides: Record<string, unknown> = {}) => ({
+    ...result({ ref: 'def456', contentHash: 'hash-2', name: 'Postgres 2', ...overrides }),
+    remoteHead: 'head-2',
+  })
+  const skipped = (overrides: Record<string, unknown> = {}) => ({
+    remoteHead: 'head-2',
+    skippedUpdate: {
+      ref: 'def456',
+      contentHash: 'hash-2',
+      verdict: 'CAUTION',
+      score: 40,
+      complete: true,
+      scannedAt: '2027-01-02T10:00:00.000Z',
+      findings: [{ ...finding, finding: 'x'.repeat(400) }],
+      ...overrides,
+    },
+  })
+
+  test('a skill just fetched is current', async () => {
+    const found = await add()
+    const { body: asked } = await call<SkillDetail>('POST', '/skills', { source: 'acme/skills', skillId: 'b' }, PERSON)
+    assert.deepEqual([asked.remoteHead, asked.checkedAt], [null, null])
+    const fetched = (await patch(asked.id, result(), LOOP)).body
+    for (const skill of [found, fetched]) {
+      assert.equal(skill.remoteHead, 'abc123')
+      assert.ok(skill.checkedAt)
+      assert.deepEqual([skill.updateRequestedAt, skill.replacedAt, skill.skippedUpdate], [null, null, null])
+    }
+    await patch(found.id, { rescan: true })
+    due(found.id)
+    const rescanned = (await patch(found.id, result({ ref: 'older' }), LOOP)).body
+    assert.deepEqual(
+      [rescanned.remoteHead, rescanned.checkedAt],
+      ['abc123', '2026-12-01T00:00:00.000Z'],
+      'a rescan is no check',
+    )
+  })
+
+  test('a person asks for a check, at most once a day unless it failed', async () => {
+    const { id } = await add()
+    const early = await patch(id, { checkUpdate: true })
+    assert.deepEqual([early.status, errorCode(early.body)], [409, 'checked_recently'])
+    due(id)
+    assert.ok((await patch(id, { checkUpdate: true })).body.updateRequestedAt)
+    const failed = (await patch(id, { checked: { error: 'Offline' } }, LOOP)).body
+    assert.deepEqual(
+      [failed.status, failed.error, failed.updateRequestedAt, failed.remoteHead],
+      ['active', 'Offline', null, 'abc123'],
+    )
+    assert.equal((await patch(id, { checkUpdate: true })).status, 200, 'asked again after a failure')
+    const checked = (await patch(id, { checked: { remoteHead: 'head-2' } }, LOOP)).body
+    assert.deepEqual(
+      [checked.error, checked.updateRequestedAt, checked.remoteHead, checked.ref, checked.replacedAt],
+      [null, null, 'head-2', 'abc123', null],
+    )
+    assert.ok(checked.checkedAt! > '2027')
+  })
+
+  test('adding one the library has asks for a check too, when it is due', async () => {
+    const { id } = await add()
+    const again = () =>
+      call<SkillDetail>('POST', '/skills', { source: 'acme/skills', skillId: 'postgres' }, PERSON).then(
+        ({ body }) => body.updateRequestedAt,
+      )
+    assert.equal(await again(), null)
+    due(id)
+    const asked = await again()
+    assert.ok(asked)
+    assert.equal(await again(), asked, 'asked once')
+  })
+
+  test('a newer version that scans SAFE replaces the skill', async () => {
+    const { id } = await addDue()
+    await patch(id, skipped(), LOOP)
+    const { status, body } = await patch(id, newer(), LOOP)
+    assert.equal(status, 200)
+    assert.deepEqual(
+      [body.status, body.ref, body.contentHash, body.name, body.remoteHead, body.skippedUpdate],
+      ['active', 'def456', 'hash-2', 'Postgres 2', 'head-2', null],
+    )
+    assert.ok(body.replacedAt)
+  })
+
+  test('only a complete SAFE one does', async () => {
+    const { id } = await addDue()
+    for (const bad of [caution, { scan: scan({ complete: false }) }, { scan: scan({ verdict: 'DO_NOT_INSTALL' }) }]) {
+      const { status, body } = await patch(id, newer(bad), LOOP)
+      assert.deepEqual([status, errorCode(body)], [409, 'update_not_safe'])
+    }
+    const { body } = await call<SkillDetail>('GET', `/skills/${id}`)
+    assert.deepEqual([body.status, body.contentHash, body.replacedAt], ['active', 'hash-1', null])
+  })
+
+  test('the status is decided again: held becomes active, off stays off, and an override is dropped', async () => {
+    const held = await addDue(caution)
+    assert.equal(held.status, 'held')
+    assert.equal((await patch(held.id, newer(), LOOP)).body.status, 'active')
+    const off = await addDue({ skillId: 'off' })
+    await patch(off.id, { enabled: false })
+    const replaced = (await patch(off.id, newer(), LOOP)).body
+    assert.deepEqual([replaced.status, replaced.contentHash], ['disabled', 'hash-2'])
+    assert.equal((await patch(off.id, { enabled: true })).body.status, 'active')
+    const allowed = await addDue({ ...caution, skillId: 'allowed' })
+    await patch(allowed.id, { allow: true })
+    const { body } = await patch(allowed.id, newer(), LOOP)
+    assert.deepEqual([body.status, body.allowedBy], ['active', null])
+  })
+
+  test('one that is not taken is noted beside the skill, which stays as it is', async () => {
+    const { id } = await addDue()
+    const { body } = await patch(id, skipped(), LOOP)
+    assert.deepEqual(
+      [body.status, body.ref, body.contentHash, body.remoteHead],
+      ['active', 'abc123', 'hash-1', 'head-2'],
+    )
+    assert.equal(body.scan?.verdict, 'SAFE')
+    assert.deepEqual([body.skippedUpdate?.verdict, body.skippedUpdate?.ref], ['CAUTION', 'def456'])
+    assert.equal(body.skippedUpdate?.findings[0].finding.length, 300)
+    const [listed] = (await call<SkillSummary[]>('GET', '/skills')).body
+    assert.deepEqual(listed.skippedUpdate?.findingCounts, { HIGH: 1 })
+    assert.equal('findings' in listed.skippedUpdate!, false)
+    const unchanged = (await patch(id, { checked: { remoteHead: 'head-2' } }, LOOP)).body
+    assert.ok(unchanged.skippedUpdate, 'still the newest version')
+    const reverted = (await patch(id, { checked: { remoteHead: 'head-3' } }, LOOP)).body
+    assert.equal(reverted.skippedUpdate, null, 'the library has the newest version again')
+  })
+
+  test('is not for a skill that is blocked or was never fetched', async () => {
+    const blocked = await addDue({ scan: scan({ verdict: 'DO_NOT_INSTALL' }) })
+    const byHand = { source: 'acme/skills', skillId: 'new' }
+    const { body: requested } = await call<SkillDetail>('POST', '/skills', byHand, PERSON)
+    for (const { id } of [blocked, requested]) {
+      const attempts = [
+        await patch(id, { checkUpdate: true }),
+        await patch(id, newer(), LOOP),
+        await patch(id, { checked: { remoteHead: 'x' } }, LOOP),
+      ]
+      for (const { status, body } of attempts) {
+        assert.deepEqual([status, errorCode(body)], [409, 'skill_not_checkable'])
+      }
+    }
+    const again = { source: 'acme/skills', skillId: 'postgres' }
+    assert.equal((await call<SkillDetail>('POST', '/skills', again, PERSON)).body.updateRequestedAt, null)
+  })
+
+  test('turns down a bad report', async () => {
+    const { id } = await addDue()
+    const bad = [
+      { checked: {} },
+      { checked: { remoteHead: '' } },
+      { checked: { remoteHead: 'a', error: 'b' } },
+      { skippedUpdate: skipped().skippedUpdate },
+      { ...skipped(), skippedUpdate: {} },
+      { remoteHead: 'a' },
+    ]
+    for (const body of bad) assert.equal((await patch(id, body, LOOP)).status, 400, JSON.stringify(body))
   })
 })
 
@@ -737,6 +915,7 @@ test('every write publishes a change of the boards concerned', async () => {
   assert.deepEqual(await changed(() => link(theirs.id, id)), [board.id])
   assert.deepEqual(await changed(() => patch(id, { rescan: true })), both)
   assert.deepEqual(await changed(() => patch(id, result(), LOOP)), both)
+  assert.deepEqual(await changed(() => patch(id, { checked: { remoteHead: 'x' } }, LOOP)), both)
   const search = { ticketId: theirs.id, query: 'x' }
   assert.deepEqual(await changed(() => call('POST', '/skill-searches', search)), [board.id])
   assert.deepEqual(await changed(() => call('DELETE', `/skills/${id}`, undefined, PERSON)), both)

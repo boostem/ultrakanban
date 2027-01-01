@@ -423,12 +423,14 @@ skill_copy_ok() {
 }
 
 # Tells the library what came of scanning a skill (the scan, a JSON object), which decides its status again:
-# skill_report <skill id> <dir> <commit> <content hash> <scan> [file for the skill as it is then]
+#   skill_report <skill id> <dir> <commit> <content hash> <scan> [file for the skill as it is then] [newest commit]
+# With the repository's newest commit it is a newer version that replaces the skill (see skill_update).
 # Fails when the library didn't take it, with the HTTP status in skill_http (409: another loop reported it first).
 skill_report() {
   # Through a pipe: the text and the findings can be more than an argument holds.
-  skill_http=$(skill_meta "$2" | jq -c --arg ref "$3" --arg hash "$4" --slurpfile scan <(printf '%s' "$5") \
-    '. + {ref: $ref, contentHash: $hash, scan: $scan[0]}' |
+  skill_http=$(skill_meta "$2" | jq -c --arg ref "$3" --arg hash "$4" --arg head "${7:-}" \
+    --slurpfile scan <(printf '%s' "$5") \
+    '. + {ref: $ref, contentHash: $hash, scan: $scan[0]} + if $head == "" then {} else {remoteHead: $head} end' |
     curl -s -o "${6:-/dev/null}" -w '%{http_code}' -X PATCH "$KANBAN/api/skills/$1" -H 'Content-Type: application/json' \
       -H "X-Actor: $LOOP_ACTOR" --data-binary @-)
   [[ $skill_http == 200 ]] && return
@@ -588,9 +590,9 @@ prune_skills() (
 
 # --- Skills people asked for ---
 #
-# A person adds a skill by hand, which the library has as `requested`, or asks for one to be scanned again. The loops of
-# the boards that find skills see to both, one at a time, each holding $SKILLS_DIR/.lock from reading the skill to placing
-# it, so that two loops don't both fetch it.
+# A person adds a skill by hand, which the library has as `requested`, or asks for one to be scanned again or checked for a
+# newer version (see skill_update). The loops of the boards that find skills see to these, one at a time. For the first
+# two they hold $SKILLS_DIR/.lock from reading the skill to placing it, so that two loops don't both fetch it.
 
 # Whether a skill of the library waits for a loop, as jq. One whose request failed waits for a person instead, who drops
 # its `error` by asking again. The board drops `rescanRequestedAt` once a scan, or why there is none, is reported.
@@ -598,15 +600,21 @@ SKILL_PENDING='def pending: (.status == "requested" and .error == null) or .resc
 
 # Fetches and scans what is waiting. The loop calls it once per round.
 fulfil_skills() {
-  local id ids=()
+  local id ids=() skills skill_deadline
   board | jq -e .board.agentFindSkills >/dev/null 2>&1 || return 0
+  skills=$(get /skills) || return 0
   # The oldest first.
-  mapfile -t ids < <(get /skills | jq -r "$SKILL_PENDING reverse[] | select(pending) | .id" 2>/dev/null)
+  mapfile -t ids < <(jq -r "$SKILL_PENDING reverse[] | select(pending) | .id" <<<"$skills" 2>/dev/null)
   # They wait for Claude usage to be back, rather than end up held for want of a deep scan.
-  if ((${#ids[@]})) && skill_reader_out && skill_deep_on; then return 0; fi
+  if ((${#ids[@]})) && skill_reader_out && skill_deep_on; then ids=(); fi
   for id in ${ids[@]+"${ids[@]}"}; do
     skill_id_ok "$id" && skill_fulfil "$id"
   done
+  mapfile -t ids < <(jq -r 'reverse[] | select(.updateRequestedAt != null) | .id' <<<"$skills" 2>/dev/null)
+  # Together they get the time that finding skills for a ticket gets. What isn't checked by then is in a later round.
+  skill_deadline=$((SECONDS + SKILL_FIND_TIMEOUT))
+  for id in ${ids[@]+"${ids[@]}"}; do skill_update "$id"; done
+  return 0
 }
 
 # Puts why a skill couldn't be fetched or scanned on it: skill_failed <skill id> <reason>
@@ -624,8 +632,9 @@ skill_failed() {
 skill_fulfil() (
   id=$1
   mkdir -p "$SKILLS_DIR" "$STATE_DIR/tmp" && exec 7>"$SKILLS_DIR/.lock" || exit 1
-  # Perhaps another loop is at this very skill: the next round will see, without holding this one up.
-  flock -n 7 || exit 0
+  # Perhaps another loop is at this very skill: the next round will see, without holding this one up. Nor while one may be
+  # replacing it with a newer version, which the scan of this one would then undo.
+  flock -n 7 && exec 9>"$SKILLS_DIR/.$id.lock" && flock -n 9 || exit 0
   # Read again with the lock held: another loop may have done it since the list was read.
   skill=$(get "/skills/$id") && jq -e "$SKILL_PENDING pending" <<<"$skill" >/dev/null || exit 0
   IFS=$'\t' read -r source name ref < <(jq -r '[.source, .skillId, .ref // "-"] | @tsv' <<<"$skill")
@@ -644,13 +653,13 @@ skill_fulfil() (
     said=$(sed 's/^skills: //' "$work/errors" 2>/dev/null | tail -n 3 | paste -sd ' ')
     printf '%s' "${said:-$1}"
   }
-  if ! out=$(skill_fetch "$source" "$name" "$ref" 2>"$work/errors" 7>&-); then
+  if ! out=$(skill_fetch "$source" "$name" "$ref" 2>"$work/errors" 7>&- 9>&-); then
     skill_failed "$id" "$(why "it couldn't be fetched")"
     exit 1
   fi
   dir=${out%$'\t'*}
   got=$(skill_hash "$dir")
-  scan=$(skill_scan "$dir" 2>"$work/errors" 7>&-)
+  scan=$(skill_scan "$dir" 2>"$work/errors" 7>&- 9>&-)
   status=$?
   if ! { [[ -n $got ]] && ((status == 0 || status == SKILL_UNREAD)) && [[ $(skill_hash "$dir") == "$got" ]]; }; then
     skill_failed "$id" "$(why "it couldn't be read, or changed while it was scanned")"
@@ -666,6 +675,94 @@ skill_fulfil() (
   log "scanned the skill $name from $source: $(skill_says "$scan"), so it is $status"
   [[ $status != active ]] || skill_put "$dir" "$id"
 )
+
+# --- Newer versions ---
+#
+# A skill of the library is checked for a newer version when a ticket gets it (see skill_finder) or a person asks, at most
+# once in 24 hours. One that scans as a complete SAFE replaces it, for every board and with nobody asked. Otherwise, and
+# whatever goes wrong, the skill is used as it is.
+
+# Whether a skill of the library is to be checked now, as jq. The board sets `checkedAt` with every outcome reported, also
+# a failure, and drops `updateRequestedAt`, which a person's request sets.
+SKILL_DUE='def due: .updateRequestedAt != null or .checkedAt == null or
+  (.checkedAt | sub("\\.[0-9]+"; "") | fromdate) <= now - 86400;'
+
+# Tells the library what came of checking a skill: skill_checked <skill id>, with the change as JSON on its input.
+skill_checked() {
+  local code
+  code=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH "$KANBAN/api/skills/$1" -H 'Content-Type: application/json' \
+    -H "X-Actor: $LOOP_ACTOR" --data-binary @-)
+  [[ $code == 200 ]] || log "can't report the check of the skill $1 (HTTP status $code)"
+}
+
+# Checks a skill for a newer version, if that is due, and takes it if it is safe: skill_update <skill id>. Stays within
+# what is left of skill_deadline. Nothing is fetched while the repository's newest commit is the one last looked at, and
+# nothing is scanned while the skill's content is the same.
+skill_update() (
+  id=$1 dir=''
+  # With little time left it would only fail. It is left for the next time then, as it is when another loop is at it.
+  left=$(skill_time "$SKILL_FIND_TIMEOUT") && ((left * 5 >= SKILL_FIND_TIMEOUT)) && skill_id_ok "$id" || exit 0
+  mkdir -p "$SKILLS_DIR" "$STATE_DIR/tmp" && exec 9>"$SKILLS_DIR/.$id.lock" && flock -n 9 || exit 0
+  skill=$(get "/skills/$id") && jq -e "$SKILL_DUE due" <<<"$skill" >/dev/null 2>&1 || exit 0
+  IFS=$'\t' read -r source name hash known < <(jq -r '[.source, .skillId, .contentHash // "-", .remoteHead // "-"] | @tsv' \
+    <<<"$skill")
+  work=$(mktemp -d "$STATE_DIR/tmp/skill-update.XXXXXX") || exit 0
+  trap '[[ -z $dir ]] || skill_discard "$dir"; rm -rf "$work"' EXIT
+  # Ends the check with why it failed: what was said on the way, or else the given reason.
+  failed() {
+    local said
+    said=$(sed 's/^skills: //' "$work/errors" 2>/dev/null | LC_ALL=C tr -cd '[:print:]\n' | tail -n 3 | paste -sd ' ')
+    log "can't check the skill $name from $source for a newer version: ${said:-$1}"
+    jq -nc --arg error "${said:-$1}" '{checked: {error: $error[:1000]}}' | skill_checked "$id"
+    exit 0
+  }
+  current() { jq -nc --arg head "$head" '{checked: {remoteHead: $head}}' | skill_checked "$id"; }
+
+  left=$(skill_time 30) || exit 0
+  # Not in the checkout, whose git settings could have credentials.
+  head=$(cd "$work" && skill_run "$left" "$work" git ls-remote "https://github.com/$source" HEAD 2>"$work/errors" 9>&- |
+    awk '$2 == "HEAD" { print $1; exit }')
+  [[ $head =~ ^[0-9a-f]{40}$ ]] || failed "GitHub doesn't say what the newest commit of $source is"
+  if [[ $head == "$known" ]]; then
+    current
+    exit 0
+  fi
+
+  # Rather than fail for want of a deep scan, it is left for when Claude usage is back.
+  if skill_reader_out && skill_deep_on; then exit 0; fi
+  skill_scanner_ready || failed "SkillSpector isn't installed on the agent's machine"
+  SKILL_FETCH_TIMEOUT=$(skill_time "$SKILL_FETCH_TIMEOUT") || failed "out of time"
+  out=$(skill_fetch "$source" "$name" 2>"$work/errors" 9>&-) || failed "it couldn't be fetched"
+  dir=${out%$'\t'*}
+  got=$(skill_hash "$dir") || failed "it couldn't be read"
+  if [[ $got == "$hash" ]]; then
+    current
+    exit 0
+  fi
+
+  log "checking a newer version of the skill $name from $source"
+  SKILL_SCAN_TIMEOUT=$(skill_time "$SKILL_SCAN_TIMEOUT") || failed "out of time"
+  # Also when Claude couldn't be used for the deep scan (SKILL_UNREAD), which says nothing of this version.
+  scan=$(skill_scan "$dir" 2>"$work/errors" 9>&-) || failed "it couldn't be scanned"
+  [[ $(skill_hash "$dir") == "$got" ]] || failed "it changed while it was scanned"
+  if jq -e '.verdict == "SAFE" and .complete' <<<"$scan" >/dev/null; then
+    if ! skill_report "$id" "$dir" "${out##*$'\t'}" "$got" "$scan" "$work/skill.json" "$head"; then
+      # 409: it was blocked or deleted meanwhile, and 000: the board can't be reached, so it can't be told either.
+      [[ $skill_http == 409 || $skill_http == 000 ]] || failed "the board didn't take it (HTTP status $skill_http)"
+      exit 0
+    fi
+    status=$(jq -r .status "$work/skill.json")
+    log "the skill $name from $source has a newer version, which scans SAFE and replaces it: it is $status"
+    [[ $status != active ]] || skill_place "$dir" "$id"
+  else
+    log "not taking the newer version of the skill $name from $source, which scans $(skill_says "$scan")"
+    jq -c --arg head "$head" --arg ref "${out##*$'\t'}" --arg hash "$got" '{remoteHead: $head, skippedUpdate:
+      ({verdict, score, complete, error, scannedAt, findings} + {ref: $ref, contentHash: $hash})}' <<<"$scan" | skill_checked "$id"
+  fi
+  exit 0
+)
+
+# --- What a run is told ---
 
 # Sets skills_section to what a ticket's run is told about the skills picked for it, or to nothing when it has none. What
 # it says of a skill is from the scanned copy, not from the library's record.
@@ -798,13 +895,17 @@ skill_got() {
   skill_lines+=("- \`$3\` from \`$2\`: $4")
 }
 
-# Gives the ticket a skill the library has: skill_link <ticket> <skill id> <query, or nothing>.
+# Gives the ticket a skill the library has: skill_link <ticket> <skill id> <query, or nothing>. skill_finder then has it
+# checked for a newer version.
 skill_link() {
   local response
   response=$(post "/tickets/$1/skills" "$(jq -nc --arg skill "$2" --arg query "$3" \
     --arg origin "${skill_origin:-ticket}" \
     '{skill: $skill, origin: $origin} + if $query == "" then {} else {query: $query} end')" "$LOOP_ACTOR")
-  [[ ${response##*$'\n'} == 20[01] ]] && return
+  if [[ ${response##*$'\n'} == 20[01] ]]; then
+    skills_linked+=("$2")
+    return
+  fi
   log "ticket $1: can't give it the library's skill $2 (HTTP status ${response##*$'\n'})"
   return 1
 }
@@ -1091,15 +1192,18 @@ skill_usage() {
   [[ ${response##*$'\n'} == 201 ]] || log "can't record the token usage of finding skills for $1: ${response%$'\n'*}"
 }
 
-# Runs a part of the finder (pick_skills or find_skills) for a ticket within SKILL_FIND_TIMEOUT, then reports its tokens
-# and tells the ticket which skills it got: skill_finder <ticket> <command...>. Always succeeds.
+# Runs a part of the finder (pick_skills or find_skills) for a ticket within SKILL_FIND_TIMEOUT, uses what is left of that
+# to check the library's skills it gave the ticket for a newer version, then reports its tokens and tells the ticket which
+# skills it got: skill_finder <ticket> <command...>. Always succeeds.
 skill_finder() {
   local ticket=$1 skill_deadline=$((SECONDS + SKILL_FIND_TIMEOUT)) skill_calls=() skills_got=() skill_lines=() \
-    skill_answer skill_added skill_verdict skill_unread run_step="Finding skills"
+    skills_linked=() skill_answer skill_added skill_verdict skill_unread id run_step="Finding skills"
   shift
   # The run hasn't started, so nothing else tells the board that the ticket is being worked on.
   heartbeat "$ticket"
   "$@" || log "ticket $ticket: finding skills stopped early"
+  # After the searches, which need the time more.
+  for id in ${skills_linked[@]+"${skills_linked[@]}"}; do skill_update "$id"; done
   skill_usage "$ticket"
   ((${#skill_lines[@]} == 0)) || note "$ticket" "Skills for this ticket, from the skill library:
 

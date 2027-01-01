@@ -600,7 +600,8 @@ run reads when it gets to that part of the work. Runs of other tickets, and plan
   without it, and the loop reports the scan to the library, which decides the skill's status again.
 - A skill that is turned off, blocked or deleted in the library is gone from the next run's prompt, and the loops remove
   its copy in their next round.
-- Finding them: see **Finding skills for a ticket** below. What a scan is: see **Deep scan** below.
+- Finding them: see **Finding skills for a ticket** below. What a scan is: see **Deep scan** below. Keeping them current:
+  see **Newer versions of a skill** below.
 - Once a round, a loop whose board has the setting on also sees to the skills people asked for in the library: one added
   by hand is fetched at its newest commit, one to **Scan again** at the commit the library has. Each is scanned,
   reported (which decides its status) and, if active, placed. One that fails keeps the reason, and a new one waits until
@@ -638,10 +639,11 @@ is asked at any point:
    GitHub, have under 100 installs, or are in the library but not active there are dropped.
 3. A second call of the same kind shortlists the best two or three by name, source and installs. Nothing is downloaded
    before that.
-4. In that order, one at a time: a skill the library has is used as it is. Another is downloaded into quarantine,
-   scanned and recorded. If it scans `SAFE`, the ticket gets it and the rest is never downloaded. If not, it stays in
-   the library as `held` or `blocked`, unused, and the next one is tried. Not when Claude couldn't be used for the deep
-   scan: the next one would fare the same, so the search ends there and a later ticket may make it again.
+4. In that order, one at a time: a skill the library has is used (and checked for a newer version, see below). Another
+   is downloaded into quarantine, scanned and recorded. If it scans `SAFE`, the ticket gets it and the rest is never
+   downloaded. If not, it stays in the library as `held` or `blocked`, unused, and the next one is tried. Not when
+   Claude couldn't be used for the deep scan: the next one would fare the same, so the search ends there and a later
+   ticket may make it again.
 
 A ticket gets at most two skills this way, and a comment says which and where they are from. Every search is kept with its
 outcome, also when it found nothing (`GET /api/skill-searches`, see [Skills](API.md#skills)). The calls' tokens count
@@ -651,6 +653,24 @@ All of it takes at most `SKILL_FIND_TIMEOUT` seconds (default 300). What isn't d
 wrong (skills.sh down, a scan that fails), the run starts without a skill. The calls and the scans run on the machine, also
 for a board that runs its agent in Docker. With another provider's models (`ANTHROPIC_BASE_URL`), the calls need one it
 serves as `haiku`. `SKILL_SEARCH_URL` is where it searches.
+
+**Newer versions of a skill:** a skill in the library is a copy at one commit. When a ticket gets one the library already
+has, the loop checks whether its source has a newer version, before the run and within what is left of
+`SKILL_FIND_TIMEOUT`. Someone can also ask for it with **Check for update** in the skill's details, or by adding the
+skill by hand again; a loop does that in its next round. A skill is checked at most once in 24 hours, and never on a
+schedule:
+
+1. `git ls-remote`, without credentials, tells the repository's newest commit. If that is the one last looked at, this is
+   all.
+2. Otherwise the newest version is downloaded into quarantine. If this skill's content is the same, nothing is scanned.
+3. Other content gets the same scan as a new skill, the deep scan too when that is on. If that is a complete `SAFE`,
+   it replaces the skill for every board, with nobody asked: in the library and in `SKILLS_DIR`, before the run. A
+   skill that was held is used from then on, one that someone turned off stays off.
+4. Anything else isn't taken. The skill stays in use as it is, and the library shows what was skipped and why. The same
+   commit isn't fetched again.
+
+Whatever goes wrong (no network, a scan that fails, Claude can't be used for the deep scan), the run has the skill as it
+is, the skill shows the reason, and the newer version is looked at again a day later. A blocked skill isn't checked.
 
 **A run that asks for a skill:** often the need only shows during the work. So on such a board, each ticket run's system
 prompt says how to ask for one ([`POST /tickets/:ticketId/skill-searches`](API.md#skills)) and then end without

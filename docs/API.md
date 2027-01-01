@@ -1183,6 +1183,7 @@ A ticket's run may use a skill (`usable`) when the ticket got it, it is `active`
 | POST   | `/skills`                           | `{ source, skillId }` alone (a person)                                          | `SkillDetail` (`201`, `requested`; `200` when the library had it) |
 | PATCH  | `/skills/:skillId`                  | one of `{ enabled: boolean }`, `{ allow: true }`, `{ rescan: true }` (a person) | `SkillDetail`                                                     |
 | PATCH  | `/skills/:skillId`                  | `ScanResult` or `{ error }` (the loop)                                          | `SkillDetail`                                                     |
+| PATCH  | `/skills/:skillId`                  | `{ checkUpdate: true }` (a person), or what came of it (the loop, see below)    | `SkillDetail`                                                     |
 | DELETE | `/skills/:skillId`                  | (a person)                                                                      | `204`; every ticket loses it too                                  |
 | GET    | `/tickets/:ticketId/skills`         | `?usable=true`                                                                  | `TicketSkill[]`, in the order it got them                         |
 | POST   | `/tickets/:ticketId/skills`         | `{ skill: id, query?, origin? }` (`origin`: `ticket` by default)                | `TicketSkill` (`201`; `200` when the ticket had it)               |
@@ -1191,16 +1192,17 @@ A ticket's run may use a skill (`usable`) when the ticket got it, it is `active`
 | POST   | `/tickets/:ticketId/skill-searches` | `{ query, reason? }` (the ticket's agent, during a run)                         | `SkillSearch` (`201`), `open` or `done`                           |
 | PATCH  | `/skill-searches/:searchId`         | `{ status: 'done', results?, picked?, outcome? }` (the loop)                    | `SkillSearch`                                                     |
 
-- **Only a person** may turn a skill off or on, use a held one anyway (`allow`), ask for a rescan, add one by hand,
-  delete one, change the library's settings, or turn a board's `agentFindSkills` on: an agent gets `403 person_only`. Agents are told by their
-  `X-Actor`: the name of any board's agent (`claude`), its loop's (`claude-loop`), `agent-supervisor`, or any name of the
-  form `<agent>/<model>/<effort>`.
+- **Only a person** may turn a skill off or on, use a held one anyway (`allow`), ask for a rescan or for a newer
+  version (`checkUpdate`), add one by hand, delete one, change the library's settings, or turn a board's
+  `agentFindSkills` on: an agent gets `403 person_only`. Agents are told by their `X-Actor`: the name of any board's
+  agent (`claude`), its loop's (`claude-loop`), `agent-supervisor`, or any name of the form `<agent>/<model>/<effort>`.
 - **Reporting a scanned skill** (`POST /skills`) records it once per `source` and `skillId`. If the library has it, its
   record stays as it is, and the response shows that one. With a `ticketId`, the ticket gets the skill if it is
   `active`.
 - **Adding one by hand** records a `requested` skill for a loop to fetch; it is not an approval, and the scan decides
   its status as for any other. One the library has is returned as it is, except that for a `requested` one with an
-  `error` the `error` is cleared, so a loop tries again.
+  `error` the `error` is cleared, so a loop tries again. One that was fetched already is checked for a newer version, as
+  with `checkUpdate`, if that is due.
 - **The loops fetch** what is waiting, once a round, each loop whose board has `agentFindSkills` on: a `requested` skill
   without an `error` (at the newest commit) and one with a `rescanRequestedAt` (at its `ref`, so the same content is
   scanned again). While no board has the setting on, both wait. Without SkillSpector on the loop's machine the skill gets
@@ -1210,6 +1212,19 @@ A ticket's run may use a skill (`usable`) when the ticket got it, it is `active`
   or a `held` one with a `scan.error` (a loop tried the deep scan again); for the last two not an `error`. Otherwise it
   is `409 no_scan_requested`. Content with another `contentHash` drops `allowedBy`. An `error` leaves the status and the last
   scan as they are, so a `requested` skill stays `requested`, with its `error`.
+- **A newer version** of a skill is looked for when a ticket gets it or a person asks (`checkUpdate`), at most once in 24
+  hours (`409 checked_recently`; a person can ask again after an `error`), and not for a skill that is `blocked` or was
+  never fetched (`409 skill_not_checkable`). `checkUpdate` sets `updateRequestedAt`, for a loop to see to in its next
+  round. The loop reports one of these, each of which sets `checkedAt` and drops `updateRequestedAt`:
+  - `{ checked: { remoteHead } }`: no newer version. `remoteHead` is the newest commit of the repository; while that
+    stays the same, the next check downloads nothing. If it is another than before, a `skippedUpdate` is dropped: the
+    library has the newest version again.
+  - `{ checked: { error } }`: the check failed. The skill stays as it is, with the `error`.
+  - `ScanResult` with `{ remoteHead }`: the newer version replaces the skill for every board, with nobody asked, and its
+    `status` is decided again (`held` becomes `active`, `disabled` stays). It sets `replacedAt` and drops `skippedUpdate`
+    and `allowedBy`. Only for a complete `SAFE` scan (`409 update_not_safe`).
+  - `{ remoteHead, skippedUpdate }`: the newer version isn't taken, as its scan said anything else. The skill, its
+    status and its scan stay as they are.
 - `allow` is for a `held` skill only (`409 skill_not_held`), linking for an `active` one (`409 skill_not_active`).
 - The first 50 `findings` of a scan are kept, each `finding` cut to 300 characters: send the worst first.
 - A search's `picked` is the id of the skill taken. Searches are kept when their ticket or skill is deleted.
@@ -1253,6 +1268,17 @@ interface SkillScan {
   }[]
 }
 
+interface SkippedUpdate {
+  ref: string
+  contentHash: string
+  verdict: 'SAFE' | 'CAUTION' | 'DO_NOT_INSTALL' // SAFE only with an incomplete scan
+  score: number
+  complete: boolean
+  error: string | null // why its deep scan didn't finish
+  scannedAt: string
+  findings: SkillScan['findings'] // cut like a scan's
+}
+
 interface Skill {
   id: string
   name: string
@@ -1270,6 +1296,11 @@ interface Skill {
   addedBy: string
   error: string | null // why fetching or scanning it last failed
   rescanRequestedAt: string | null
+  remoteHead: string | null // the newest commit of its repository that was looked at
+  checkedAt: string | null // when a newer version was last looked for, also if that failed
+  updateRequestedAt: string | null // a person asked for that, and no loop has done it yet
+  replacedAt: string | null // when a newer version last replaced the one before
+  skippedUpdate: SkippedUpdate | null // the newer version that wasn't taken
   createdAt: string
   updatedAt: string
 }
@@ -1282,8 +1313,9 @@ interface SkillSettings {
   deepScan: boolean // for every board; true until a person turns it off
 }
 
-interface SkillSummary extends Omit<Skill, 'skillMd' | 'scan'> {
+interface SkillSummary extends Omit<Skill, 'skillMd' | 'scan' | 'skippedUpdate'> {
   scan: (Omit<SkillScan, 'findings'> & { findingCounts: Record<string, number> }) | null // counted by severity
+  skippedUpdate: (Omit<SkippedUpdate, 'findings'> & { findingCounts: Record<string, number> }) | null
   boards: { id: string; name: string }[] // whose tickets got it, without archived ones
   ticketCount: number
 }

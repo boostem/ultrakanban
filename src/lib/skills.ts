@@ -1,5 +1,14 @@
 /** What the Skills list makes of the library (see `Skill`): its groups, what can be done with a skill, and its wording. */
-import type { Skill, SkillFinding, SkillScan, SkillSearch, SkillStatus, SkillSummary } from '@shared/domain'
+import {
+  canCheckSkill,
+  type Skill,
+  type SkillDetail,
+  type SkillFinding,
+  type SkillScan,
+  type SkillSearch,
+  type SkillStatus,
+  type SkillSummary,
+} from '@shared/domain'
 import { plural } from './format'
 
 export type SkillGroupId = 'used' | 'library' | 'held' | 'disabled' | 'blocked' | 'requested'
@@ -66,17 +75,23 @@ export function parseSkillSource(text: string): { source: string; skillId: strin
   return fits && SOURCE.test(source) && SKILL_NAME.test(skillId) ? { source, skillId } : null
 }
 
-/** Whether a loop has yet to fetch or scan the skill: a new one, until that failed, or one a person wants rescanned. */
+/**
+ * Whether a loop has yet to see to the skill: a new one, until fetching it failed, or one a person wants rescanned or
+ * checked for a newer version.
+ */
 export const awaitsLoop = ({
   status,
   error,
   rescanRequestedAt,
-}: Pick<Skill, 'status' | 'error' | 'rescanRequestedAt'>) =>
-  rescanRequestedAt !== null || (status === 'requested' && error === null)
+  updateRequestedAt,
+}: Pick<Skill, 'status' | 'error' | 'rescanRequestedAt' | 'updateRequestedAt'>) =>
+  rescanRequestedAt !== null || updateRequestedAt !== null || (status === 'requested' && error === null)
 
 /** What to tell who added a skill by hand: `before` is the library's record of it, if it had one. */
 export function addedNote(
-  skill: Pick<Skill, 'name' | 'status' | 'error'> & { scan: Pick<SkillScan, 'verdict' | 'complete' | 'error'> | null },
+  skill: Pick<Skill, 'name' | 'status' | 'error' | 'updateRequestedAt'> & {
+    scan: Pick<SkillScan, 'verdict' | 'complete' | 'error'> | null
+  },
   before: Pick<Skill, 'error'> | undefined,
 ): string {
   const name = `“${skill.name}”`
@@ -85,30 +100,44 @@ export function addedNote(
     return before.error === null ? `${name} is already being fetched` : `${name} will be fetched again`
   }
   const reason = unusedReason(skill)
-  return `The library already has ${name}${reason ? `. Not used: ${reason}` : ''}`
+  const check = skill.updateRequestedAt ? ' and will check for a newer version' : ''
+  return `The library already has ${name}${check}${reason ? `. Not used: ${reason}` : ''}`
 }
 
-export type SkillAction = 'turnOff' | 'turnOn' | 'allow' | 'rescan' | 'delete'
+export type SkillAction = 'turnOff' | 'turnOn' | 'allow' | 'checkUpdate' | 'rescan' | 'delete'
 
 const STATUS_ACTIONS: Record<SkillStatus, readonly SkillAction[]> = {
-  active: ['turnOff', 'rescan', 'delete'],
-  disabled: ['turnOn', 'rescan', 'delete'],
-  held: ['allow', 'rescan', 'delete'],
+  active: ['turnOff', 'checkUpdate', 'rescan', 'delete'],
+  disabled: ['turnOn', 'checkUpdate', 'rescan', 'delete'],
+  held: ['allow', 'checkUpdate', 'rescan', 'delete'],
   blocked: ['delete'],
   requested: ['rescan', 'delete'],
 }
 
 /**
  * What a person can do with a skill. A new scan isn't offered while one is waiting, and a requested skill is waiting for
- * its first one unless that failed.
+ * its first one unless that failed. Nor is a check for a newer version, which is made at most once a day.
  */
-export function skillActions({
-  status,
-  error,
-  rescanRequestedAt,
-}: Pick<Skill, 'status' | 'error' | 'rescanRequestedAt'>): SkillAction[] {
-  const waiting = awaitsLoop({ status, error, rescanRequestedAt })
-  return STATUS_ACTIONS[status].filter((action) => action !== 'rescan' || !waiting)
+export function skillActions(
+  skill: Pick<Skill, 'status' | 'ref' | 'error' | 'checkedAt' | 'rescanRequestedAt' | 'updateRequestedAt'>,
+): SkillAction[] {
+  const waiting = awaitsLoop(skill)
+  return STATUS_ACTIONS[skill.status].filter((action) => {
+    if (action === 'checkUpdate') return !waiting && canCheckSkill(skill)
+    return action !== 'rescan' || !waiting
+  })
+}
+
+/** What to say of a newer version that wasn't taken, which the skill goes on without. */
+export function skippedNote(
+  skipped: NonNullable<SkillSummary['skippedUpdate']> | NonNullable<SkillDetail['skippedUpdate']>,
+): string {
+  const count =
+    'findings' in skipped
+      ? skipped.findings.length
+      : Object.values(skipped.findingCounts).reduce((sum, severity) => sum + severity, 0)
+  const verdict = skipped.complete ? skipped.verdict : `${skipped.verdict} from an incomplete scan`
+  return `A newer version wasn’t taken: ${verdict}, ${count ? plural(count, 'finding') : 'no findings'}`
 }
 
 /** What kind of scan it was: SkillSpector's rules alone, or Claude reading the skill after them. */

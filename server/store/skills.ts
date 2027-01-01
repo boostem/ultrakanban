@@ -1,8 +1,15 @@
-import { IN_PROGRESS_COLUMN, MAX_ASKED_SEARCHES, VAIN_SEARCH_DAYS } from '../../shared/domain.ts'
+import {
+  canCheckSkill,
+  IN_PROGRESS_COLUMN,
+  MAX_ASKED_SEARCHES,
+  SKILL_CHECK_HOURS,
+  VAIN_SEARCH_DAYS,
+} from '../../shared/domain.ts'
 import type {
   Skill,
   SkillDetail,
   SkillFile,
+  SkillFinding,
   SkillOrigin,
   SkillScan,
   SkillSearch,
@@ -10,6 +17,7 @@ import type {
   SkillSettings,
   SkillStatus,
   SkillSummary,
+  SkippedUpdate,
   TicketSkill,
 } from '../../shared/domain.ts'
 import type {
@@ -20,6 +28,7 @@ import type {
   RecordSkillSearch,
   ReportSkillInput,
   ScanResult,
+  SkillCheckResult,
 } from '../../shared/schemas.ts'
 import { newId, now, sql, touchBoard, updateRow } from '../db.ts'
 import { conflict, HttpError, notFound } from '../errors.ts'
@@ -45,6 +54,11 @@ interface SkillRow {
   added_by: string
   error: string | null
   rescan_requested_at: string | null
+  remote_head: string | null
+  checked_at: string | null
+  update_requested_at: string | null
+  replaced_at: string | null
+  skipped_update: string | null
   created_at: string
   updated_at: string
 }
@@ -81,6 +95,11 @@ const toSkill = (row: SkillRow): Skill => ({
   addedBy: row.added_by,
   error: row.error,
   rescanRequestedAt: row.rescan_requested_at,
+  remoteHead: row.remote_head,
+  checkedAt: row.checked_at,
+  updateRequestedAt: row.update_requested_at,
+  replacedAt: row.replaced_at,
+  skippedUpdate: row.skipped_update === null ? null : (JSON.parse(row.skipped_update) as SkippedUpdate),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 })
@@ -169,13 +188,16 @@ function touchSkillBoards(id: string) {
   for (const board of boards) touchBoard(board.id)
 }
 
-function toSummary(row: SkillRow): Omit<SkillSummary, 'boards' | 'ticketCount'> {
-  const { skillMd: _skillMd, scan, ...skill } = toSkill(row)
-  if (!scan) return { ...skill, scan }
-  const { findings, ...rest } = scan
+/** A scan with its findings counted by severity. */
+function counted<T extends { findings: SkillFinding[] }>({ findings, ...rest }: T) {
   const findingCounts: Record<string, number> = {}
   for (const { severity } of findings) findingCounts[severity] = (findingCounts[severity] ?? 0) + 1
-  return { ...skill, scan: { ...rest, findingCounts } }
+  return { ...rest, findingCounts }
+}
+
+function toSummary(row: SkillRow): Omit<SkillSummary, 'boards' | 'ticketCount'> {
+  const { skillMd: _skillMd, scan, skippedUpdate, ...skill } = toSkill(row)
+  return { ...skill, scan: scan && counted(scan), skippedUpdate: skippedUpdate && counted(skippedUpdate) }
 }
 
 export const getSkillSettings = (): SkillSettings => ({
@@ -251,6 +273,9 @@ function scannedFields(result: ScanResult, decided: ReturnType<typeof decideSkil
   }
 }
 
+/** What is known of a skill's repository once the skill was fetched at its newest commit. */
+const fetchedFields = (ref: string) => ({ remote_head: ref, checked_at: now() })
+
 function insertSkill(source: string, skillId: string, actor: string) {
   const id = newId()
   const at = now()
@@ -270,13 +295,17 @@ function insertSkill(source: string, skillId: string, actor: string) {
 
 /**
  * A skill a person asks for by hand: the one the library has, or a new one for the loop to fetch. Asking again for one
- * that couldn't be fetched drops its `error`, so the loop tries it again.
+ * that couldn't be fetched drops its `error`, so the loop tries it again; for one that was, it has the loop look for a
+ * newer version, if that is due.
  */
 export function requestSkill(source: string, skillId: string, actor: string): { skill: SkillDetail; created: boolean } {
   requirePerson(actor, 'add a skill by hand')
   const existing = findRow(source, skillId)
   if (existing?.status === 'requested' && existing.error !== null) {
     updateRow('skills', existing.id, { error: null, updated_at: now() })
+  } else if (existing && !existing.update_requested_at && canCheckSkill(toSkill(existing))) {
+    updateRow('skills', existing.id, { update_requested_at: now(), updated_at: now() })
+    touchSkillBoards(existing.id)
   }
   return { skill: getSkill(existing?.id ?? insertSkill(source, skillId, actor)), created: !existing }
 }
@@ -291,7 +320,11 @@ export function reportSkill(input: ReportSkillInput, actor: string): { skill: Sk
   const id = existing?.id ?? insertSkill(input.source, input.skillId, actor)
   if (!existing) {
     const decided = decideSkill({ scan: input.scan, contentHash: input.contentHash, disabled: false, allowed: null })
-    updateRow('skills', id, { ...scannedFields(input, decided), installs: input.installs })
+    updateRow('skills', id, {
+      ...scannedFields(input, decided),
+      ...fetchedFields(input.ref),
+      installs: input.installs,
+    })
   }
   if (ticket) {
     touchBoard(ticket.boardId)
@@ -300,12 +333,22 @@ export function reportSkill(input: ReportSkillInput, actor: string): { skill: Sk
   return { skill: getSkill(id), created: !existing }
 }
 
-/** A person turns a skill off or on, uses a held one anyway, or asks for another scan. */
+/** A person turns a skill off or on, uses a held one anyway, or asks for another scan or a look for a newer version. */
 export function changeSkill(id: string, input: ChangeSkillInput, actor: string): SkillDetail {
-  requirePerson(actor, 'turn a skill off or on, use a held one anyway or ask for a rescan')
+  requirePerson(actor, 'turn a skill off or on, use a held one anyway, or ask for a rescan or an update')
   const row = getRow(id)
   if ('rescan' in input) {
     updateRow('skills', id, { rescan_requested_at: now(), error: null })
+  } else if ('checkUpdate' in input) {
+    requireCheckable(row)
+    if (!canCheckSkill(toSkill(row))) {
+      throw conflict(
+        'checked_recently',
+        `This skill was checked for a newer version in the last ${SKILL_CHECK_HOURS} hours`,
+        { checkedAt: row.checked_at },
+      )
+    }
+    updateRow('skills', id, { update_requested_at: now() })
   } else {
     if ('allow' in input && row.status !== 'held') {
       throw conflict('skill_not_held', `Only a held skill can be used anyway; this one is ${row.status}`, {
@@ -351,9 +394,73 @@ export function recordScan(id: string, result: ScanResult | { error: string }): 
       disabled: row.disabled === 1,
       allowed: row.allowed_by === null ? null : { by: row.allowed_by, contentHash: row.content_hash },
     })
-    updateRow('skills', id, { ...scannedFields(result, decided), error: null })
+    updateRow('skills', id, {
+      ...scannedFields(result, decided),
+      ...(row.ref === null ? fetchedFields(result.ref) : {}),
+      error: null,
+    })
   }
   updateRow('skills', id, { rescan_requested_at: null, updated_at: now() })
+  touchSkillBoards(id)
+  return getSkill(id)
+}
+
+/** Only a skill that was fetched has a newer version, and a blocked one stays blocked. */
+function requireCheckable({ status, ref }: SkillRow) {
+  if (ref === null || status === 'blocked') {
+    const why = ref === null ? 'has not been fetched yet' : 'is blocked'
+    throw conflict('skill_not_checkable', `There is no newer version to look for: this skill ${why}`, { status })
+  }
+}
+
+/**
+ * What a loop found when it looked for a newer version of a skill. One whose scan is a complete `SAFE` replaces the
+ * skill's content, for every board and with nobody asked, and its status is decided again. Any other is only noted: the
+ * skill stays as it is.
+ */
+export function recordCheck(id: string, result: SkillCheckResult): SkillDetail {
+  const row = getRow(id)
+  requireCheckable(row)
+  if ('checked' in result) {
+    if ('error' in result.checked) {
+      // Without the commit, so that the next check looks again.
+      updateRow('skills', id, { error: result.checked.error })
+    } else {
+      const { remoteHead } = result.checked
+      // In a repository that moved on, the newest version is now the one the library has, so none is skipped.
+      const moved = remoteHead !== row.remote_head
+      updateRow('skills', id, { remote_head: remoteHead, error: null, ...(moved ? { skipped_update: null } : {}) })
+    }
+  } else if ('skippedUpdate' in result) {
+    updateRow('skills', id, {
+      remote_head: result.remoteHead,
+      skipped_update: JSON.stringify(result.skippedUpdate),
+      error: null,
+    })
+  } else {
+    const { verdict, complete } = result.scan
+    if (verdict !== 'SAFE' || !complete) {
+      throw conflict('update_not_safe', 'A newer version only replaces a skill when its scan is a complete SAFE', {
+        verdict,
+        complete,
+      })
+    }
+    const decided = decideSkill({
+      scan: result.scan,
+      contentHash: result.contentHash,
+      disabled: row.disabled === 1,
+      allowed: row.allowed_by === null ? null : { by: row.allowed_by, contentHash: row.content_hash },
+    })
+    updateRow('skills', id, {
+      ...scannedFields(result, decided),
+      remote_head: result.remoteHead,
+      replaced_at: now(),
+      skipped_update: null,
+      rescan_requested_at: null,
+      error: null,
+    })
+  }
+  updateRow('skills', id, { checked_at: now(), update_requested_at: null, updated_at: now() })
   touchSkillBoards(id)
   return getSkill(id)
 }

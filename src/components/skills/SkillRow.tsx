@@ -1,9 +1,10 @@
 import { ChevronRightIcon } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { SkillSummary } from '@shared/domain'
+import { RelativeTime } from '@/components/common/RelativeTime'
 import { useSkill } from '@/hooks/queries'
 import { formatTokens, plural } from '@/lib/format'
-import { scanKind, skillLinks, unusedReason, usedBy } from '@/lib/skills'
+import { scanKind, skillLinks, skippedNote, unusedReason, usedBy } from '@/lib/skills'
 import { cn } from '@/lib/utils'
 import { SkillDetails } from './SkillDetails'
 import { SkillTickets } from './SkillTickets'
@@ -72,6 +73,11 @@ export function SkillRow({
           </a>
           {skill.installs !== null && <span>{`${formatTokens(skill.installs)} installs`}</span>}
           <span>{usedBy(skill)}</span>
+          {skill.replacedAt && (
+            <span>
+              Updated <RelativeTime iso={skill.replacedAt} />
+            </span>
+          )}
         </p>
         {reason && <p className="text-xs">Not used: {reason}</p>}
         {skill.allowedBy && skill.status === 'active' && (
@@ -81,9 +87,13 @@ export function SkillRow({
           </p>
         )}
         {skill.error && (
-          <p className="text-xs break-words text-destructive">The last fetch or scan failed: {skill.error}</p>
+          <p className="text-xs break-words text-destructive">The last fetch, scan or check failed: {skill.error}</p>
         )}
         {skill.rescanRequestedAt && <p className="text-xs text-muted-foreground">A new scan is waiting to run.</p>}
+        {skill.updateRequestedAt && (
+          <p className="text-xs text-muted-foreground">A check for a newer version is waiting to run.</p>
+        )}
+        {skill.skippedUpdate && <p className="text-xs text-muted-foreground">{skippedNote(skill.skippedUpdate)}.</p>}
         {tickets && tickets.length > 0 && <SkillTickets tickets={tickets} onNavigate={onNavigate} />}
         {ticketsOf && detail.isError && (
           <p className="text-xs text-destructive">{plural(skill.ticketCount, 'ticket')} could not be loaded.</p>

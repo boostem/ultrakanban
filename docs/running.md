@@ -39,6 +39,10 @@ certificates in `deploy/nginx.conf`).
 
 For development, or to run it without Docker. Requires Node.js 22.13+.
 
+Optional, for agents to [find and use skills](agents.md#skill-library): SkillSpector, in the version
+[`scripts/agent-loop/skills.sh`](../scripts/agent-loop/skills.sh) pins, installed with
+[uv](https://docs.astral.sh/uv/), and Node.js 22.20 or newer.
+
 ```sh
 npm install
 npm run dev          # http://localhost:5173 (API on :4317)

@@ -23,6 +23,9 @@
   tickets for one feature put them in an epic
 - **Per-ticket model and effort**: each ticket can set its own model (`fable`, `opus`, `sonnet`, `haiku` or a full name) and
   effort for the agent, with ticket templates and a suggestion of the cheapest setting that finished similar tickets
+- **Skill library**: off until you turn on **Find skills for use cases** for a board: the agent finds a skill on
+  skills.sh for the tool a ticket needs, scans it with NVIDIA SkillSpector and uses it if it scans `SAFE`, with nobody
+  asked. One library for all boards (see [Skill library](agents.md#skill-library))
 - **Plans and approval**: agents post a short plan with a size estimate (S, M or L) when they start a ticket;
   optionally, per board, tickets estimated at a given size or larger wait for you to approve the plan on the ticket
   before the agent spends more tokens on them

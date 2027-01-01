@@ -67,4 +67,18 @@ describe('migrations', () => {
     for (const sql of MIGRATIONS.slice(added)) db.exec(sql)
     assert.equal(db.prepare('SELECT agent_find_skills AS find FROM boards').get()?.find, 0)
   })
+
+  test('take the commit a skill was fetched at for the newest one looked at', () => {
+    const db = new DatabaseSync(':memory:')
+    const added = MIGRATIONS.findIndex((sql) => sql.includes('remote_head'))
+    assert.ok(added > 0)
+    for (const sql of MIGRATIONS.slice(0, added)) db.exec(sql)
+    db.exec(`INSERT INTO skills (id, name, source, skill_id, ref, status, added_by, created_at, updated_at)
+      VALUES ('s', 'Skill', 'a/b', 'skill', 'abc', 'active', 'me', '', '')`)
+    for (const sql of MIGRATIONS.slice(added)) db.exec(sql)
+    assert.deepEqual(
+      { ...db.prepare('SELECT remote_head, checked_at FROM skills').get() },
+      { remote_head: 'abc', checked_at: null },
+    )
+  })
 })

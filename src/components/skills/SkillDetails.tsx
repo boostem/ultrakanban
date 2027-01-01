@@ -1,11 +1,12 @@
 import { FileIcon, Loader2Icon, TerminalIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import type { SkillDetail, SkillSummary } from '@shared/domain'
+import { SKILL_CHECK_HOURS, type SkillDetail, type SkillSummary } from '@shared/domain'
 import { Markdown } from '@/components/common/Markdown'
+import { RelativeTime } from '@/components/common/RelativeTime'
 import { useSkill } from '@/hooks/queries'
 import { errorMessage } from '@/lib/api'
 import { formatBytes, formatDateTime } from '@/lib/format'
-import { scanKind, skillText } from '@/lib/skills'
+import { scanKind, skillText, skippedNote } from '@/lib/skills'
 import { SkillActions } from './SkillActions'
 import { SkillFindings } from './SkillFindings'
 import { SkillTickets } from './SkillTickets'
@@ -34,6 +35,41 @@ function Scan({ scan }: { scan: SkillDetail['scan'] }) {
         </p>
       )}
       <SkillFindings findings={scan.findings} />
+    </>
+  )
+}
+
+/** When the skill was last checked for a newer version and replaced by one, and the newer one it goes on without. */
+function Version({ skill: { checkedAt, replacedAt, skippedUpdate } }: { skill: SkillDetail }) {
+  return (
+    <>
+      <p className="text-xs text-muted-foreground">
+        {checkedAt ? (
+          <>
+            Checked <RelativeTime iso={checkedAt} />
+          </>
+        ) : (
+          'Not checked for a newer version yet'
+        )}
+        {replacedAt && (
+          <>
+            , updated <RelativeTime iso={replacedAt} />
+          </>
+        )}
+        {`. It is checked at most once in ${SKILL_CHECK_HOURS} hours, when a ticket gets it or someone asks.`}
+      </p>
+      {skippedUpdate && (
+        <>
+          <p className="text-xs">
+            {skippedNote(skippedUpdate)} ({formatDateTime(skippedUpdate.scannedAt)}). The library keeps the version it
+            has.
+          </p>
+          {skippedUpdate.error && (
+            <p className="text-xs break-words">Its deep scan did not finish: {skippedUpdate.error}</p>
+          )}
+          {skippedUpdate.findings.length > 0 && <SkillFindings findings={skippedUpdate.findings} />}
+        </>
+      )}
     </>
   )
 }
@@ -80,6 +116,11 @@ export function SkillDetails({ skill, onNavigate }: { skill: SkillSummary; onNav
       <Part title="Scan">
         <Scan scan={scan} />
       </Part>
+      {detail.data.ref !== null && (
+        <Part title="Newer versions">
+          <Version skill={detail.data} />
+        </Part>
+      )}
       <Part title="Files">
         <Files files={files} />
       </Part>

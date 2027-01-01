@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { SKILL_STATUSES, type SkillFinding, type SkillSummary } from '@shared/domain'
+import { canCheckSkill, SKILL_STATUSES, type SkillFinding, type SkillSummary } from '@shared/domain'
 import {
   addedNote,
   awaitsLoop,
@@ -12,6 +12,7 @@ import {
   skillActions,
   skillLinks,
   skillText,
+  skippedNote,
   sortFindings,
   unusedReason,
   usedBy,
@@ -33,6 +34,11 @@ const skill = (over: Partial<SkillSummary> = {}): SkillSummary => ({
   addedBy: 'claude',
   error: null,
   rescanRequestedAt: null,
+  remoteHead: null,
+  checkedAt: null,
+  updateRequestedAt: null,
+  replacedAt: null,
+  skippedUpdate: null,
   createdAt: '2027-01-01T00:00:00.000Z',
   updatedAt: '2027-01-01T00:00:00.000Z',
   boards: [],
@@ -104,6 +110,22 @@ describe('actions by status', () => {
     assert.deepEqual(actions({ status: 'requested' }), ['delete'])
     assert.deepEqual(actions({ status: 'requested', error: 'no such repository' }), ['rescan', 'delete'])
   })
+
+  test('offers a check for a newer version once a day, or after a failure', () => {
+    const fetched = { ref: 'abc', checkedAt: '2027-01-01T00:00:00.000Z' }
+    const recent = { ref: 'abc', checkedAt: new Date().toISOString() }
+    assert.deepEqual(actions({ ...fetched, checkedAt: null }), ['turnOff', 'checkUpdate', 'rescan', 'delete'])
+    assert.ok(canCheckSkill(skill(fetched), Date.parse('2027-01-02T00:00:00.000Z')))
+    assert.ok(!canCheckSkill(skill(fetched), Date.parse('2027-01-01T23:59:59.000Z')))
+    assert.ok(!actions(recent).includes('checkUpdate'))
+    assert.ok(actions({ ...recent, error: 'Offline' }).includes('checkUpdate'))
+    for (const status of ['held', 'disabled'] as const) {
+      assert.ok(actions({ ref: 'abc', status }).includes('checkUpdate'), status)
+    }
+    assert.ok(!actions({ ref: 'abc', status: 'blocked' }).includes('checkUpdate'))
+    const asked = { ref: 'abc', updateRequestedAt: '2027-01-01T00:00:00.000Z' }
+    assert.deepEqual(actions(asked), ['turnOff', 'delete'])
+  })
 })
 
 describe('why a skill is not used', () => {
@@ -130,6 +152,26 @@ describe('why a skill is not used', () => {
 describe('wording', () => {
   test('says which kind of scan it was', () => {
     assert.deepEqual([scanKind(scan({ llm: true })), scanKind(scan())], ['Deep scan', 'Static scan'])
+  })
+
+  test('says what a newer version was not taken for', () => {
+    const skipped = {
+      ref: 'def',
+      contentHash: 'h',
+      verdict: 'CAUTION',
+      score: 40,
+      complete: true,
+      error: null,
+      scannedAt: '2027-01-01T00:00:00.000Z',
+    } as const
+    assert.equal(
+      skippedNote({ ...skipped, findingCounts: { HIGH: 1, LOW: 2 } }),
+      'A newer version wasn’t taken: CAUTION, 3 findings',
+    )
+    assert.equal(
+      skippedNote({ ...skipped, verdict: 'SAFE', complete: false, findings: [] }),
+      'A newer version wasn’t taken: SAFE from an incomplete scan, no findings',
+    )
   })
 
   test('puts the worst findings first', () => {
@@ -239,6 +281,7 @@ describe('a skill added by hand', () => {
     assert.equal(awaitsLoop(skill({ status: 'requested', error: 'No' })), false)
     assert.equal(awaitsLoop(skill()), false)
     assert.equal(awaitsLoop(skill({ status: 'held', rescanRequestedAt: '2027-01-01T00:00:00Z' })), true)
+    assert.equal(awaitsLoop(skill({ updateRequestedAt: '2027-01-01T00:00:00Z' })), true)
     assert.match(unusedReason({ status: 'requested', scan: null, error: 'No' }) ?? '', /Add it again/)
   })
 
@@ -249,6 +292,10 @@ describe('a skill added by hand', () => {
     assert.equal(addedNote(requested, requested), `${name} is already being fetched`)
     assert.equal(addedNote(requested, skill({ status: 'requested', error: 'No' })), `${name} will be fetched again`)
     assert.equal(addedNote(skill(), skill()), `The library already has ${name}`)
+    assert.equal(
+      addedNote(skill({ updateRequestedAt: '2027-01-01T00:00:00Z' }), skill()),
+      `The library already has ${name} and will check for a newer version`,
+    )
     const blocked = skill({ status: 'blocked' })
     assert.equal(addedNote(blocked, blocked), `The library already has ${name}. Not used: ${unusedReason(blocked)}`)
   })

@@ -778,6 +778,17 @@ export const MIGRATIONS = [
   );
   INSERT INTO skill_settings (id) VALUES (1);
   `,
+  `
+  -- Keeping skills current (see Skill in shared/domain.ts): the newest commit of its repository that was looked at, when
+  -- that was, a person's request to look, when a newer version last replaced it, and the newer one not taken (JSON,
+  -- SkippedUpdate). A skill was fetched at the newest commit there was.
+  ALTER TABLE skills ADD COLUMN remote_head TEXT;
+  ALTER TABLE skills ADD COLUMN checked_at TEXT;
+  ALTER TABLE skills ADD COLUMN update_requested_at TEXT;
+  ALTER TABLE skills ADD COLUMN replaced_at TEXT;
+  ALTER TABLE skills ADD COLUMN skipped_update TEXT;
+  UPDATE skills SET remote_head = ref;
+  `,
 ]
 
 export const databasePath = process.env.ULTRAKANBAN_DB ?? 'data/ultrakanban.db'

@@ -148,6 +148,40 @@ check "two skills at most, in the call's order" "$(grep '^link' "$tmp/events" | 
   "link x id-2,link x id-0 0"
 check "and a query left over is recorded as such" "$(search .outcome)" "not searched: the ticket already got 2 skills"
 
+# --- Newer versions of the library's skills (the check itself: skill-requests-test.sh) ---
+
+fresh
+touch "$tmp/checks"
+found a/one/blender:5000
+shortlists a/one/blender
+first_run
+check "a skill just downloaded by a loop is not checked" "$(count check)" 0
+a_day_later
+echo 0123456789abcdef0123456789abcdef01234567 >"$tmp/head"
+picks "id-blender"
+ticket y "Another one"
+first_run y
+check "one the call names is checked, once it is linked" "$(events) $(offered) $(ran)" \
+  "claude pick,link y id-blender,check a/one id-blender ran"
+check "and the library told" "$(jq -c '.[0].checked' "$tmp/library")" \
+  '{"remoteHead":"0123456789abcdef0123456789abcdef01234567"}'
+picks "" blender
+ticket z "And one more"
+first_run z
+check "not again the same day" "$(events)" "claude pick,claude shortlist,link z id-blender"
+a_day_later
+ticket z "And one more"
+first_run z
+check "one a search finds is checked too" "$(events)" "claude pick,claude shortlist,link z id-blender,check a/one"
+a_day_later
+echo fedcba9876543210fedcba9876543210fedcba98 >"$tmp/head"
+touch "$tmp/npx-hangs"
+ticket z "And one more"
+started=$SECONDS
+SKILL_FIND_TIMEOUT=3 first_run z
+check "a check that hangs holds the run up no longer than SKILL_FIND_TIMEOUT" \
+  "$( ((SECONDS - started < 20)) && echo soon) $(offered) $(ran) $(quarantines)" "soon id-blender ran 0"
+
 # --- Search and filter ---
 
 fresh

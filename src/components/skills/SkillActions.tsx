@@ -1,5 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { type LucideIcon, PowerIcon, PowerOffIcon, RefreshCwIcon, ShieldAlertIcon, Trash2Icon } from 'lucide-react'
+import {
+  CloudDownloadIcon,
+  type LucideIcon,
+  PowerIcon,
+  PowerOffIcon,
+  RefreshCwIcon,
+  ShieldAlertIcon,
+  Trash2Icon,
+} from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import type { SkillDetail } from '@shared/domain'
@@ -14,6 +22,7 @@ const BUTTONS: Record<SkillAction, { label: string; icon: LucideIcon }> = {
   turnOff: { label: 'Turn off', icon: PowerOffIcon },
   turnOn: { label: 'Turn on', icon: PowerIcon },
   allow: { label: 'Use anyway', icon: ShieldAlertIcon },
+  checkUpdate: { label: 'Check for update', icon: CloudDownloadIcon },
   rescan: { label: 'Scan again', icon: RefreshCwIcon },
   delete: { label: 'Delete from library', icon: Trash2Icon },
 }
@@ -47,6 +56,12 @@ export function SkillActions({ skill }: { skill: SkillDetail }) {
       return void run(
         () => api.changeSkill(skill.id, { rescan: true }),
         () => `${name} will be scanned again`,
+      )
+    }
+    if (action === 'checkUpdate') {
+      return void run(
+        () => api.changeSkill(skill.id, { checkUpdate: true }),
+        () => `${name} will be checked for a newer version`,
       )
     }
     const enabled = action === 'turnOn'

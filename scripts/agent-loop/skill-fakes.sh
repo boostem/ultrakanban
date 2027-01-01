@@ -67,18 +67,24 @@ case "$method $path" in
     code=201 name=$(jq -r .skillId <<<"$data") found_for=$(jq -r .ticketId <<<"$data")
     status=$(jq -r 'if .scan.verdict == "SAFE" and .scan.complete then "active"
       elif .scan.verdict == "DO_NOT_INSTALL" then "blocked" else "held" end' <<<"$data")
-    body=$(jq -c --arg status "$status" '. + {id: "id-\(.skillId)", status: $status, allowedBy: null}' <<<"$data")
+    body=$(jq -c --arg status "$status" '. + {id: "id-\(.skillId)", status: $status, allowedBy: null, remoteHead: .ref,
+      checkedAt: (now | todate)}' <<<"$data")
     change library --argjson skill "$body" '. + [$skill]'
     [[ $status != active ]] || echo "id-$name" >>"$tmp/links/$found_for"
     echo "record $name $status" >>"$tmp/events" ;;
   "PATCH /skills/"*)
+    if jq -e .checked <<<"$data" >/dev/null; then
+      change library --arg id "${path##*/}" --argjson data "$data" \
+        'map(if .id == $id then . + {checkedAt: (now | todate), checked: $data.checked} else . end)'
+    else
     status=$(jq -r 'if .scan.verdict == "SAFE" and .scan.complete then "active"
       elif .scan.verdict == "DO_NOT_INSTALL" then "blocked" else "held" end' <<<"$data")
     change library --arg id "${path##*/}" --arg status "$status" --argjson scan "$data" \
       'map(if .id == $id then . + $scan + {status: $status} else . end)'
     body=$(jq -c --arg id "${path##*/}" '.[] | select(.id == $id)' "$tmp/library")
     [[ -z $out ]] || printf '%s' "$body" >"$out"
-    echo "report ${path##*/} $status" >>"$tmp/events" ;;
+    echo "report ${path##*/} $status" >>"$tmp/events"
+    fi ;;
   "POST /tickets/"*"/skills")
     id=$(jq -r .skill <<<"$data")
     if jq -e --arg id "$id" 'any(.[]; .id == $id and .status == "active")' "$tmp/library" >/dev/null; then
@@ -102,6 +108,15 @@ case "$method $path" in
 esac
 [[ $method == GET || $format == *'\n'* ]] && printf '%s' "$body"
 printf "${format//%\{http_code\}/$code}"
+STUB
+
+# git, whose ls-remote says $tmp/head is the newest commit, or fails without $tmp/checks.
+real_git=$(command -v git)
+stub git <<STUB
+if [[ \$1 != ls-remote ]]; then exec "$real_git" "\$@"; fi
+[[ -e \$tmp/checks ]] || exit 1
+echo "check \${2#https://github.com/}" >>"\$tmp/events"
+printf '%s\tHEAD\n' "\$(cat "\$tmp/head")"
 STUB
 
 # The skills CLI: installs a skill of the name asked for, or hangs, or fails.
@@ -197,6 +212,10 @@ ticket() {
 }
 # deep_scans <true|false>: the library's setting.
 deep_scans() { echo "{\"deepScan\": $1}" >"$tmp/skill-settings"; }
+# a_day_later: every skill was last checked for a newer version more than 24 hours ago.
+a_day_later() {
+  jq -c 'map(. + {checkedAt: (now - 90000 | todate)})' "$tmp/library" >"$tmp/l" && mv "$tmp/l" "$tmp/library"
+}
 castle() { ticket x "Model the castle in Blender"; }
 # found <source/skillId:installs...>: what skills.sh finds from now on.
 found() {
@@ -215,7 +234,7 @@ fresh() {
   echo '[]' | tee "$tmp/library" >"$tmp/searches"
   chmod -R u+w "$tmp/skills" 2>/dev/null
   rm -rf "${tmp:?}/skills" "${tmp:?}/results" "${tmp:?}/no-library" "${tmp:?}/npx-hangs" "${tmp:?}/npx-fails" \
-    "${tmp:?}/does" "${tmp:?}/library-pick"
+    "${tmp:?}/does" "${tmp:?}/library-pick" "${tmp:?}/checks"
   rm -f "${tmp:?}/scans-as/"* "${tmp:?}/reads-as/"* "${tmp:?}/links/"*
   deep_scans false
   board_is '{}'

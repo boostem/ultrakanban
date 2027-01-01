@@ -98,6 +98,13 @@ check "the call gets the query, the reason and the library, as data" \
   '["blender textures","The textures need it","id-blender"]'
 check "and no tools" "[$(option library --tools)]" "[]"
 
+touch "$tmp/checks"
+a_day_later
+jq -r '.[0].ref' "$tmp/library" >"$tmp/head"
+does 4 "$(asks "blender textures")"
+feedback_run
+check "and it is checked for a newer version" "$(events)" "claude library,link x id-blender,close q3,check a/one"
+
 # --- The run had finished with the ticket ---
 
 over="done null not looked for: the run had finished with the ticket"

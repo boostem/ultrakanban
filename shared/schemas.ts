@@ -961,9 +961,11 @@ const skillScan = z.object({
     .transform((findings) => findings.slice(0, SKILL_MAX_FINDINGS)),
 })
 
+const commit = z.string().trim().min(1).max(200)
+
 /** What the loop says of a skill it fetched and scanned. The server decides the status: it can't be sent. */
 const scannedSkill = {
-  ref: z.string().trim().min(1).max(200),
+  ref: commit,
   contentHash: z.string().trim().min(1).max(200),
   name,
   description: z.string().trim().max(5000),
@@ -995,8 +997,9 @@ export const changeSkillSchema = z.union(
     z.strictObject({ enabled: z.boolean() }),
     z.strictObject({ allow: z.literal(true) }),
     z.strictObject({ rescan: z.literal(true) }),
+    z.strictObject({ checkUpdate: z.literal(true) }),
   ],
-  'Send one of { "enabled": true or false }, { "allow": true } and { "rescan": true }, and nothing else',
+  'Send one of { "enabled": true or false }, { "allow": true }, { "rescan": true } and { "checkUpdate": true }, and nothing else',
 )
 
 /** What came of fetching and scanning a skill that was waiting for it: the scan, or why there is none. */
@@ -1004,6 +1007,21 @@ export const scanResultSchema = z.object(scannedSkill)
 export const scanErrorSchema = z.strictObject({ error: shortText.min(1) })
 
 export const skillSettingsSchema = z.strictObject({ deepScan: z.boolean() })
+
+/**
+ * What came of looking for a newer version of a skill, each with the repository's newest commit: there is none (or why
+ * it couldn't be told), one that is taken, or one that isn't.
+ */
+export const skillCheckedSchema = z.strictObject({
+  checked: z.union([z.strictObject({ remoteHead: commit }), scanErrorSchema]),
+})
+export const skillUpdateSchema = z.object({ ...scannedSkill, remoteHead: commit })
+export const skippedUpdateSchema = z.strictObject({
+  remoteHead: commit,
+  skippedUpdate: skillScan
+    .pick({ verdict: true, score: true, complete: true, error: true, scannedAt: true, findings: true })
+    .extend({ ref: commit, contentHash: scannedSkill.contentHash }),
+})
 
 export const linkSkillSchema = z.object({
   /** The skill's id. */
@@ -1061,6 +1079,9 @@ export const listSkillSearchesQuerySchema = z.object({
 
 export type ReportSkillInput = z.output<typeof reportSkillSchema>
 export type ScanResult = z.output<typeof scanResultSchema>
+export type SkillCheckResult = z.output<
+  typeof skillCheckedSchema | typeof skillUpdateSchema | typeof skippedUpdateSchema
+>
 export type ChangeSkillInput = z.output<typeof changeSkillSchema>
 export type LinkSkillInput = z.output<typeof linkSkillSchema>
 export type RecordSkillSearch = z.output<typeof recordSkillSearchSchema>

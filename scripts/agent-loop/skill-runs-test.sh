@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks that a ticket's runs get the library's skills picked for it, from copies verified on this machine, and nothing
-# else does, with a fake board, GitHub, SkillSpector, docker and claude: bash scripts/agent-loop/skill-runs-test.sh
+# else does, and that a run's record names those it read, with a fake board, GitHub, SkillSpector, docker and claude: bash scripts/agent-loop/skill-runs-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 tmp=$(mktemp -d) || exit 1
@@ -65,6 +65,7 @@ if [[ \$1 == --help ]]; then cat "$tmp/claude-help"; exit; fi
 rm -f "$tmp/args/"*
 for arg; do n=\$((n + 1)) && printf '%s' "\$arg" >"$tmp/args/\$(printf %03d \$n)"; done
 echo "\${SKILLS_DIR:-none}" >"$tmp/run-skills-dir"
+cat "$tmp/stream" 2>/dev/null
 echo '{"type": "result", "subtype": "success", "is_error": false, "result": "done"}'
 STUB
 # docker notes how the run is started, and has an image.
@@ -165,6 +166,15 @@ ticket_has x "$(skill alpha)" "$(skill beta)"
 ticket_has y "$(skill gamma)"
 ticket_has none
 
+# --- The skills a stream shows were read ---
+
+read_in() { jq -cnR --arg cwd /checkout --arg skills /skills "$RUN_SUMMARY" "$here/stream-fixtures/$1.jsonl" | jq -c .skills; }
+check "the summary finds skills read by Read, a command and a subagent, once each, but not by a failed Read" \
+  "$(read_in skill-read)" '["pdf-id","sql_id","diagram-id"]'
+check "and none in a run that only names or lists them" "$(read_in no-skill-read)" '[]'
+check "nor without a directory of skills" \
+  "$(jq -cnR --arg cwd /checkout "$RUN_SUMMARY" "$here/stream-fixtures/skill-read.jsonl" | jq -c .skills)" '[]'
+
 # --- What a run is told ---
 
 run x
@@ -178,6 +188,13 @@ check "read-only" "$(find "$tmp/skills/id-alpha" -perm /222 | wc -l)" 0
 check "fetched and scanned once each" "$(count downloads) $(count scans)" "2 2"
 check "with nothing left in quarantine" "$(find "$STATE_DIR/tmp" -name 'skill*' | wc -l)" 0
 check "a run doesn't know the loop's SKILLS_DIR" "$(cat "$tmp/run-skills-dir")" none
+recorded() { tail -n 1 "$tmp/writes_tickets_$1_runs" | jq -c '[.skills, .skillsOffered]'; }
+check "its record says how many it was offered, and that it read none" "$(recorded x)" '[[],2]'
+jq -nc --arg path "$tmp/skills/id-beta/SKILL.md" '{type: "assistant", parent_tool_use_id: null,
+  message: {id: "m", content: [{type: "tool_use", id: "t", name: "Read", input: {file_path: $path}}]}}' >"$tmp/stream"
+run x
+check "and names the one it read" "$(recorded x)" '[["id-beta"],2]'
+rm "$tmp/stream"
 run x --resume
 check "a resumed run gets them too, without fetching" "$(paths | wc -w) $(count downloads)" "2 2"
 check "and claude doesn't go on with the session's first prompt" \

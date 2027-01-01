@@ -789,6 +789,21 @@ export const MIGRATIONS = [
   ALTER TABLE skills ADD COLUMN skipped_update TEXT;
   UPDATE skills SET remote_head = ref;
   `,
+  `
+  -- Which runs read which skills of the library (their SKILL.md), for a skill's uses (see SkillSummary) and the names on
+  -- a run's record. Apart from run_records, of which only a ticket's newest are kept (RUN_RECORDS_KEPT), so that a
+  -- skill's count never falls as old records go. skills_offered is how many its system prompt listed.
+  CREATE TABLE run_skills (
+    run_id INTEGER NOT NULL,
+    ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+    skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (run_id, skill_id)
+  );
+  CREATE INDEX run_skills_skill ON run_skills(skill_id);
+  CREATE INDEX run_skills_ticket ON run_skills(ticket_id);
+  ALTER TABLE run_records ADD COLUMN skills_offered INTEGER;
+  `,
 ]
 
 export const databasePath = process.env.ULTRAKANBAN_DB ?? 'data/ultrakanban.db'

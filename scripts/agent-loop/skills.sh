@@ -764,17 +764,19 @@ skill_update() (
 
 # --- What a run is told ---
 
-# Sets skills_section to what a ticket's run is told about the skills picked for it, or to nothing when it has none. What
-# it says of a skill is from the scanned copy, not from the library's record.
+# Sets skills_section to what a ticket's run is told about the skills picked for it, or to nothing when it has none, and
+# skills_listed to how many it lists, for the run's record. What it says of a skill is from the scanned copy, not from the
+# library's record.
 describe_skills() {
   local id list='' line
-  skills_section=
+  skills_section= skills_listed=0
   sync_skills "$1"
   for id in ${skills_offered[@]+"${skills_offered[@]}"}; do
     line=$(skill_meta "$SKILLS_DIR/$id" | jq -r --arg path "$SKILLS_DIR/$id/SKILL.md" '
       def line($max): gsub("[[:space:][:cntrl:]]+"; " ") | .[:$max];
       "- \(.name | line(100)): \(.description | line(300))\n  \($path)"') || continue
     list+=$'\n'$line
+    skills_listed=$((skills_listed + 1))
   done
   [[ -n $list ]] || return 0
   skills_section="# Skills for this ticket
@@ -1093,13 +1095,18 @@ find_skills() {
   done
 }
 
+# The active skills of the library (GET /skills?status=active, newest first) that a call is given: at most 100, and when
+# there are more, the most recently used first (lastUsedAt), then the newest.
+SKILL_LIBRARY='map({id, name, description, source, skillId, verdict: .scan.verdict, lastUsedAt})
+  | ([.[] | select(.lastUsedAt)] | sort_by(.lastUsedAt) | reverse) + [.[] | select(.lastUsedAt | not)]
+  | .[:100] | map(del(.lastUsedAt))'
+
 # Looks in the library for a skill that covers what a run asked for, and gives it to the ticket:
 # search_library <ticket> <title> <query> <reason>. Sets what search_skill does. Fails when there is none.
 search_library() {
   local ticket=$1 title=$2 query=$3 library id source name verdict
   search_picked= search_results=0 search_reason= search_outcome=
-  library=$(get '/skills?status=active' | jq -ce 'map({id, name, description, source, skillId, verdict: .scan.verdict}) |
-    .[:100] | select(length > 0)' 2>/dev/null) || return 1
+  library=$(get '/skills?status=active' | jq -ce "$SKILL_LIBRARY | select(length > 0)" 2>/dev/null) || return 1
   skill_ask "$SKILL_LIBRARY_PROMPT" "$SKILL_LIBRARY_SCHEMA" < <(jq -c --arg query "$query" --arg reason "$4" \
     --arg title "$title" '{query: $query, reason: $reason, ticketTitle: $title,
       library: map({id, name, description: .description[:200]})}' <<<"$library") || return 1
@@ -1146,8 +1153,7 @@ find_asked() {
 pick_skills() {
   local ticket=$1 details library searches row id source name verdict query queries=()
   details=$(get "/tickets/$ticket") && searches=$(get /skill-searches | jq -ce '.[:50]') &&
-    library=$(get '/skills?status=active' | jq -ce 'map({id, name, description, source, skillId, verdict: .scan.verdict})
-      | .[:100]') || { log "ticket $ticket: can't read what the board knows of skills"; return 1; }
+    library=$(get '/skills?status=active' | jq -ce "$SKILL_LIBRARY") || { log "ticket $ticket: can't read what the board knows of skills"; return 1; }
   skill_ask "$SKILL_PICK_PROMPT" "$SKILL_PICK_SCHEMA" < <(jq -c --slurpfile board <(board) \
     --slurpfile library <(printf '%s' "$library") --slurpfile searches <(printf '%s' "$searches") '
       . as $ticket | ($board[0] // {}) as $board | {

@@ -600,6 +600,9 @@ run reads when it gets to that part of the work. Runs of other tickets, and plan
   without it, and the loop reports the scan to the library, which decides the skill's status again.
 - A skill that is turned off, blocked or deleted in the library is gone from the next run's prompt, and the loops remove
   its copy in their next round.
+- A run **used** a skill when it read its `SKILL.md`, with a `Read` or a shell command naming the file (its subagents'
+  reads too). The loop finds this in the run's output and records it with the run, with how many skills the run was
+  offered. The Skills dialog shows each skill's count, and the run in the ticket's activity names what it read.
 - Finding them: see **Finding skills for a ticket** below. What a scan is: see **Deep scan** below. Keeping them current:
   see **Newer versions of a skill** below.
 - Once a round, a loop whose board has the setting on also sees to the skills people asked for in the library: one added
@@ -634,7 +637,8 @@ is asked at any point:
 1. A small call (`haiku` at `low` effort, with no tools, skills or MCP servers) gets the ticket, the library's active
    skills and the last 50 searches. It names library skills that help, which the ticket gets at once, and at most two
    queries for what the library lacks. Most tickets need neither, and then that is all. A query that found nothing
-   before isn't searched again.
+   before isn't searched again. Of a library with more than 100 active skills, the call gets the 100 most recently used
+   (`lastUsedAt`), then the newest; so does the call that looks in the library for what a run asks for.
 2. Each query goes to `skills.sh`: only the query, at most 60 letters, digits, spaces and `-`. Results that aren't on
    GitHub, have under 100 installs, or are in the library but not active there are dropped.
 3. A second call of the same kind shortlists the best two or three by name, source and installs. Nothing is downloaded

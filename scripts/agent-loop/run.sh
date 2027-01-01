@@ -13,6 +13,9 @@
 #           call that started one is a step), the summary a short target for people (a command's first line, less a
 #           leading cd to the checkout, a file's path relative to the checkout $cwd, a search pattern), error whether
 #           the tool reported one
+#   skills  the ids of the library's skills whose SKILL.md it read, by a Read or by a shell command that names it
+#           ($ARGS.named.skills is the directory of their copies, SKILLS_DIR), each once, subagents' reads included; not
+#           by a Read that failed
 # Lines that don't parse are skipped, such as the last one when claude was killed while writing it, and every field is
 # optional, so an older or newer claude still gives what it can. STEP_SUMMARY is the short target of a tool call
 # (tool_use block), shared with RUN_STEP.
@@ -38,29 +41,49 @@ def summary:
     else [$in[] | strings][0] // "" end
   | tostring | gsub("\\s+"; " ") | clip(120);
 JQ
+# The ids of the skills whose SKILL.md a tool call (tool_use block) reads, given the directory of their copies.
+read -r -d '' SKILL_READS <<'JQ'
+def skill_reads($dir):
+  ((.input | objects) // {}) as $in
+  | (if .name == "Read" then $in.file_path elif .name == "Bash" then $in.command else null end | strings)
+  | select($dir != "")
+  # Only where the directory starts a path, not where another one ends in it.
+  | split($dir + "/") as $parts
+  | range(1; $parts | length) as $i
+  | select($parts[$i - 1] | test("[A-Za-z0-9_./~-]$") | not)
+  | $parts[$i] | capture("^(?<id>[A-Za-z0-9_-]+)/SKILL\\.md") | .id;
+JQ
 read -r -d '' RUN_SUMMARY <<'JQ'
 reduce (inputs | . as $line | try fromjson catch $line) as $event (
-  {result: null, text: null, output: [], turns: 0, message: null, steps: [], failed: {}};
+  {result: null, text: null, output: [], turns: 0, message: null, steps: [], failed: {}, reads: []};
   if ($event | type) == "string" then
     if ($event | test("^\\s*[{\\[]|^\\s*$") | not) and (.output | length) < 50 then .output += [$event] else . end
   elif ($event | type) != "object" then .
   elif $event.type == "result" then .result = $event
-  elif $event.type == "assistant" and $event.parent_tool_use_id == null then
+  elif $event.type == "assistant" then
+    .reads += [$event.message.content // [] | .[] | objects | select(.type == "tool_use")
+      | {call: .id, read: (.name == "Read"), skill: skill_reads($ARGS.named.skills // "")}]
+    | if $event.parent_tool_use_id != null then . else
     (if $event.message.id != .message then .turns += 1 | .message = $event.message.id else . end)
     | reduce ($event.message.content // [] | .[] | objects) as $block (.;
         if $block.type == "tool_use" then
           .steps += [{id: $block.id, tool: ($block.name // "unknown"), summary: ($block | summary)}]
         elif $block.type == "text" and ($block.text // "" | test("\\S")) then .text = $block.text
         else . end)
+    end
   elif $event.type == "user" then
     .failed += ([$event.message.content[]? | objects | select(.type == "tool_result" and .is_error == true)
       | {key: .tool_use_id, value: true}] | from_entries)
   else . end)
 | .failed as $failed
+# A Read that failed found no skill there. A command that names one may fail for other reasons.
+| .skills = (reduce (.reads[] | select((.read and $failed[.call] == true) | not) | .skill) as $id ([];
+    if index([$id]) then . else . + [$id] end))
 | .steps |= map({tool, summary, error: ($failed[.id] // false)})
-| del(.failed, .message)
+| del(.failed, .message, .reads)
 JQ
 RUN_SUMMARY="$STEP_SUMMARY
+$SKILL_READS
 $RUN_SUMMARY"
 
 # What a run that is going on is doing right now, for its heartbeat's step: its latest tool call as "Tool: target"
@@ -120,6 +143,7 @@ $RUN_SUMMARY
 # and what the loop knows: $outcome, the exit $code, the $duration in ms, the run's $usage (USAGE's output, or null)
 # for its tokens and cost, whether it went on the agents' API key ($apiKey), and the end of what claude printed to stderr
 # ($errors), the message of a run that left no other.
+# $offered is how many skills the run's system prompt listed (skills_listed).
 # The message is clipped to 4000 characters (RUN_MESSAGE_MAX), and the steps as CLIP_STEPS says.
 read -r -d '' RUN_RECORD <<'JQ'
 def clip($n): if length > $n then .[:($n - 1)] + "…" else . end;
@@ -128,7 +152,7 @@ def clip($n): if length > $n then .[:($n - 1)] + "…" else . end;
    tokens: (($usage | objects | .inputTokens + .outputTokens + .cacheReadTokens + .cacheWriteTokens) // null),
    costUsd: (($usage | objects | .costUsd) // null), apiKey: $apiKey,
    message: (((.result.result // .text // (.output // [] | join("\n"))) | strings | select(test("\\S"))) // $errors
-     | clip(4000))}
+     | clip(4000)), skills: (.skills // []), skillsOffered: $offered}
 + (.steps // [] | clip_steps)
 JQ
 RUN_RECORD="$CLIP_STEPS
@@ -400,7 +424,7 @@ stop_leftovers() {
 # claude only takes the last --append-system-prompt, so it is all one text, after the one CLAUDE_ARGS has, if any.
 use_skills() {
   local skill=.claude/skills/ultrakanban/SKILL.md own='' text='' asking='' i
-  skill_args=() skills_section=
+  skill_args=() skills_section= skills_listed=0
   if [[ -n ${1:-} ]]; then
     describe_skills "$1"
     asking=$(ask_for_skills "$1")
@@ -568,7 +592,8 @@ record_run() {
   local id=$1 code=$2 summary=$3 usage=$4 duration=$5 record response
   record=$(jq -c --arg agent "$worker" --arg outcome "$(run_outcome "$code")" --argjson code "$code" \
     --argjson duration "$duration" --argjson usage "$usage" --arg errors "$(tail -n 20 <<<"$claude_errors")" \
-    --argjson apiKey "$([[ -n $api_key_budget ]] && echo true || echo false)" "$RUN_RECORD" <<<"$summary") || { log "can't make the record of the run on $id"; return 1; }
+    --argjson apiKey "$([[ -n $api_key_budget ]] && echo true || echo false)" \
+    --argjson offered "${skills_listed:-0}" "$RUN_RECORD" <<<"$summary") || { log "can't make the record of the run on $id"; return 1; }
   response=$(post "/tickets/$id/runs" "$record")
   [[ ${response##*$'\n'} == 201 ]] || log "can't record the run on $id: ${response%$'\n'*}"
 }
@@ -655,7 +680,7 @@ in memory and is never cleaned up. \$TMPDIR is on disk, and the loop empties it 
   if [[ (-n $kind || -n $stopping) && $code == 0 ]]; then code=143; fi
   claude_errors=$(<"$errors")
   [[ -n $claude_errors ]] && printf '%s\n' "$claude_errors" >&2
-  summary=$(jq -cnR --arg cwd "$PWD" "$RUN_SUMMARY" "$output" 2>/dev/null) || summary='{}'
+  summary=$(jq -cnR --arg cwd "$PWD" --arg skills "${SKILLS_DIR:-}" "$RUN_SUMMARY" "$output" 2>/dev/null) || summary='{}'
   # The final message, or what claude printed instead of JSON when it couldn't run (e.g. an error about its options).
   claude_result=$(jq -r 'if .result then .result.result // empty else .output // [] | join("\n") end' <<<"$summary")
   claude_subtype=$(jq -r '.result.subtype // empty' <<<"$summary")

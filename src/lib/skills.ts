@@ -33,14 +33,17 @@ const GROUPS: readonly Omit<SkillGroup, 'skills'>[] = [
 /**
  * The library in the list's groups, leaving out the empty ones. An active skill is "used on this board" when one of the
  * board's tickets got it (`onBoard`, the library filtered by the board); every other status has a group of its own.
+ * Those used on the board come by last use, the ones no run has read last.
  */
 export function groupSkills(library: readonly SkillSummary[], onBoard: readonly SkillSummary[]): SkillGroup[] {
   const used = new Set(onBoard.map((skill) => skill.id))
   const groupOf = (skill: SkillSummary): SkillGroupId =>
     skill.status !== 'active' ? skill.status : used.has(skill.id) ? 'used' : 'library'
-  return GROUPS.map((group) => ({ ...group, skills: library.filter((skill) => groupOf(skill) === group.id) })).filter(
-    (group) => group.skills.length,
-  )
+  const inGroup = (id: SkillGroupId) => {
+    const skills = library.filter((skill) => groupOf(skill) === id)
+    return id === 'used' ? skills.toSorted((a, b) => (b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '')) : skills
+  }
+  return GROUPS.map((group) => ({ ...group, skills: inGroup(group.id) })).filter((group) => group.skills.length)
 }
 
 // What the loop can fetch (see skill_fetch in scripts/agent-loop/skills.sh): a GitHub repository, whose owner has no
@@ -186,8 +189,9 @@ export function sortFindings(findings: readonly SkillFinding[]): SkillFinding[] 
 export const findingPlace = ({ file, line }: Pick<SkillFinding, 'file' | 'line'>) =>
   file === null ? null : line === null ? file : `${file}:${line}`
 
-export const usedBy = ({ ticketCount, boards }: Pick<SkillSummary, 'ticketCount' | 'boards'>) =>
-  ticketCount ? `used by ${plural(ticketCount, 'ticket')} on ${plural(boards.length, 'board')}` : 'no ticket has it yet'
+/** What is said of a skill no run has read: how many tickets it was picked for. */
+export const unreadNote = ({ ticketCount }: Pick<SkillSummary, 'ticketCount'>) =>
+  ticketCount ? `Picked for ${plural(ticketCount, 'ticket')}, never read` : 'no ticket has it yet'
 
 export const skillLinks = ({ source, skillId }: Pick<Skill, 'source' | 'skillId'>) => ({
   skillsSh: `https://skills.sh/${source}/${skillId}`,

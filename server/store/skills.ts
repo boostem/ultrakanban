@@ -252,10 +252,16 @@ function insertSkill(source: string, skillId: string, actor: string) {
   return id
 }
 
-/** A skill a person asks for by hand: the one the library has, or a new one for the loop to fetch. */
+/**
+ * A skill a person asks for by hand: the one the library has, or a new one for the loop to fetch. Asking again for one
+ * that couldn't be fetched drops its `error`, so the loop tries it again.
+ */
 export function requestSkill(source: string, skillId: string, actor: string): { skill: SkillDetail; created: boolean } {
   requirePerson(actor, 'add a skill by hand')
   const existing = findRow(source, skillId)
+  if (existing?.status === 'requested' && existing.error !== null) {
+    updateRow('skills', existing.id, { error: null, updated_at: now() })
+  }
   return { skill: getSkill(existing?.id ?? insertSkill(source, skillId, actor)), created: !existing }
 }
 

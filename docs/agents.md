@@ -601,6 +601,11 @@ run reads when it gets to that part of the work. Runs of other tickets, and plan
 - A skill that is turned off, blocked or deleted in the library is gone from the next run's prompt, and the loops remove
   its copy in their next round.
 - Finding them: see **Finding skills for a ticket** below.
+- Once a round, a loop whose board has the setting on also sees to the skills people asked for in the library: one added
+  by hand is fetched at its newest commit, one to **Scan again** at the commit the library has. Each is scanned,
+  reported (which decides its status) and, if active, placed. One that fails keeps the reason, and a new one waits until
+  someone adds it again. The loop holds `SKILLS_DIR/.lock` over one skill at a time, so two loops don't fetch the same
+  one; a run that needs to download a skill meanwhile waits for it.
 - Claude Code otherwise keeps a session's first system prompt when it is resumed, so on such a board runs are started
   with `--system-prompt-snapshot off`, where the installed version has it.
 

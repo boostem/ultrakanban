@@ -347,6 +347,7 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
       agentEnabled: data.get('agentEnabled') === 'on',
       agentBacklog: data.get('agentBacklog') === 'on',
       agentAllSkills: data.get('agentAllSkills') === 'on',
+      agentFindSkills: data.get('agentFindSkills') === 'on',
       agentDocker: data.get('agentDocker') === 'on',
       autoMerge: data.get('autoMerge') === 'on',
       ignoreBillingFailures: data.get('ignoreBillingFailures') === 'on',
@@ -764,6 +765,16 @@ function BoardSettingsForm({ onClose }: { onClose: () => void }) {
               >
                 Off, runs only get the ultrakanban skill, unless the repository has skills of its own. Every skill is
                 listed in each request a run makes, which costs tokens.
+              </CheckboxField>
+              <CheckboxField
+                name="agentFindSkills"
+                label="Find skills for use cases"
+                defaultChecked={detail.board.agentFindSkills}
+              >
+                While a ticket is worked, the agent looks in the skill library, then on skills.sh, for a skill that fits
+                the tools the ticket needs. What it downloads is scanned with SkillSpector and used only if it scans
+                SAFE. Most tickets need no skill and get none. The library is shared by your boards and kept apart from
+                your Claude Code skills.
               </CheckboxField>
             </Group>
           </Section>

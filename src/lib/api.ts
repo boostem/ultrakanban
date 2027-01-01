@@ -32,12 +32,16 @@ import type {
   PlanStatus,
   RunRecord,
   SetupStatus,
+  SkillDetail,
+  SkillSearch,
+  SkillSummary,
   Tag,
   Ticket,
 } from '@shared/domain'
 import type {
   BoardExport,
   BulkTicketsInput,
+  ChangeSkillInput,
   CreateBoardInput,
   CreateColumnInput,
   CreateEpicInput,
@@ -128,6 +132,14 @@ export const api = {
   archiveColumnTickets: (columnId: string) => request<Ticket[]>('POST', `/columns/${columnId}/archive`),
   releaseIdleTickets: (columnId: string, moveTo: string) =>
     request<Ticket[]>('POST', `/columns/${columnId}/release-idle`, { moveTo }),
+
+  /** The skill library, newest first: all of it, or only what the board's tickets got. */
+  listSkills: (board?: string) => request<SkillSummary[]>('GET', `/skills${query({ board })}`),
+  getSkill: (skillId: string) => request<SkillDetail>('GET', `/skills/${skillId}`),
+  /** Turns a skill off or on, uses a held one anyway, or asks for another scan; for every board. */
+  changeSkill: (skillId: string, input: ChangeSkillInput) => request<SkillDetail>('PATCH', `/skills/${skillId}`, input),
+  deleteSkill: (skillId: string) => request<void>('DELETE', `/skills/${skillId}`),
+  listSkillSearches: (board: string) => request<SkillSearch[]>('GET', `/skill-searches${query({ board })}`),
 
   createTag: (boardId: string, input: CreateTagInput) => request<Tag>('POST', `/boards/${boardId}/tags`, input),
   updateTag: (tagId: string, input: UpdateTagInput) => request<Tag>('PATCH', `/tags/${tagId}`, input),

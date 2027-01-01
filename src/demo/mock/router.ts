@@ -18,6 +18,7 @@ import {
   emptyMergePlan,
   emptyOverview,
   emptyPlanDetail,
+  emptySkill,
   noAppUpdate,
   readyRepository,
 } from './empty.ts'
@@ -216,6 +217,10 @@ const READERS: Readonly<Record<string, Reader>> = {
     return world.idleTickets?.[columnId] ?? []
   },
   '/plans/:planId': (world, { planId }) => findPlan(world, planId),
+  // The story has no skill library.
+  '/skills': () => [],
+  '/skills/:skillId': (_world, { skillId }) => emptySkill(skillId),
+  '/skill-searches': () => [],
   '/tickets/:ticketId/activity': (world, { ticketId }) => {
     assertTicket(world, ticketId)
     return world.activity?.[ticketId] ?? []

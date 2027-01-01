@@ -17,6 +17,7 @@ import {
   type PlanDetail,
   type RoutingComparison,
   type SetupStatus,
+  type SkillDetail,
 } from '@shared/domain'
 
 // What the router answers for the parts a world leaves out.
@@ -38,6 +39,29 @@ export const emptyPlanDetail = (plan: Plan): PlanDetail => ({
   revisions: [],
   comments: [],
   feedback: [],
+  tickets: [],
+})
+
+/** The story has no skill library, so any skill asked for is one with nothing in it. */
+export const emptySkill = (id: string): SkillDetail => ({
+  id,
+  name: id,
+  description: '',
+  source: '',
+  skillId: id,
+  ref: null,
+  contentHash: null,
+  installs: null,
+  status: 'requested',
+  skillMd: '',
+  files: [],
+  scan: null,
+  allowedBy: null,
+  addedBy: '',
+  error: null,
+  rescanRequestedAt: null,
+  createdAt: new Date(0).toISOString(),
+  updatedAt: new Date(0).toISOString(),
   tickets: [],
 })
 

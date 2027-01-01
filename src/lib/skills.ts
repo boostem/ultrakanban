@@ -76,7 +76,7 @@ export const awaitsLoop = ({
 
 /** What to tell who added a skill by hand: `before` is the library's record of it, if it had one. */
 export function addedNote(
-  skill: Pick<Skill, 'name' | 'status' | 'error'> & { scan: Pick<SkillScan, 'verdict' | 'complete'> | null },
+  skill: Pick<Skill, 'name' | 'status' | 'error'> & { scan: Pick<SkillScan, 'verdict' | 'complete' | 'error'> | null },
   before: Pick<Skill, 'error'> | undefined,
 ): string {
   const name = `“${skill.name}”`
@@ -111,6 +111,9 @@ export function skillActions({
   return STATUS_ACTIONS[status].filter((action) => action !== 'rescan' || !waiting)
 }
 
+/** What kind of scan it was: SkillSpector's rules alone, or Claude reading the skill after them. */
+export const scanKind = ({ llm }: Pick<SkillScan, 'llm'>) => (llm ? 'Deep scan' : 'Static scan')
+
 /** Why a skill isn't used; null for one that is. */
 export function unusedReason({
   status,
@@ -118,7 +121,7 @@ export function unusedReason({
   error,
 }: {
   status: SkillStatus
-  scan: Pick<SkillScan, 'verdict' | 'complete'> | null
+  scan: (Pick<SkillScan, 'verdict' | 'complete'> & Partial<Pick<SkillScan, 'error'>>) | null
   error?: string | null
 }): string | null {
   switch (status) {
@@ -134,6 +137,7 @@ export function unusedReason({
       return 'The scan said not to install it.'
     case 'held':
       if (!scan) return 'It has not been scanned.'
+      if (scan.error) return `The deep scan did not finish: ${scan.error}`
       if (!scan.complete) return 'The scan could not finish all of its checks.'
       return `The scan said ${scan.verdict}, and only SAFE skills are used.`
   }

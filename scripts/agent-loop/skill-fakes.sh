@@ -11,7 +11,7 @@ unset LOOP_ID GIT_DIR GIT_WORK_TREE DOCKER_ARGS CLAUDE_ARGS AGENT_API_KEY AGENT_
   SKILL_SEARCH_URL SKILL_FETCH_TIMEOUT SKILL_SCAN_TIMEOUT
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=$tmp/gitconfig GH_TOKEN=token HOME=$tmp/home
 printf '[init]\n\tdefaultBranch = main\n[user]\n\tname = Someone\n\temail = someone@example.com\n' >"$GIT_CONFIG_GLOBAL"
-mkdir -p "$tmp/bin" "$tmp/home" "$tmp/state/github" "$tmp/scans-as" "$tmp/asked" "$tmp/links" "$tmp/runs" "$tmp/tickets"
+mkdir -p "$tmp/bin" "$tmp/home" "$tmp/state/github" "$tmp/scans-as" "$tmp/reads-as" "$tmp/asked" "$tmp/links" "$tmp/runs" "$tmp/tickets"
 export PATH=$tmp/bin:$PATH
 
 # --- The fakes, which note what happens in $tmp/events, in order ---
@@ -24,14 +24,15 @@ stub() {
 
 # The board, with a library, links, searches and runs that stay, and skills.sh, which answers with $tmp/results.
 stub curl <<'STUB'
-args=$* method=GET url='' data='' format=''
+args=$* method=GET url='' data='' format='' out=''
 while (($#)); do
   case $1 in
     -X) method=$2 && shift ;;
     -w) format=$2 && shift ;;
     -d) data=$2 && shift ;;
     --data-binary) data=$(cat) && shift ;;
-    -H | -o | -A | --max-time | --max-filesize) shift ;;
+    -o) out=$2 && shift ;;
+    -H | -A | --max-time | --max-filesize) shift ;;
     http*) url=$1 ;;
   esac
   shift
@@ -47,7 +48,9 @@ change() { jq -c "${@:2}" "$tmp/$1" >"$tmp/$1.new" && mv "$tmp/$1.new" "$tmp/$1"
 ticket=${path#/tickets/} && ticket=${ticket%%/*}
 case "$method $path" in
   "GET /skills") [[ ! -e $tmp/no-library ]] && body=$(cat "$tmp/library") || exit 22 ;;
+  "GET /skills/settings") body=$(cat "$tmp/skill-settings") || exit 22 ;;
   "GET /skills?status=active") body=$(jq -c 'map(select(.status == "active"))' "$tmp/library") ;;
+  "GET /skills/"*) body=$(jq -ce --arg id "${path##*/}" '.[] | select(.id == $id)' "$tmp/library") || exit 22 ;;
   "GET /skill-searches") body=$(jq -c reverse "$tmp/searches") ;;
   "GET /skill-searches?ticket="*"&status=open")
     ticket=${path#*ticket=} && ticket=${ticket%%&*}
@@ -68,6 +71,14 @@ case "$method $path" in
     change library --argjson skill "$body" '. + [$skill]'
     [[ $status != active ]] || echo "id-$name" >>"$tmp/links/$found_for"
     echo "record $name $status" >>"$tmp/events" ;;
+  "PATCH /skills/"*)
+    status=$(jq -r 'if .scan.verdict == "SAFE" and .scan.complete then "active"
+      elif .scan.verdict == "DO_NOT_INSTALL" then "blocked" else "held" end' <<<"$data")
+    change library --arg id "${path##*/}" --arg status "$status" --argjson scan "$data" \
+      'map(if .id == $id then . + $scan + {status: $status} else . end)'
+    body=$(jq -c --arg id "${path##*/}" '.[] | select(.id == $id)' "$tmp/library")
+    [[ -z $out ]] || printf '%s' "$body" >"$out"
+    echo "report ${path##*/} $status" >>"$tmp/events" ;;
   "POST /tickets/"*"/skills")
     id=$(jq -r .skill <<<"$data")
     if jq -e --arg id "$id" 'any(.[]; .id == $id and .status == "active")' "$tmp/library" >/dev/null; then
@@ -103,17 +114,23 @@ printf -- '---\nname: %s\ndescription: What %s is for.\n---\n\n# %s\n' "$6" "$6"
 printf '{"skills":{"%s":{"commit":"0123456789abcdef0123456789abcdef01234567"}}}' "$6" >skills-lock.json
 STUB
 
-# SkillSpector: what it says of a skill is in $tmp/scans-as/<name> (SAFE without one), or the status it fails with.
+# SkillSpector: what it says of a skill is in $tmp/scans-as/<name> (SAFE without one), or the status it fails with. In a deep
+# scan that is in $tmp/reads-as/<name>, or "failed" when Claude doesn't answer, and "hangs".
 stub skillspector <<'STUB'
 if [[ $1 == --version ]]; then echo "skillspector $(cat "$tmp/scanner")"; exit; fi
 name=$(basename "${!#}")
-echo "scan $name" >>"$tmp/events"
-says=$(cat "$tmp/scans-as/$name" 2>/dev/null || echo SAFE)
+deep=true as=reads-as did=read
+if [[ " $* " == *" --no-llm "* ]]; then deep=false as=scans-as did=scan; fi
+echo "$did $name" >>"$tmp/events"
+says=$(cat "$tmp/$as/$name" 2>/dev/null || echo SAFE)
 [[ $says != [0-9]* ]] || exit "$says"
+[[ $says != hangs ]] || sleep 30
 while [[ $1 != --output ]]; do shift; done
-jq -n --arg verdict "$says" '{execution_successful: true, analysis_completeness: {is_complete: true},
-  metadata: {llm_requested: false, skillspector_version: "2.14.0"},
-  risk_assessment: {score: 10, severity: "LOW", recommendation: $verdict}, issues: []}' >"$2"
+jq -n --arg verdict "$says" --argjson deep "$deep" '($verdict != "failed") as $ok | {execution_successful: $ok,
+  analysis_completeness: {is_complete: $ok}, metadata: ({llm_requested: $deep, skillspector_version: "2.14.0"} +
+    if $deep then {llm_available: true, llm_calls_attempted: 3, llm_calls_succeeded: (if $ok then 3 else 0 end)} else {} end),
+  risk_assessment: {score: 10, severity: "LOW", recommendation: (if $ok then $verdict else "CAUTION" end)}, issues: []}' >"$2"
+[[ $says != failed ]] || exit 2
 STUB
 
 # claude: a call with a schema gets the canned answer for it ($tmp/pick, $tmp/shortlist, $tmp/library-pick), and anything
@@ -178,6 +195,8 @@ ticket() {
     epicId: "e1", assignee: "claude/opus/high", columnId: "doing", approval: null}' >"$tmp/tickets/$1"
   rm -f "${tmp:?}/links/$1" "${tmp:?}/runs/$1"
 }
+# deep_scans <true|false>: the library's setting.
+deep_scans() { echo "{\"deepScan\": $1}" >"$tmp/skill-settings"; }
 castle() { ticket x "Model the castle in Blender"; }
 # found <source/skillId:installs...>: what skills.sh finds from now on.
 found() {
@@ -197,7 +216,8 @@ fresh() {
   chmod -R u+w "$tmp/skills" 2>/dev/null
   rm -rf "${tmp:?}/skills" "${tmp:?}/results" "${tmp:?}/no-library" "${tmp:?}/npx-hangs" "${tmp:?}/npx-fails" \
     "${tmp:?}/does" "${tmp:?}/library-pick"
-  rm -f "${tmp:?}/scans-as/"* "${tmp:?}/links/"*
+  rm -f "${tmp:?}/scans-as/"* "${tmp:?}/reads-as/"* "${tmp:?}/links/"*
+  deep_scans false
   board_is '{}'
   castle
   picks "" "blender modeling"

@@ -770,6 +770,14 @@ export const MIGRATIONS = [
   CREATE INDEX skill_searches_board ON skill_searches(board_id, created_at);
   CREATE INDEX skill_searches_ticket ON skill_searches(ticket_id);
   `,
+  `
+  -- The skill library's settings (one row, see SkillSettings in shared/domain.ts).
+  CREATE TABLE skill_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    deep_scan INTEGER NOT NULL DEFAULT 1
+  );
+  INSERT INTO skill_settings (id) VALUES (1);
+  `,
 ]
 
 export const databasePath = process.env.ULTRAKANBAN_DB ?? 'data/ultrakanban.db'

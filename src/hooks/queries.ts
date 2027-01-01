@@ -36,6 +36,7 @@ export const queryKeys = {
   /** The skill library's lists, its skills and its searches, all refetched together. */
   allSkills: ['skills'] as const,
   skills: (boardId?: string) => ['skills', 'list', boardId ?? null] as const,
+  skillSettings: ['skills', 'settings'] as const,
   skill: (skillId: string) => ['skills', 'detail', skillId] as const,
   skillSearches: (boardId: string) => ['skills', 'searches', boardId] as const,
   localPullRequests: (boardId: string) => ['local-pull-request', boardId] as const,
@@ -69,6 +70,9 @@ export const usePlan = (planId: string) =>
 /** The skill library, newest first: all of it, or what the board's tickets got. */
 export const useSkills = (boardId?: string) =>
   useQuery({ queryKey: queryKeys.skills(boardId), queryFn: () => api.listSkills(boardId) })
+
+/** The skill library's settings, which are the same for every board. */
+export const useSkillSettings = () => useQuery({ queryKey: queryKeys.skillSettings, queryFn: api.getSkillSettings })
 
 /** A skill with its text, findings and tickets. */
 export const useSkill = (skillId: string, enabled = true) =>

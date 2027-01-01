@@ -3,6 +3,7 @@ import { ChevronRightIcon, Loader2Icon } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useBoardContext } from '@/components/board/board-context'
 import { AddSkill } from '@/components/skills/AddSkill'
+import { DeepScanSwitch } from '@/components/skills/DeepScanSwitch'
 import { SkillRow } from '@/components/skills/SkillRow'
 import { SkillSearches } from '@/components/skills/SkillSearches'
 import { Button } from '@/components/ui/button'
@@ -142,6 +143,7 @@ function Skills({ onNavigate }: { onNavigate: () => void }) {
           Board settings, under Agent.
         </p>
       )}
+      <DeepScanSwitch />
       <AddSkill
         library={library.data ?? []}
         onAdded={(id) => setAdded((last) => ({ id, times: (last?.times ?? 0) + 1 }))}

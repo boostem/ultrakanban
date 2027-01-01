@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { SkillSummary } from '@shared/domain'
 import { useSkill } from '@/hooks/queries'
 import { formatTokens, plural } from '@/lib/format'
-import { skillLinks, unusedReason, usedBy } from '@/lib/skills'
+import { scanKind, skillLinks, unusedReason, usedBy } from '@/lib/skills'
 import { cn } from '@/lib/utils'
 import { SkillDetails } from './SkillDetails'
 import { SkillTickets } from './SkillTickets'
@@ -56,6 +56,7 @@ export function SkillRow({
           />
           <span className="break-words">{skill.name}</span>
         </button>
+        {skill.scan && <span className="shrink-0 py-0.5 text-xs text-muted-foreground">{scanKind(skill.scan)}</span>}
         <VerdictBadge scan={skill.scan} />
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-1 pl-5">

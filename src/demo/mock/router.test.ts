@@ -26,6 +26,7 @@ const GETS: Record<string, string> = {
   "/boards/${boardId}/plans${search.size ? `?${search}` : ''}": '/boards/board-1/plans?status=review&status=drafting',
   '/plans/${planId}': '/plans/plan-1',
   '/skills${query({ board })}': '/skills?board=board-1',
+  '/skills/settings': '/skills/settings',
   '/skills/${skillId}': '/skills/skill-1',
   '/skill-searches${query({ board })}': '/skill-searches?board=board-1',
   '/boards/${boardId}/agent-suggestion?${search}': '/boards/board-1/agent-suggestion?title=Fix&steps=2&tag=bug',

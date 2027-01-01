@@ -78,7 +78,9 @@ STUB
 cat >"$tmp/bin/skillspector" <<STUB
 #!/usr/bin/env bash
 if [[ \$1 == --version ]]; then echo "SkillSpector v99.0.0"; exit; fi
+args=\$*
 while [[ \$1 != --output ]]; do shift; done
+if [[ " \$args " != *" --no-llm "* ]]; then echo read >>"$tmp/reads" && cp "$tmp/deep-report" "\$2" && exit 0; fi
 [[ ! -e "$tmp/report" ]] || cp "$tmp/report" "\$2"
 exit "\$(cat "$tmp/exit")"
 STUB
@@ -94,6 +96,13 @@ scans_as() {
     risk_assessment: {score: 10, severity: "LOW", recommendation: $verdict},
     metadata: {llm_requested: false, skillspector_version: "99.0.0"}, issues: []}' >"$tmp/report"
 }
+# reads_as <verdict> [how many of 3 checks by Claude worked]: what the deep scan of a SAFE skill says from now on.
+reads_as() {
+  jq --argjson ok "${2:-3}" --arg verdict "$1" '.metadata += {llm_requested: true, llm_available: true, llm_calls_attempted: 3,
+    llm_calls_succeeded: $ok} | .risk_assessment.recommendation = $verdict' "$tmp/report" >"$tmp/deep-report"
+}
+# deep_scans <true|false>: the library's switch.
+deep_scans() { api PUT /skills/settings "{\"deepScan\": $1}" >/dev/null; }
 downloads() { [[ -e $tmp/downloads ]] && paste -sd , "$tmp/downloads"; }
 
 # --- The loop ---
@@ -115,6 +124,7 @@ publish safe "Harmless." && publish risky "Risky."
 first=$(head_of)
 
 scans_as SAFE
+deep_scans false
 add safe
 safe=$id
 fulfil
@@ -181,6 +191,34 @@ fulfil
 check "a failed rescan keeps the status and scan, and says why" \
   "$(field '"\(.status) \(.scan.verdict) \(.rescanRequestedAt) \(.error | test("the scan failed"))"')" \
   "active SAFE null true"
+
+# --- Deep scans ---
+
+scan_is() { field '"\(.status) \(.scan.verdict) \(.scan.llm) \(.scan.complete) \(.scan.error)"'; }
+api PUT /skills/settings '{"deepScan": true}' claude-loop >/dev/null
+check "a loop can't switch the deep scan on or off" "$(api GET /skills/settings | jq -c .)" '{"deepScan":false}'
+scans_as SAFE && rescan
+fulfil
+check "switched off, the static scan is the scan" "$(scan_is) $(cat "$tmp/reads" 2>/dev/null)" "active SAFE false true null "
+deep_scans true
+reads_as CAUTION && rescan
+fulfil
+check "switched on, Claude's say is the scan" "$(scan_is)" "held CAUTION true true null"
+reads_as SAFE && rescan
+fulfil
+check "and SAFE is used" "$(scan_is) $(skill_copy_ok "$id" "$hash" && echo placed)" "active SAFE true true null placed"
+reads_as SAFE 0 && rescan
+fulfil
+check "a deep scan that Claude couldn't make holds the skill, and says why" "$(scan_is)" \
+  "held SAFE false false 3 of 3 checks by Claude failed, as they do when its usage limit is reached."
+reads_as SAFE && rescan
+echo $(($(date +%s) + 600)) >"$(model_pause_file haiku)"
+fulfil
+check "a request waits out a usage limit the loop knows of" "$(downloads)/$(field '.rescanRequestedAt != null')" "/true"
+rm "$(model_pause_file haiku)"
+fulfil
+check "and is then made" "$(scan_is)" "active SAFE true true null"
+deep_scans false
 
 # --- What stops a request ---
 

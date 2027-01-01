@@ -34,6 +34,7 @@ import type {
   SetupStatus,
   SkillDetail,
   SkillSearch,
+  SkillSettings,
   SkillSummary,
   Tag,
   Ticket,
@@ -135,6 +136,8 @@ export const api = {
 
   /** The skill library, newest first: all of it, or only what the board's tickets got. */
   listSkills: (board?: string) => request<SkillSummary[]>('GET', `/skills${query({ board })}`),
+  getSkillSettings: () => request<SkillSettings>('GET', '/skills/settings'),
+  setSkillSettings: (input: SkillSettings) => request<SkillSettings>('PUT', '/skills/settings', input),
   getSkill: (skillId: string) => request<SkillDetail>('GET', `/skills/${skillId}`),
   /** Adds a skill by hand: the one the library has, or a new one for a loop to fetch. */
   addSkill: (input: { source: string; skillId: string }) => request<SkillDetail>('POST', '/skills', input),

@@ -7,6 +7,7 @@ import {
   findingPlace,
   groupSkills,
   parseSkillSource,
+  scanKind,
   searchResult,
   skillActions,
   skillLinks,
@@ -46,6 +47,7 @@ const scan = (over: Partial<NonNullable<SkillSummary['scan']>> = {}): NonNullabl
   scanner: 'skillspector 2.14.0',
   llm: false,
   complete: true,
+  error: null,
   scannedAt: '2027-01-01T00:00:00.000Z',
   findingCounts: {},
   ...over,
@@ -120,10 +122,16 @@ describe('why a skill is not used', () => {
     assert.match(held({}) ?? '', /not been scanned/)
     assert.match(held({ scan: scan({ verdict: 'SAFE', complete: false }) }) ?? '', /could not finish/)
     assert.match(held({ scan: scan() }) ?? '', /said CAUTION/)
+    const unfinished = scan({ verdict: 'SAFE', complete: false, error: 'Claude isn’t logged in.' })
+    assert.equal(held({ scan: unfinished }), 'The deep scan did not finish: Claude isn’t logged in.')
   })
 })
 
 describe('wording', () => {
+  test('says which kind of scan it was', () => {
+    assert.deepEqual([scanKind(scan({ llm: true })), scanKind(scan())], ['Deep scan', 'Static scan'])
+  })
+
   test('puts the worst findings first', () => {
     const findings = ['low', 'ODD', 'CRITICAL', 'Medium'].map((severity) => ({ severity }) as SkillFinding)
     assert.deepEqual(

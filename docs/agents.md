@@ -600,7 +600,7 @@ run reads when it gets to that part of the work. Runs of other tickets, and plan
   without it, and the loop reports the scan to the library, which decides the skill's status again.
 - A skill that is turned off, blocked or deleted in the library is gone from the next run's prompt, and the loops remove
   its copy in their next round.
-- Finding them: see **Finding skills for a ticket** below.
+- Finding them: see **Finding skills for a ticket** below. What a scan is: see **Deep scan** below.
 - Once a round, a loop whose board has the setting on also sees to the skills people asked for in the library: one added
   by hand is fetched at its newest commit, one to **Scan again** at the commit the library has. Each is scanned,
   reported (which decides its status) and, if active, placed. One that fails keeps the reason, and a new one waits until
@@ -608,6 +608,22 @@ run reads when it gets to that part of the work. Runs of other tickets, and plan
   one; a run that needs to download a skill meanwhile waits for it.
 - Claude Code otherwise keeps a session's first system prompt when it is resumed, so on such a board runs are started
   with `--system-prompt-snapshot off`, where the installed version has it.
+
+**Deep scan:** a skill's scan has two halves. SkillSpector's rules come first and are free (the static scan). They miss
+instructions in plain prose that mislead the agent, so a skill they find `SAFE` is then read by Claude: SkillSpector's LLM
+review, through its `claude_cli` provider and `haiku`. That can only make the verdict stricter. Only `SAFE` is used.
+
+- **Deep scan** in **Board menu → Skills** switches it off and on, for every board (`PUT /api/skills/settings`, only a
+  person). It is on by default. Off, a complete static `SAFE` is enough. On again, a skill in use that only had a static
+  scan is read before the next run that gets it, unless a person chose **Use anyway**.
+- It runs on the machine, on its Claude Code login: `claude -p` with no tools, MCP servers, settings or session, in an
+  empty directory. SkillSpector passes it no tokens from the environment, so **an agents container with only a
+  `CLAUDE_CODE_OAUTH_TOKEN` can't make one**: log in there (`claude auth login`) or switch the deep scan off.
+- A typical skill takes 10 to 40 seconds and some 20,000 to 100,000 tokens, in 3 to 20 small calls. They count against the
+  Claude plan, but on no ticket: the provider doesn't report them.
+- One that doesn't finish (no login, a usage limit, `SKILL_DEEP_SCAN_TIMEOUT` seconds, default 180) leaves the skill
+  `held`, with the reason in the Skills list. **Scan again** tries it again at once, and the finder does when a search
+  brings the skill up, a day later at the earliest. During a usage limit the loop knows of, it makes none and waits.
 
 **Finding skills for a ticket:** on such a board, the loop looks for skills before a ticket's first run, so that they are
 in that run's prompt. Not before its later runs (feedback, CI, conflicts, retries, a ticket claimed again or sent back by
@@ -624,7 +640,8 @@ is asked at any point:
    before that.
 4. In that order, one at a time: a skill the library has is used as it is. Another is downloaded into quarantine,
    scanned and recorded. If it scans `SAFE`, the ticket gets it and the rest is never downloaded. If not, it stays in
-   the library as `held` or `blocked`, unused, and the next one is tried.
+   the library as `held` or `blocked`, unused, and the next one is tried. Not when Claude couldn't be used for the deep
+   scan: the next one would fare the same, so the search ends there and a later ticket may make it again.
 
 A ticket gets at most two skills this way, and a comment says which and where they are from. Every search is kept with its
 outcome, also when it found nothing (`GET /api/skill-searches`, see [Skills](API.md#skills)). The calls' tokens count

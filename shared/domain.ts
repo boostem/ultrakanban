@@ -2165,12 +2165,20 @@ export interface SkillScan {
   severity: string
   /** E.g. `skillspector 2.14.0`. */
   scanner: string
-  /** Whether a model took part in the scan, next to its rules. */
+  /** Whether it was a deep scan: Claude read the skill too, after the static scan's rules found it safe. */
   llm: boolean
   /** Whether every part of the scan ran: an incomplete one never admits a skill. */
   complete: boolean
+  /** Why the deep scan didn't finish, when it didn't: the rest is then the static scan's, and `complete` is false. */
+  error: string | null
   scannedAt: string
   findings: SkillFinding[]
+}
+
+/** Settings of the skill library, for every board. Only a person changes them. */
+export interface SkillSettings {
+  /** Whether Claude reads each skill that the static scan finds safe, before it is used. */
+  deepScan: boolean
 }
 
 export interface SkillFile {

@@ -16,6 +16,10 @@ SKILLS_CLI_VERSION=1.13.1
 # How long fetching and scanning one skill may take, and the largest skill that is accepted.
 SKILL_FETCH_TIMEOUT=${SKILL_FETCH_TIMEOUT:-180}
 SKILL_SCAN_TIMEOUT=${SKILL_SCAN_TIMEOUT:-300}
+# The same for the deep scan (see skill_read), and its model: the cheapest one that does it well.
+SKILL_DEEP_SCAN_TIMEOUT=${SKILL_DEEP_SCAN_TIMEOUT:-180}
+[[ $SKILL_DEEP_SCAN_TIMEOUT =~ ^[1-9][0-9]{0,5}$ ]] || SKILL_DEEP_SCAN_TIMEOUT=180
+SKILL_DEEP_SCAN_MODEL=haiku
 SKILL_MAX_FILES=200
 SKILL_MAX_BYTES=$((5 * 1024 * 1024))
 
@@ -202,13 +206,55 @@ skill_scanner_ready() {
   [[ -n $version && $(printf '%s\n' "$SKILLSPECTOR_VERSION" "$version" | sort -V | head -n 1) == "$SKILLSPECTOR_VERSION" ]]
 }
 
-# Scans a skill with SkillSpector's rules and skill-rules/ (no model), and prints what the board keeps of it:
-# {verdict, score, severity, scanner, llm, complete, scannedAt, findings}. Follows "Recommended gate mapping" in
-# SkillSpector's README, but for the verdict and `complete`, which the board decides on: anything that isn't a report of
-# the scan asked for is a failed scan. That fails with nothing printed, and such a skill must not be used.
+# What the board keeps of SkillSpector's report, as jq: {verdict, score, severity, scanner, llm, complete, error,
+# scannedAt, findings}. Nothing for anything that isn't a report of the scan asked for ($llm: whether that was a deep one),
+# given the exit status.
+SKILL_REPORT='
+  def text($max): if . == null then "" else tostring[:$max] end;
+  def rank: {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}[.severity // ""] // 4;
+  .risk_assessment as $risk | .analysis_completeness.is_complete as $complete |
+  select(.execution_successful == true and .metadata.llm_requested == $llm) |
+  select($risk.recommendation | IN("SAFE", "CAUTION", "DO_NOT_INSTALL")) |
+  select(($risk.score | type) == "number" and $risk.score >= 0 and $risk.score <= 100) |
+  select(($complete | type) == "boolean" and (.issues | type) == "array") |
+  select((.metadata.skillspector_version | type) == "string") |
+  # A complete SAFE scan ends with 0.
+  select($status == 0 or $risk.recommendation != "SAFE" or ($complete | not)) |
+  {
+    verdict: $risk.recommendation,
+    score: $risk.score,
+    severity: ($risk.severity | text(50)),
+    scanner: "skillspector \(.metadata.skillspector_version)"[:100],
+    llm: $llm,
+    complete: $complete,
+    error: null,
+    scannedAt: (now | todate),
+    findings: [.issues | sort_by(rank)[:50][] | {
+      id: (.id | text(200)),
+      category: (.category | text(200)),
+      pattern: (.pattern | text(1000)),
+      severity: (.severity | text(50)),
+      file: (.location.file | if . == null then null else text(1000) end),
+      line: (.location.start_line | if type == "number" and . >= 0 then floor else null end),
+      finding: (.finding | text(300))
+    }]
+  }'
+
+# The exit status of skill_scan when Claude couldn't be used for the deep scan (a usage limit, no login, a timeout), which
+# says nothing of the skill: the next one would fare the same.
+SKILL_UNREAD=3
+
+# Whether skills get a deep scan: the library's setting, which only a person changes. They do when the board doesn't say.
+skill_deep_on() { [[ $(get /skills/settings 2>/dev/null | jq -r .deepScan 2>/dev/null) != false ]]; }
+
+# Scans a skill and prints what the board keeps of it (SKILL_REPORT), which the board decides on. First with SkillSpector's
+# rules and skill-rules/, which is free (the static scan). If that is complete and says SAFE, and skill_deep_on, Claude
+# reads the skill too (see skill_read), and that is the skill's scan. Follows "Recommended gate mapping" in SkillSpector's
+# README. Fails with nothing printed when there is no scan to go by, and such a skill must not be used. Ends with
+# SKILL_UNREAD, and a scan that doesn't admit the skill, when Claude couldn't be used.
 # Never pass --use-shipped-baseline: a skill could then silence its own findings.
 skill_scan() {
-  local dir=$1 work status scan
+  local dir=$1 deep='' work status scan
   if [[ ! -f $dir/SKILL.md ]]; then
     skill_error "can't scan: no SKILL.md"
     return 1
@@ -218,6 +264,7 @@ skill_scan() {
     skill_error "can't scan: no rules in $SKILL_RULES"
     return 1
   fi
+  if skill_deep_on; then deep=1; fi
   mkdir -p "$STATE_DIR/tmp" && work=$(mktemp -d "$STATE_DIR/tmp/skill-scan.XXXXXX") || return 1
   skill_run "$SKILL_SCAN_TIMEOUT" "$work" skillspector scan --no-llm --format json --output "$work/report.json" \
     --yara-rules-dir "$SKILL_RULES" -- "$dir" >"$work/log" 2>&1
@@ -226,43 +273,93 @@ skill_scan() {
   if ((status > 1)); then
     skill_error "the scan failed (exit status $status): $(LC_ALL=C tr -cd '[:print:]\n' <"$work/log" | tail -n 3 |
       paste -sd ' ' | cut -c1-500)"
-  elif ! scan=$(jq -ce --argjson status "$status" '
-    def text($max): if . == null then "" else tostring[:$max] end;
-    def rank: {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}[.severity // ""] // 4;
-    .risk_assessment as $risk | .analysis_completeness.is_complete as $complete |
-    select(.execution_successful == true and .metadata.llm_requested == false) |
-    select($risk.recommendation | IN("SAFE", "CAUTION", "DO_NOT_INSTALL")) |
-    select(($risk.score | type) == "number" and $risk.score >= 0 and $risk.score <= 100) |
-    select(($complete | type) == "boolean" and (.issues | type) == "array") |
-    select((.metadata.skillspector_version | type) == "string") |
-    # A complete SAFE scan ends with 0.
-    select($status == 0 or $risk.recommendation != "SAFE" or ($complete | not)) |
-    {
-      verdict: $risk.recommendation,
-      score: $risk.score,
-      severity: ($risk.severity | text(50)),
-      scanner: "skillspector \(.metadata.skillspector_version)"[:100],
-      llm: false,
-      complete: $complete,
-      scannedAt: (now | todate),
-      findings: [.issues | sort_by(rank)[:50][] | {
-        id: (.id | text(200)),
-        category: (.category | text(200)),
-        pattern: (.pattern | text(1000)),
-        severity: (.severity | text(50)),
-        file: (.location.file | if . == null then null else text(1000) end),
-        line: (.location.start_line | if type == "number" and . >= 0 then floor else null end),
-        finding: (.finding | text(300))
-      }]
-    }' "$work/report.json" 2>/dev/null); then
+    status=1
+  elif ! scan=$(jq -ce --argjson status "$status" --argjson llm false "$SKILL_REPORT" "$work/report.json" 2>/dev/null); then
     skill_error "the scan failed: no usable report"
+    status=1
   else
-    rm -rf "$work"
+    status=0
+    if [[ -n $deep ]] && jq -e '.verdict == "SAFE" and .complete' <<<"$scan" >/dev/null; then
+      scan=$(skill_read "$dir" "$work" "$scan")
+      status=$?
+    fi
+    [[ -z $scan ]] || printf '%s\n' "$scan"
+  fi
+  rm -rf "$work"
+  return "$status"
+}
+
+# The deep scan: SkillSpector's LLM review, in which Claude reads the skill for what rules miss, such as instructions written
+# to mislead the agent: skill_read <dir> <work directory> <the static scan>. Only for skill_scan, in a subshell.
+# It adds findings and never drops one. SkillSpector's claude_cli provider runs `claude -p` on the machine's login with no
+# tools, MCP servers, settings or session, in an empty directory, with the skill's text on its input only.
+# Prints the deep scan. One that didn't finish is the static scan with the reason as its error, which holds the skill.
+skill_read() {
+  local dir=$1 work=$2 static=$3 limit=$SKILL_DEEP_SCAN_TIMEOUT status scan error account=(HOME="$HOME")
+  # So that a claude that outlives the loop doesn't keep the ticket's lock.
+  unlock_ticket
+  # Inside skill_finder, no longer than it has.
+  if [[ -n ${skill_deadline:-} ]] && ! limit=$(skill_time "$limit"); then
+    skill_error "no time left for the deep scan"
+    return 1
+  fi
+  # Claude's login is in the account's home.
+  [[ -z ${CLAUDE_CONFIG_DIR:-} ]] || account+=(CLAUDE_CONFIG_DIR="$CLAUDE_CONFIG_DIR")
+  [[ -z ${USER:-} ]] || account+=(USER="$USER")
+  skill_run "$limit" "$work" env "${account[@]}" SKILLSPECTOR_PROVIDER=claude_cli \
+    SKILLSPECTOR_MODEL="$SKILL_DEEP_SCAN_MODEL" skillspector scan --format json --output "$work/deep.json" \
+    --yara-rules-dir "$SKILL_RULES" -- "$dir" >"$work/log" 2>&1
+  status=$?
+  if ((status <= 1)) && scan=$(jq -ce --argjson status "$status" --argjson llm true "$SKILL_REPORT | select(.complete)" \
+    "$work/deep.json" 2>/dev/null) && skill_read_by_claude "$work/deep.json"; then
     printf '%s\n' "$scan"
     return 0
   fi
-  rm -rf "$work"
-  return 1
+  if ((status == 124 || status == 137)); then
+    if ((limit < SKILL_DEEP_SCAN_TIMEOUT)); then
+      skill_error "no time left for the deep scan"
+      return 1
+    fi
+    error="Claude didn't finish reading it within $limit seconds."
+    status=$SKILL_UNREAD
+  elif ! jq -e '.metadata.llm_requested == true' "$work/deep.json" >/dev/null 2>&1; then
+    error="SkillSpector failed (exit status $status) without a usable report."
+    status=$SKILL_UNREAD
+  elif ! skill_read_by_claude "$work/deep.json"; then
+    error=$(jq -r '.metadata | (.llm_calls_attempted // 0) as $asked | (.llm_calls_succeeded // 0) as $ok |
+      if .llm_available != true and $ok == 0 then
+        "Claude could not be used. Is it logged in where the agents run (claude auth login)?"
+      elif $ok < $asked then
+        "\($asked - $ok) of \($asked) checks by Claude failed, as they do when its usage limit is reached."
+      else "The report does not show that Claude read it." end' "$work/deep.json")
+    status=$SKILL_UNREAD
+  else
+    # Claude answered, but the skill as a whole couldn't be read: too large, for one.
+    error="SkillSpector could not complete it$(jq -r '[.analysis_completeness.ledger_exceptions[]?.reason_code | strings] |
+      unique | .[:5] | if length > 0 then " (\(join(", ")))" else "" end' "$work/deep.json")."
+    [[ $(jq -r .risk_assessment.recommendation "$work/deep.json") != DO_NOT_INSTALL ]] ||
+      error+=" What it did read says DO_NOT_INSTALL."
+    status=0
+  fi
+  skill_error "the deep scan didn't finish: $error"
+  jq -c --arg error "$error" '.complete = false | .error = $error[:1000]' <<<"$static"
+  return "$status"
+}
+
+# Whether Claude answered everything it was asked in a deep scan, going by SkillSpector's report.
+skill_read_by_claude() {
+  jq -e '.metadata | .llm_available == true and .llm_degraded != true and .llm_calls_attempted > 0 and
+    .llm_calls_succeeded == .llm_calls_attempted' "$1" >/dev/null 2>&1
+}
+
+# Whether Claude usage is out as far as the loop knows, so a deep scan would only fail.
+skill_reader_out() {
+  (($(read_until "$API_KEY_FILE") > $(date +%s))) || paused || model_paused "$SKILL_DEEP_SCAN_MODEL"
+}
+
+# A scan in a few words.
+skill_says() {
+  jq -r '.verdict + if .error then ", but its deep scan did not finish" elif .complete then "" else ", incomplete" end' <<<"$1"
 }
 
 # --- The machine's copies of the library's skills ---
@@ -340,11 +437,12 @@ skill_report() {
 }
 
 # Gets the machine's copy of a library skill at the commit the library has, unless another loop just did:
-#   skill_get <skill id> <source> <skillId> <ref> <content hash> <allowedBy, or ->
+#   skill_get <skill id> <source> <skillId> <ref> <content hash> <allowedBy, or -> <whether the library's scan is deep>
 # It is scanned here before it is placed, whatever the library says of it. Anything but the library's content with a
 # complete SAFE scan (or any scan short of DO_NOT_INSTALL, where a person chose to use it anyway) is reported instead.
+# A deep scan is reported too where the library only has a static one.
 skill_get() (
-  id=$1 source=$2 name=$3 ref=$4 hash=$5 allowed=$6
+  id=$1 source=$2 name=$3 ref=$4 hash=$5 allowed=$6 deep=$7
   mkdir -p "$SKILLS_DIR" && exec 9>"$SKILLS_DIR/.$id.lock" || exit 1
   if ! flock -w 540 9; then
     log "another loop is still fetching the skill $name from $source"
@@ -361,19 +459,59 @@ skill_get() (
   out=$(skill_fetch "$source" "$name" "$ref" 9>&-) || exit 1
   dir=${out%$'\t'*}
   trap 'skill_discard "$dir"' EXIT
-  got=$(skill_hash "$dir") && scan=$(skill_scan "$dir" 9>&-) || exit 1
+  got=$(skill_hash "$dir") || exit 1
+  scan=$(skill_scan "$dir" 9>&-)
+  status=$?
+  ((status == 0 || status == SKILL_UNREAD)) || exit 1
   # Scanned for what it is now, not for what it was hashed as.
   [[ $(skill_hash "$dir") == "$got" ]] || exit 1
   if [[ $got == "$hash" ]] && jq -e --arg allowed "$allowed" \
     '(.verdict == "SAFE" and .complete) or ($allowed != "-" and .verdict != "DO_NOT_INSTALL")' <<<"$scan" >/dev/null; then
+    if [[ $deep != true && $allowed == - ]] && jq -e .llm <<<"$scan" >/dev/null; then
+      skill_report "$id" "$dir" "${out##*$'\t'}" "$got" "$scan" || exit 1
+    fi
     skill_place "$dir" "$id" && skill_copy_ok "$id" "$hash"
     exit
   fi
-  log "not using the skill $name from $source: $(jq -r '"its scan says \(.verdict)" +
-    (if .complete then "" else ", and is incomplete" end)' <<<"$scan")$([[ $got == "$hash" ]] ||
+  if ((status == SKILL_UNREAD)) && [[ $got == "$hash" && $deep == true ]]; then
+    # The library has a finished deep scan of this very content, which one that couldn't be made doesn't replace.
+    log "not using the skill $name from $source in this run: its scan here says $(skill_says "$scan")"
+    exit 1
+  fi
+  log "not using the skill $name from $source: its scan says $(skill_says "$scan")$([[ $got == "$hash" ]] ||
     echo ", and its content is not what the library has")"
   skill_report "$id" "$dir" "${out##*$'\t'}" "$got" "$scan"
   exit 1
+)
+
+# Has a skill in use that only had a static scan read by Claude, and tells the library: skill_deepen <skill id> <name>
+# <content hash>, for a skill whose copy is there. Succeeds if the skill is still used after that.
+skill_deepen() (
+  id=$1 name=$2 hash=$3
+  exec 9>"$SKILLS_DIR/.$id.lock" || exit 1
+  if ! flock -w 540 9; then
+    log "another loop is still scanning the skill $name"
+    exit 1
+  fi
+  # Another loop may just have done it.
+  IFS=$'\t' read -r status ref now deep allowed < <(get "/skills/$id" |
+    jq -r '[.status, .ref // "-", .contentHash // "-", (.scan.llm == true), .allowedBy // "-"] | @tsv' 2>/dev/null)
+  [[ $status == active && $now == "$hash" ]] || exit 1
+  [[ $deep != true && $allowed == - ]] || exit 0
+  mkdir -p "$STATE_DIR/tmp" && quarantine=$(mktemp -d "$STATE_DIR/tmp/skill.XXXXXX") || exit 1
+  trap 'rm -rf "$quarantine"' EXIT
+  # Under its own name, and where nothing else changes it.
+  dir=$quarantine/skill/$name
+  mkdir "$quarantine/skill" && cp -a "$SKILLS_DIR/$id" "$dir" && chmod -R u+w "$dir" &&
+    [[ $(skill_hash "$dir") == "$hash" ]] || exit 1
+  log "scanning the skill $name again, as it only had a static scan"
+  scan=$(skill_scan "$dir" 9>&-)
+  status=$?
+  ((status == 0 || status == SKILL_UNREAD)) && [[ $(skill_hash "$dir") == "$hash" ]] || exit 1
+  skill_report "$id" "$dir" "$ref" "$hash" "$scan" "$quarantine/skill.json" || exit 1
+  status=$(jq -r .status "$quarantine/skill.json")
+  log "scanned the skill $name again: $(skill_says "$scan"), so it is $status"
+  [[ $status == active ]]
 )
 
 # The most skills a run is told about, and how long a run's start may go on fetching them, in seconds.
@@ -381,25 +519,40 @@ SKILLS_PER_RUN=6
 SKILL_SYNC_SECONDS=600
 
 # Sees to it that the machine has the skills a ticket's runs may use, each as the library has it, and sets
-# skills_offered to the ids of those it has.
+# skills_offered to the ids of those it has. While deep scans are on, one that only had a static scan gets a deep one
+# first, unless a person chose to use it anyway.
 sync_skills() {
-  local ticket=$1 rows=() row id source name ref hash allowed started=$SECONDS run_step
+  local ticket=$1 rows=() row id source name ref hash allowed deep task=() deep_on='' started=$SECONDS run_step
   skills_offered=()
   mapfile -t rows < <(get "/tickets/$ticket/skills?usable=true" |
-    jq -r '.[] | [.id, .source, .skillId, .ref // "-", .contentHash // "-", .allowedBy // "-"] | @tsv' 2>/dev/null)
+    jq -r '.[] | [.id, .source, .skillId, .ref // "-", .contentHash // "-", .allowedBy // "-",
+      .scan.llm == true] | @tsv' 2>/dev/null)
   for row in ${rows[@]+"${rows[@]}"}; do
     ((${#skills_offered[@]} < SKILLS_PER_RUN)) || break
-    IFS=$'\t' read -r id source name ref hash allowed <<<"$row"
+    IFS=$'\t' read -r id source name ref hash allowed deep <<<"$row"
     skill_id_ok "$id" || continue
+    task=()
     if ! skill_copy_ok "$id" "$hash"; then
+      task=(skill_get "$id" "$source" "$name" "$ref" "$hash" "$allowed" "$deep")
+    elif [[ $deep != true && $allowed == - ]]; then
+      # Asked once, and only when it matters.
+      [[ -n $deep_on ]] || { skill_deep_on && deep_on=1 || deep_on=0; }
+      [[ $deep_on == 0 ]] || task=(skill_deepen "$id" "$name" "$hash")
+    fi
+    if ((${#task[@]})); then
       if ((SECONDS - started >= SKILL_SYNC_SECONDS)); then
         log "ticket $ticket: leaving the skill $name for its next run, as fetching took too long"
+        continue
+      fi
+      # Rather than have the library hold a skill over an outage the loop knows of.
+      if [[ $allowed == - ]] && skill_reader_out && skill_deep_on; then
+        log "ticket $ticket: leaving the skill $name for its next run, as Claude usage is out and it needs a deep scan"
         continue
       fi
       # The run hasn't started, so nothing else tells the board that the ticket is being worked on.
       run_step="Getting the skill $name"
       heartbeat "$ticket"
-      skill_get "$id" "$source" "$name" "$ref" "$hash" "$allowed" || continue
+      "${task[@]}" || continue
     fi
     skills_offered+=("$id")
   done
@@ -449,6 +602,8 @@ fulfil_skills() {
   board | jq -e .board.agentFindSkills >/dev/null 2>&1 || return 0
   # The oldest first.
   mapfile -t ids < <(get /skills | jq -r "$SKILL_PENDING reverse[] | select(pending) | .id" 2>/dev/null)
+  # They wait for Claude usage to be back, rather than end up held for want of a deep scan.
+  if ((${#ids[@]})) && skill_reader_out && skill_deep_on; then return 0; fi
   for id in ${ids[@]+"${ids[@]}"}; do
     skill_id_ok "$id" && skill_fulfil "$id"
   done
@@ -494,8 +649,10 @@ skill_fulfil() (
     exit 1
   fi
   dir=${out%$'\t'*}
-  if ! { got=$(skill_hash "$dir") && scan=$(skill_scan "$dir" 2>"$work/errors" 7>&-) &&
-    [[ $(skill_hash "$dir") == "$got" ]]; }; then
+  got=$(skill_hash "$dir")
+  scan=$(skill_scan "$dir" 2>"$work/errors" 7>&-)
+  status=$?
+  if ! { [[ -n $got ]] && ((status == 0 || status == SKILL_UNREAD)) && [[ $(skill_hash "$dir") == "$got" ]]; }; then
     skill_failed "$id" "$(why "it couldn't be read, or changed while it was scanned")"
     exit 1
   fi
@@ -506,7 +663,7 @@ skill_fulfil() (
     exit 1
   fi
   status=$(jq -r .status "$work/skill.json")
-  log "scanned the skill $name from $source: $(jq -r .verdict <<<"$scan"), so it is $status"
+  log "scanned the skill $name from $source: $(skill_says "$scan"), so it is $status"
   [[ $status != active ]] || skill_put "$dir" "$id"
 )
 
@@ -655,32 +812,44 @@ skill_link() {
 # Downloads a skill into quarantine, scans it and records it in the library, which decides from the scan whether it is
 # used and then gives it to the ticket: skill_add <ticket> <query> <source> <skillId> <installs>. Succeeds when it is
 # used, with its id in skill_added and the machine's copy in place. Sets skill_verdict to what the scan said, or to nothing
-# when it came to none.
+# when it came to none, and skill_unread to why Claude couldn't be used for the deep scan, if that is what went wrong.
+# With [library id] [commit] it is one the library holds because its deep scan didn't finish: that commit is scanned again.
 skill_add() {
-  local ticket=$1 query=$2 source=$3 name=$4 installs=$5 left out dir hash scan response record status=1
-  skill_added= skill_verdict=
+  local ticket=$1 query=$2 source=$3 name=$4 installs=$5 again=${6:-} ref=${7:-} left out dir hash scan scanned response \
+    record status=1
+  skill_added= skill_verdict= skill_unread=
   left=$(skill_time "$SKILL_FETCH_TIMEOUT") || return 1
   local SKILL_FETCH_TIMEOUT=$left
   log "ticket $ticket: fetching the skill $name from $source"
-  out=$(skill_fetch "$source" "$name") || return 1
+  out=$(skill_fetch "$source" "$name" "$ref") || return 1
   dir=${out%$'\t'*}
   if left=$(skill_time "$SKILL_SCAN_TIMEOUT"); then
     local SKILL_SCAN_TIMEOUT=$left
     # What is recorded and kept has to be what was scanned.
-    if hash=$(skill_hash "$dir") && scan=$(skill_scan "$dir") && [[ $(skill_hash "$dir") == "$hash" ]]; then
-      response=$(skill_meta "$dir" | jq -c --arg source "$source" --arg skillId "$name" --arg ref "${out##*$'\t'}" \
-        --arg hash "$hash" --argjson installs "$installs" --arg ticket "$ticket" --arg query "$query" \
-        --arg origin "${skill_origin:-ticket}" --slurpfile scan <(printf '%s' "$scan") '. + {source: $source,
-          skillId: $skillId, ref: $ref, contentHash: $hash, installs: $installs, ticketId: $ticket, query: $query,
-          origin: $origin, scan: $scan[0]}' |
-        curl -s -w '\n%{http_code}' -X POST "$KANBAN/api/skills" -H 'Content-Type: application/json' \
-          -H "X-Actor: $LOOP_ACTOR" --data-binary @-)
+    hash=$(skill_hash "$dir")
+    scan=$(skill_scan "$dir")
+    scanned=$?
+    if [[ -n $hash ]] && ((scanned == 0 || scanned == SKILL_UNREAD)) && [[ $(skill_hash "$dir") == "$hash" ]]; then
+      ((scanned == 0)) || skill_unread=$(jq -r .error <<<"$scan")
+      if [[ -n $again ]]; then
+        skill_report "$again" "$dir" "${out##*$'\t'}" "$hash" "$scan" "${dir%/skill/*}/skill.json"
+        response=$(cat "${dir%/skill/*}/skill.json" 2>/dev/null)$'\n'$skill_http
+      else
+        response=$(skill_meta "$dir" | jq -c --arg source "$source" --arg skillId "$name" --arg ref "${out##*$'\t'}" \
+          --arg hash "$hash" --argjson installs "$installs" --arg ticket "$ticket" --arg query "$query" \
+          --arg origin "${skill_origin:-ticket}" --slurpfile scan <(printf '%s' "$scan") '. + {source: $source,
+            skillId: $skillId, ref: $ref, contentHash: $hash, installs: $installs, ticketId: $ticket, query: $query,
+            origin: $origin, scan: $scan[0]}' |
+          curl -s -w '\n%{http_code}' -X POST "$KANBAN/api/skills" -H 'Content-Type: application/json' \
+            -H "X-Actor: $LOOP_ACTOR" --data-binary @-)
+      fi
       if [[ ${response##*$'\n'} == 20[01] ]] &&
         record=$(jq -er '[.id, .status, .contentHash // "-"] | @tsv' <<<"${response%$'\n'*}" 2>/dev/null); then
-        skill_verdict=$(jq -r '.verdict + if .complete then "" else ", incomplete" end' <<<"$scan")
+        skill_verdict=$(skill_says "$scan")
         IFS=$'\t' read -r skill_added out record <<<"$record"
         log "ticket $ticket: the skill $name from $source scans $skill_verdict, so it is $out"
-        if [[ $out == active ]]; then
+        # Recording a new one gives it to the ticket as well.
+        if [[ $out == active ]] && { [[ -z $again ]] || skill_link "$ticket" "$skill_added" "$query"; }; then
           status=0
           # Another loop may have recorded another version first. sync_skills then gets that one.
           [[ $record != "$hash" ]] || skill_place "$dir" "$skill_added"
@@ -699,7 +868,7 @@ skill_add() {
 # "failed" says nothing about the query, so a later ticket may search for it again.
 search_skill() {
   local ticket=$1 title=$2 query=$3 left library found results order rows=() row id source name installs known verdict \
-    tried=() scanned=0 late=
+    again ref tried=() scanned=0 late=
   search_picked= search_results=0 search_reason= search_outcome=
   if ! left=$(skill_time 30); then
     search_outcome="failed: out of time"
@@ -707,7 +876,8 @@ search_skill() {
   fi
   # What the library has decides which results are left, so without it there is no search.
   if ! library=$(get /skills | jq -ce 'if type == "array" then
-      map({id, source, skillId, status, description, verdict: .scan.verdict}) else error("no list") end' 2>/dev/null); then
+      map({id, source, skillId, status, description, ref, verdict: .scan.verdict, unread: .scan.error,
+        scannedAt: .scan.scannedAt}) else error("no list") end' 2>/dev/null); then
     search_outcome="failed: can't read the library"
     return 1
   fi
@@ -719,16 +889,20 @@ search_skill() {
   fi
   search_results=$(jq length <<<"$found")
   # Stricter than skills.sh: a GitHub owner has no dots, and a name has to be one that skill_fetch takes. One the library
-  # has and uses needs no installs. One that isn't active there was held, blocked, turned off or waits for its own scan.
+  # has and uses needs no installs. One that isn't active there was held, blocked, turned off or waits for its own scan. One
+  # held because its deep scan didn't finish is tried again, a day after that one at the earliest.
   results=$(jq -c --slurpfile library <(printf '%s' "$library") --argjson min "$SKILL_MIN_INSTALLS" '
     def key: "\(.source)/\(.skillId)" | ascii_downcase;
+    def again: .status == "held" and .unread != null and
+      (try (.scannedAt | sub("\\.[0-9]+"; "") | fromdate) catch now) <= now - 86400;
     ($library[0] | map({key: key, value: .}) | from_entries) as $has |
     [.[] | objects | select(all(.id, .source, .skillId; type == "string")) |
       select(.source | test("\\A[A-Za-z0-9][A-Za-z0-9_-]*/[A-Za-z0-9_.-]+\\z")) |
       select(.skillId | test("\\A[A-Za-z0-9_][A-Za-z0-9_.-]*\\z")) |
       $has[key] as $known | (.installs | if type == "number" and . >= 0 then floor else 0 end) as $installs |
-      select(if $known then $known.status == "active" else $installs >= $min end) |
-      {id, name: (.name | if type == "string" then .[:100] else "" end), source, installs: $installs, skillId, known: $known}
+      select(if $known then $known.status == "active" or ($known | again) else $installs >= $min end) |
+      {id, name: (.name | if type == "string" then .[:100] else "" end), source, installs: $installs, skillId} +
+      if $known == null or $known.status == "active" then {known: $known} else {again: $known} end
     ] | unique_by(.id)' <<<"$found" 2>/dev/null) || results='[]'
   if [[ $results == '[]' ]]; then
     search_outcome="no usable result"
@@ -745,14 +919,15 @@ search_skill() {
   order=$(jq -r --slurpfile results <(printf '%s' "$results") --argjson max "$SKILL_CANDIDATES" '
     ($results[0] | map({key: .id, value: .}) | from_entries) as $by |
     reduce (.order[]? | strings | select($by[.])) as $id ([]; if index([$id]) then . else . + [$id] end) |
-    .[:$max][] | $by[.] | [.source, .skillId, .installs, .known.id // "-", .known.verdict // "-"] | @tsv' <<<"$skill_answer")
+    .[:$max][] | $by[.] | [.source, .skillId, .installs, .known.id // "-", .known.verdict // "-",
+      .again.id // "-", .again.ref // "-"] | @tsv' <<<"$skill_answer")
   if [[ -z $order ]]; then
     search_outcome="no result fits"
     return 1
   fi
   mapfile -t rows <<<"$order"
   for row in "${rows[@]}"; do
-    IFS=$'\t' read -r source name installs id verdict <<<"$row"
+    IFS=$'\t' read -r source name installs id verdict again ref <<<"$row"
     if ! skill_time 1 >/dev/null; then
       late=1
       break
@@ -764,10 +939,13 @@ search_skill() {
         return 0
       fi
       tried+=("$source/$name: not given")
-    elif skill_add "$ticket" "$query" "$source" "$name" "$installs"; then
+    elif skill_add "$ticket" "$query" "$source" "$name" "$installs" "${again#-}" "${ref#-}"; then
       search_picked=$skill_added search_outcome="downloaded, and its scan says $skill_verdict"
       skill_got "$skill_added" "$source" "$name" "downloaded for \"$query\" (its scan says $skill_verdict)"
       return 0
+    elif [[ -n $skill_unread ]]; then
+      search_outcome="failed: the deep scan of $source/$name did not finish, so no other was tried: $skill_unread"
+      return 1
     elif [[ -n $skill_verdict ]]; then
       scanned=$((scanned + 1))
       tried+=("$source/$name: $skill_verdict")
@@ -917,7 +1095,7 @@ skill_usage() {
 # and tells the ticket which skills it got: skill_finder <ticket> <command...>. Always succeeds.
 skill_finder() {
   local ticket=$1 skill_deadline=$((SECONDS + SKILL_FIND_TIMEOUT)) skill_calls=() skills_got=() skill_lines=() \
-    skill_answer skill_added skill_verdict run_step="Finding skills"
+    skill_answer skill_added skill_verdict skill_unread run_step="Finding skills"
   shift
   # The run hasn't started, so nothing else tells the board that the ticket is being worked on.
   heartbeat "$ticket"

@@ -1157,6 +1157,11 @@ The installation has one skill library, which every board shares: skills for the
 and scanned with NVIDIA SkillSpector. A board takes part while its `agentFindSkills` is on (off until a person turns it
 on). Nothing waits for a person: the server decides from the scan alone whether a skill is used, for every board.
 
+A scan has two halves: SkillSpector's rules first (the static scan), and if they find the skill `SAFE`, Claude reads it
+too (the deep scan, `scan.llm`), unless a person turned `deepScan` off. A deep scan can only make the verdict stricter.
+One that didn't finish leaves the static result with `complete` false and the reason in `scan.error`, so the skill is
+`held`.
+
 | `status`    | When                                                                                           |
 | ----------- | ---------------------------------------------------------------------------------------------- |
 | `active`    | A complete scan (`scan.complete`) says `SAFE`, or a person chose to use this content anyway    |
@@ -1171,6 +1176,8 @@ A ticket's run may use a skill (`usable`) when the ticket got it, it is `active`
 | Method | Path                                | Body / query                                                                    | Returns                                                           |
 | ------ | ----------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | GET    | `/skills`                           | `?status=held&board=id` (`board`: only skills its tickets got)                  | `SkillSummary[]`, newest first                                    |
+| GET    | `/skills/settings`                  |                                                                                 | `SkillSettings`                                                   |
+| PUT    | `/skills/settings`                  | `{ deepScan: boolean }` (a person)                                              | `SkillSettings`                                                   |
 | GET    | `/skills/:skillId`                  |                                                                                 | `SkillDetail`                                                     |
 | POST   | `/skills`                           | `ScanResult` with `{ source, skillId, installs?, ticketId?, query?, origin? }`  | `SkillDetail` (`201`; `200` when the library had it)              |
 | POST   | `/skills`                           | `{ source, skillId }` alone (a person)                                          | `SkillDetail` (`201`, `requested`; `200` when the library had it) |
@@ -1185,7 +1192,7 @@ A ticket's run may use a skill (`usable`) when the ticket got it, it is `active`
 | PATCH  | `/skill-searches/:searchId`         | `{ status: 'done', results?, picked?, outcome? }` (the loop)                    | `SkillSearch`                                                     |
 
 - **Only a person** may turn a skill off or on, use a held one anyway (`allow`), ask for a rescan, add one by hand,
-  delete one, or turn a board's `agentFindSkills` on: an agent gets `403 person_only`. Agents are told by their
+  delete one, change the library's settings, or turn a board's `agentFindSkills` on: an agent gets `403 person_only`. Agents are told by their
   `X-Actor`: the name of any board's agent (`claude`), its loop's (`claude-loop`), `agent-supervisor`, or any name of the
   form `<agent>/<model>/<effort>`.
 - **Reporting a scanned skill** (`POST /skills`) records it once per `source` and `skillId`. If the library has it, its
@@ -1198,9 +1205,10 @@ A ticket's run may use a skill (`usable`) when the ticket got it, it is `active`
   without an `error` (at the newest commit) and one with a `rescanRequestedAt` (at its `ref`, so the same content is
   scanned again). While no board has the setting on, both wait. Without SkillSpector on the loop's machine the skill gets
   an `error` saying so.
-- **A scan result** (`PATCH`) is taken for a `requested` skill, one with a `rescanRequestedAt`, or an `active` one (a loop
-  that fetched it for a run found something else than the library says; not an `error`); otherwise it is
-  `409 no_scan_requested`. Content with another `contentHash` drops `allowedBy`. An `error` leaves the status and the last
+- **A scan result** (`PATCH`) is taken for a `requested` skill, one with a `rescanRequestedAt`, an `active` one (a loop
+  that fetched it for a run found something else than the library says, or deep-scanned one that only had a static scan)
+  or a `held` one with a `scan.error` (a loop tried the deep scan again); for the last two not an `error`. Otherwise it
+  is `409 no_scan_requested`. Content with another `contentHash` drops `allowedBy`. An `error` leaves the status and the last
   scan as they are, so a `requested` skill stays `requested`, with its `error`.
 - `allow` is for a `held` skill only (`409 skill_not_held`), linking for an `active` one (`409 skill_not_active`).
 - The first 50 `findings` of a scan are kept, each `finding` cut to 300 characters: send the worst first.
@@ -1230,8 +1238,9 @@ interface SkillScan {
   score: number // 0-100
   severity: string
   scanner: string // e.g. "skillspector 2.14.0"
-  llm: boolean // whether a model took part in the scan
+  llm: boolean // whether it was a deep scan: Claude read the skill too
   complete: boolean // whether every part of it ran
+  error: string | null // why the deep scan didn't finish; the rest is then the static scan's
   scannedAt: string // ISO 8601, in UTC
   findings: {
     id: string
@@ -1267,6 +1276,10 @@ interface Skill {
 
 interface SkillDetail extends Skill {
   tickets: { id: string; number: number; title: string; board: { id: string; name: string } }[]
+}
+
+interface SkillSettings {
+  deepScan: boolean // for every board; true until a person turns it off
 }
 
 interface SkillSummary extends Omit<Skill, 'skillMd' | 'scan'> {

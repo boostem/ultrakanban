@@ -224,6 +224,9 @@
 #                       asked for one and the next, on a board with agentFindSkills on (see "Finding skills for a ticket"
 #                       in agent-loop/skills.sh); the run then starts with what was found by then, or without a skill
 #                       (default: 300)
+#   SKILL_DEEP_SCAN_TIMEOUT
+#                       most seconds the deep scan of one skill may take, in which Claude reads it (see skill_read in
+#                       agent-loop/skills.sh); a skill it isn't done with by then isn't used (default: 180)
 #   SKILL_SEARCH_URL    where it searches (default: https://skills.sh/api/search)
 #   AGENT_LOOP_CLEAN    1 when running in a dedicated clone: before each run the loop fetches, discards local
 #                       changes and checks out the default branch (or the pull request's branch for feedback runs).

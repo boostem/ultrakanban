@@ -249,6 +249,102 @@ check "with both searches saying why" "$(jq -r '[.[].outcome | split(" after")[0
   "failed: out of time, failed: out of time"
 check "and nothing left in quarantine" "$(quarantines)" 0
 
+# --- Deep scans ---
+
+fresh
+deep_scans true
+found a/a/s1:5000 a/a/s2:5000 a/a/s3:5000
+shortlists a/a/s1 a/a/s2 a/a/s3
+echo CAUTION >"$tmp/scans-as/s1"
+echo DO_NOT_INSTALL >"$tmp/reads-as/s2"
+first_run
+check "only what the static scan finds safe is read by Claude, and used if that says SAFE too" "$(events | cut -d, -f3-)" \
+  "fetch s1,scan s1,record s1 held,fetch s2,scan s2,read s2,record s2 blocked,fetch s3,scan s3,read s3,record s3 active"
+check "once, as the run finds a deep scan" "$(offered) $(jq -r 'map(.scan.llm) | join(" ")' "$tmp/library")" \
+  "id-s3 false true true"
+fresh
+found a/a/s1:5000
+shortlists a/a/s1
+first_run
+check "switched off, the static scan is the scan" \
+  "$(events | cut -d, -f3-) $(offered) $(jq -c '.[0].scan | [.verdict, .llm, .complete, .error]' "$tmp/library")" \
+  'fetch s1,scan s1,record s1 active id-s1 ["SAFE",false,true,null]'
+castle
+deep_scans true
+picks "id-s1"
+first_run
+check "switched on later, a skill in use is read before it is next given to a ticket" "$(events) $(offered)" \
+  "claude pick,link x id-s1,scan s1,read s1,report id-s1 active id-s1"
+castle
+first_run
+check "and only then" "$(events) $(offered)" "claude pick,link x id-s1 id-s1"
+rm "$tmp/skill-settings"
+castle
+picks "" other
+found a/a/s2:5000
+shortlists a/a/s2
+first_run
+check "a board that doesn't say has them on" "$(events | cut -d, -f3-) $(offered)" \
+  "fetch s2,scan s2,read s2,record s2 active id-s2"
+
+fresh
+deep_scans true
+found a/a/s1:5000 a/a/s2:5000
+shortlists a/a/s1 a/a/s2
+echo failed >"$tmp/reads-as/s1"
+first_run
+check "when Claude can't be used, the skill is held and no other is tried" "$(events | cut -d, -f3-) $(offered) $(ran)" \
+  "fetch s1,scan s1,read s1,record s1 held  ran"
+check "its scan is the static one, and says so" "$(jq -c '.[0].scan | [.verdict, .llm, .complete, .error]' "$tmp/library")" \
+  '["SAFE",false,false,"3 of 3 checks by Claude failed, as they do when its usage limit is reached."]'
+check "and so does the search, which can be made again" "$(search .outcome)" \
+  "failed: the deep scan of a/a/s1 did not finish, so no other was tried: 3 of 3 checks by Claude failed, as they do when its \
+usage limit is reached."
+check "nothing is left in quarantine" "$(quarantines)" 0
+rm "$tmp/reads-as/s1"
+castle
+first_run
+check "it isn't tried again the same day" "$(events | cut -d, -f3-)" "fetch s2,scan s2,read s2,record s2 active"
+jq -c 'map(if .id == "id-s1" then .scan.scannedAt = (now - 90000 | todate) else . end)' "$tmp/library" >"$tmp/older" &&
+  mv "$tmp/older" "$tmp/library"
+mkdir -p "$tmp/github/a/a/s1" && skill_copy=$tmp/github/a/a
+printf -- '---\nname: s1\ndescription: d\n---\n' >"$skill_copy/s1/SKILL.md"
+(cd "$skill_copy" && git init --quiet . && git add -A && git commit --quiet -m s && git config uploadpack.allowAnySHA1InWant true)
+at=$(git -C "$skill_copy" rev-parse HEAD)
+jq -c --arg at "$at" 'map(if .id == "id-s1" then .ref = $at else . end)' "$tmp/library" >"$tmp/older" &&
+  mv "$tmp/older" "$tmp/library"
+git config --global "url.file://$tmp/github/.insteadOf" https://github.com/
+castle
+shortlists a/a/s1 a/a/s2
+skill_run() { shift && local home=$1 && shift && (HOME=$home GIT_ALLOW_PROTOCOL=file TMPDIR=$home "$@"); }
+first_run
+check "but a day later, at the library's commit" "$(events | cut -d, -f3-) $(offered)" \
+  "scan s1,read s1,report id-s1 active,link x id-s1 id-s1"
+eval "$(sed -n '/^skill_run() {$/,/^}$/p' "$here/skills.sh")"
+
+fresh
+deep_scans true
+found a/a/s1:5000 a/a/s2:5000
+shortlists a/a/s1 a/a/s2
+echo hangs >"$tmp/reads-as/s1"
+SKILL_DEEP_SCAN_TIMEOUT=1
+first_run
+SKILL_DEEP_SCAN_TIMEOUT=180
+check "so it goes for one that takes too long" \
+  "$(events | cut -d, -f3-) $(jq -r '.[0].scan.error' "$tmp/library")" \
+  "fetch s1,scan s1,read s1,record s1 held Claude didn't finish reading it within 1 seconds."
+fresh
+deep_scans true
+found a/a/s1:5000
+shortlists a/a/s1
+echo hangs >"$tmp/reads-as/s1"
+SKILL_FIND_TIMEOUT=4
+first_run
+SKILL_FIND_TIMEOUT=300
+check "but cut off by the finder's own time, the skill isn't recorded at all" \
+  "$(jq length "$tmp/library") $(ran) $(search .outcome | cut -d'(' -f1)" \
+  "0 ran failed: 1 candidate, none scanned SAFE "
+
 # --- For a later run that asks ---
 
 fresh

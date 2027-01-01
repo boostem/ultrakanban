@@ -2,8 +2,11 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { SKILL_STATUSES, type SkillFinding, type SkillSummary } from '@shared/domain'
 import {
+  addedNote,
+  awaitsLoop,
   findingPlace,
   groupSkills,
+  parseSkillSource,
   searchResult,
   skillActions,
   skillLinks,
@@ -161,5 +164,84 @@ describe('wording', () => {
     assert.equal(result('done', 'gone', 3), 'Took a skill since deleted')
     assert.equal(result('done', null, 2), 'Found 2 skills, took none')
     assert.equal(result('done', null, 0), 'Found nothing')
+  })
+})
+
+describe('parseSkillSource', () => {
+  const pdf = { source: 'acme/agent-skills', skillId: 'pdf' }
+
+  test('takes the four forms', () => {
+    for (const text of [
+      'acme/agent-skills@pdf',
+      '  acme/agent-skills/pdf\n',
+      'https://skills.sh/acme/agent-skills/pdf',
+      'skills.sh/acme/agent-skills/pdf/',
+      'https://www.skills.sh/acme/agent-skills/pdf?tab=files#top',
+      'https://github.com/acme/agent-skills/tree/main/skills/pdf',
+      'https://GitHub.com/acme/agent-skills/tree/main/pdf/',
+      'github.com/acme/agent-skills/blob/v1.0/.claude/skills/pdf/SKILL.md',
+      'http://github.com/acme/agent-skills/blob/main/pdf/SKILL.md?plain=1',
+    ]) {
+      assert.deepEqual(parseSkillSource(text), pdf, text)
+    }
+    assert.deepEqual(parseSkillSource('a_b/.github@My_Skill.v2'), { source: 'a_b/.github', skillId: 'My_Skill.v2' })
+  })
+
+  test('rejects anything else', () => {
+    for (const text of [
+      '',
+      'pdf',
+      'acme/agent-skills',
+      'acme@pdf',
+      'acme/agent-skills@',
+      'acme/agent-skills@pdf@v2',
+      'acme/agent-skills/skills/pdf',
+      'acme/agent-skills@two words',
+      'npx skills add acme/agent-skills@pdf',
+      'acme/agent-skills@../pdf',
+      'acme/agent-skills@..',
+      'acme/agent-skills@-pdf',
+      'acme/agent-skills@react:components',
+      '../agent-skills@pdf',
+      '-acme/agent-skills@pdf',
+      'acme/..@pdf',
+      'acme/-x@pdf',
+      'open.feishu.cn/agent-skills/pdf',
+      'https://example.com/acme/agent-skills/pdf',
+      'git@github.com:acme/agent-skills',
+      'https://skills.sh/acme/agent-skills',
+      'https://skills.sh/acme/agent-skills/pdf/extra',
+      'https://github.com/acme/agent-skills',
+      'https://github.com/acme/agent-skills/pdf',
+      'https://github.com/acme/agent-skills/tree/main',
+      'https://github.com/acme/agent-skills/blob/main/SKILL.md',
+      'https://github.com/acme/agent-skills/blob/main/pdf/README.md',
+      'https://github.com/acme/agent-skills/issues/pdf',
+      'github.com/acme/agent-skills',
+      `acme/agent-skills@${'x'.repeat(201)}`,
+    ]) {
+      assert.equal(parseSkillSource(text), null, text)
+    }
+  })
+})
+
+describe('a skill added by hand', () => {
+  test('awaits a loop until it is scanned or that failed, as does a rescan', () => {
+    assert.equal(awaitsLoop(skill({ status: 'requested' })), true)
+    assert.equal(awaitsLoop(skill({ status: 'requested', error: 'No' })), false)
+    assert.equal(awaitsLoop(skill()), false)
+    assert.equal(awaitsLoop(skill({ status: 'held', rescanRequestedAt: '2027-01-01T00:00:00Z' })), true)
+    assert.match(unusedReason({ status: 'requested', scan: null, error: 'No' }) ?? '', /Add it again/)
+  })
+
+  test('is told of by what the library had', () => {
+    const name = '“pdf”'
+    const requested = skill({ status: 'requested' })
+    assert.equal(addedNote(requested, undefined), `${name} will be fetched and scanned`)
+    assert.equal(addedNote(requested, requested), `${name} is already being fetched`)
+    assert.equal(addedNote(requested, skill({ status: 'requested', error: 'No' })), `${name} will be fetched again`)
+    assert.equal(addedNote(skill(), skill()), `The library already has ${name}`)
+    const blocked = skill({ status: 'blocked' })
+    assert.equal(addedNote(blocked, blocked), `The library already has ${name}. Not used: ${unusedReason(blocked)}`)
   })
 })

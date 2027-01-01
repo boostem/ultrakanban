@@ -264,6 +264,23 @@ describe('adding a skill by hand', () => {
     assert.deepEqual([failedAgain.status, errorCode(failedAgain.body)], [409, 'no_scan_requested'])
   })
 
+  test('asking again for one that could not be fetched has the loop try again', async () => {
+    const { body: skill } = await call<SkillDetail>('POST', '/skills', byHand, PERSON)
+    await patch(skill.id, { error: 'No such skill' }, LOOP)
+    const again = await call<SkillDetail>('POST', '/skills', byHand, PERSON)
+    assert.deepEqual([again.status, again.body.id], [200, skill.id])
+    assert.deepEqual([again.body.status, again.body.error], ['requested', null])
+    assert.equal((await call<SkillDetail>('GET', `/skills/${skill.id}`)).body.error, null)
+  })
+
+  test('asking again for one the library has scanned keeps its error', async () => {
+    const skill = await add()
+    await patch(skill.id, { rescan: true })
+    await patch(skill.id, { error: 'Offline' }, LOOP)
+    const again = await call<SkillDetail>('POST', '/skills', { source: skill.source, skillId: skill.skillId }, PERSON)
+    assert.deepEqual([again.status, again.body.error], [200, 'Offline'])
+  })
+
   test('a scan of an active skill decides it again, one of a skill that is not in use is refused', async () => {
     const skill = await add()
     const ticket = await addTicket({ title: 'Query' })

@@ -1,13 +1,18 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { ChevronRightIcon, Loader2Icon } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { useBoardContext } from '@/components/board/board-context'
+import { AddSkill } from '@/components/skills/AddSkill'
 import { SkillRow } from '@/components/skills/SkillRow'
 import { SkillSearches } from '@/components/skills/SkillSearches'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { useSkills, useSkillSearches } from '@/hooks/queries'
+import { queryKeys, useSkills, useSkillSearches } from '@/hooks/queries'
 import { errorMessage } from '@/lib/api'
-import { groupSkills, SEARCHES_SHOWN } from '@/lib/skills'
+import { awaitsLoop, groupSkills, SEARCHES_SHOWN } from '@/lib/skills'
+
+/** How often the library is read again while a skill waits for a loop, which no live update tells of. */
+const WAITING_REFETCH_MS = 5000
 
 export function SkillsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
@@ -84,6 +89,15 @@ function Skills({ onNavigate }: { onNavigate: () => void }) {
   const onBoard = useSkills(boardId)
   const searches = useSkillSearches(boardId)
   const enabled = detail.board.agentFindSkills
+  const [added, setAdded] = useState<{ id: string; times: number } | null>(null)
+  const queryClient = useQueryClient()
+  const waiting = library.data?.some(awaitsLoop)
+  useEffect(() => {
+    if (!waiting) return
+    const refetch = () => void queryClient.invalidateQueries({ queryKey: queryKeys.allSkills })
+    const timer = setInterval(refetch, WAITING_REFETCH_MS)
+    return () => clearInterval(timer)
+  }, [waiting, queryClient])
 
   const list = () => {
     const failed = library.isError ? library : onBoard.isError ? onBoard : null
@@ -112,6 +126,7 @@ function Skills({ onNavigate }: { onNavigate: () => void }) {
               skill={skill}
               ticketsOf={group.id === 'used' ? boardId : undefined}
               onNavigate={onNavigate}
+              revealed={added?.id === skill.id ? added.times : undefined}
             />
           ))}
         </ul>
@@ -127,6 +142,10 @@ function Skills({ onNavigate }: { onNavigate: () => void }) {
           Board settings, under Agent.
         </p>
       )}
+      <AddSkill
+        library={library.data ?? []}
+        onAdded={(id) => setAdded((last) => ({ id, times: (last?.times ?? 0) + 1 }))}
+      />
       {list()}
       <Fold title="Searches">
         {searches.isError ? (

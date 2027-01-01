@@ -34,6 +34,60 @@ export function groupSkills(library: readonly SkillSummary[], onBoard: readonly 
   )
 }
 
+// What the loop can fetch (see skill_fetch in scripts/agent-loop/skills.sh): a GitHub repository, whose owner has no
+// dots (with one it is another site), and a skill's name, which is a directory's.
+const SOURCE = /^[A-Za-z0-9_][A-Za-z0-9_-]*\/(?!-|\.+$)[\w.-]+$/
+const SKILL_NAME = /^[A-Za-z0-9_][\w.-]*$/
+
+/** The skill's place in the path of a skills.sh or GitHub link: `[owner, repository, skill]`, or null. */
+function linkedSkill(host: string, path: string): [string, string, string] | null {
+  const [owner = '', repo = '', ...rest] = path.split('/')
+  if (host === 'skills.sh') return rest.length === 1 ? [owner, repo, rest[0]] : null
+  // A skill's directory (tree/<ref>/…/<skill>) or its SKILL.md (blob/<ref>/…/<skill>/SKILL.md).
+  const [kind, , ...directories] = rest
+  const name = kind === 'tree' ? directories.at(-1) : directories.at(-1) === 'SKILL.md' ? directories.at(-2) : null
+  return (kind === 'tree' || kind === 'blob') && name ? [owner, repo, name] : null
+}
+
+/**
+ * The skill a person means by `owner/repo@skill`, `owner/repo/skill`, or a skills.sh or GitHub link to one; null for
+ * anything else. A link's branch or commit is not kept: a skill is fetched at its newest version.
+ */
+export function parseSkillSource(text: string): { source: string; skillId: string } | null {
+  const input = text.trim()
+  const link = /^(?:https?:\/\/)?(?:www\.)?(skills\.sh|github\.com)\/([^?#]*)/i.exec(input)
+  const parts = link
+    ? linkedSkill(link[1].toLowerCase(), link[2].replace(/\/+$/, ''))
+    : /^([^/@]+)\/([^/@]+)[/@]([^/@]+)$/.exec(input)?.slice(1)
+  if (!parts) return null
+  const [owner, repo, skillId] = parts
+  const source = `${owner}/${repo}`
+  const fits = source.length <= 200 && skillId.length <= 200
+  return fits && SOURCE.test(source) && SKILL_NAME.test(skillId) ? { source, skillId } : null
+}
+
+/** Whether a loop has yet to fetch or scan the skill: a new one, until that failed, or one a person wants rescanned. */
+export const awaitsLoop = ({
+  status,
+  error,
+  rescanRequestedAt,
+}: Pick<Skill, 'status' | 'error' | 'rescanRequestedAt'>) =>
+  rescanRequestedAt !== null || (status === 'requested' && error === null)
+
+/** What to tell who added a skill by hand: `before` is the library's record of it, if it had one. */
+export function addedNote(
+  skill: Pick<Skill, 'name' | 'status' | 'error'> & { scan: Pick<SkillScan, 'verdict' | 'complete'> | null },
+  before: Pick<Skill, 'error'> | undefined,
+): string {
+  const name = `“${skill.name}”`
+  if (!before) return `${name} will be fetched and scanned`
+  if (skill.status === 'requested') {
+    return before.error === null ? `${name} is already being fetched` : `${name} will be fetched again`
+  }
+  const reason = unusedReason(skill)
+  return `The library already has ${name}${reason ? `. Not used: ${reason}` : ''}`
+}
+
 export type SkillAction = 'turnOff' | 'turnOn' | 'allow' | 'rescan' | 'delete'
 
 const STATUS_ACTIONS: Record<SkillStatus, readonly SkillAction[]> = {
@@ -53,7 +107,7 @@ export function skillActions({
   error,
   rescanRequestedAt,
 }: Pick<Skill, 'status' | 'error' | 'rescanRequestedAt'>): SkillAction[] {
-  const waiting = rescanRequestedAt !== null || (status === 'requested' && error === null)
+  const waiting = awaitsLoop({ status, error, rescanRequestedAt })
   return STATUS_ACTIONS[status].filter((action) => action !== 'rescan' || !waiting)
 }
 
@@ -61,9 +115,11 @@ export function skillActions({
 export function unusedReason({
   status,
   scan,
+  error,
 }: {
   status: SkillStatus
   scan: Pick<SkillScan, 'verdict' | 'complete'> | null
+  error?: string | null
 }): string | null {
   switch (status) {
     case 'active':
@@ -71,7 +127,9 @@ export function unusedReason({
     case 'disabled':
       return 'Turned off by a person.'
     case 'requested':
-      return 'Waiting for an agent loop to fetch and scan it.'
+      return error
+        ? 'It could not be fetched and scanned. Add it again to retry.'
+        : 'Waiting for an agent loop to fetch and scan it.'
     case 'blocked':
       return 'The scan said not to install it.'
     case 'held':

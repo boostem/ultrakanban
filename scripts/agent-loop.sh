@@ -448,5 +448,6 @@ while true; do
   refresh_board
   clear_requested_build_output
   prune_skills
+  fulfil_skills
   handle_feedback || handle_plans || claim_next || idle "$IDLE_SECONDS"
 done

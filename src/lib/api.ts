@@ -136,6 +136,8 @@ export const api = {
   /** The skill library, newest first: all of it, or only what the board's tickets got. */
   listSkills: (board?: string) => request<SkillSummary[]>('GET', `/skills${query({ board })}`),
   getSkill: (skillId: string) => request<SkillDetail>('GET', `/skills/${skillId}`),
+  /** Adds a skill by hand: the one the library has, or a new one for a loop to fetch. */
+  addSkill: (input: { source: string; skillId: string }) => request<SkillDetail>('POST', '/skills', input),
   /** Turns a skill off or on, uses a held one anyway, or asks for another scan; for every board. */
   changeSkill: (skillId: string, input: ChangeSkillInput) => request<SkillDetail>('PATCH', `/skills/${skillId}`, input),
   deleteSkill: (skillId: string) => request<void>('DELETE', `/skills/${skillId}`),

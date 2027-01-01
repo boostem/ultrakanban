@@ -1,5 +1,5 @@
 import { ChevronRightIcon } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { SkillSummary } from '@shared/domain'
 import { useSkill } from '@/hooks/queries'
 import { formatTokens, plural } from '@/lib/format'
@@ -14,14 +14,24 @@ export function SkillRow({
   skill,
   ticketsOf,
   onNavigate,
+  revealed,
 }: {
   skill: SkillSummary
   /** A board whose tickets that got the skill are listed in the row. */
   ticketsOf?: string
   onNavigate?: () => void
+  /** Set on the skill just added, anew each time: its group is opened and the row scrolled to and marked. */
+  revealed?: number
 }) {
   const [open, setOpen] = useState(false)
   const detailsId = useId()
+  const row = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (revealed === undefined) return
+    const fold = row.current?.closest('details')
+    if (fold) fold.open = true
+    row.current?.scrollIntoView({ block: 'nearest' })
+  }, [revealed])
   const detail = useSkill(skill.id, ticketsOf !== undefined)
   const tickets = ticketsOf ? detail.data?.tickets.filter((ticket) => ticket.board.id === ticketsOf) : undefined
   const links = skillLinks(skill)
@@ -29,7 +39,10 @@ export function SkillRow({
   const link = 'underline underline-offset-2 hover:text-foreground'
 
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)] gap-1 py-2.5">
+    <li
+      ref={row}
+      className={cn('grid grid-cols-[minmax(0,1fr)] gap-1 py-2.5', revealed !== undefined && 'bg-accent/50')}
+    >
       <div className="flex items-start gap-2">
         <button
           type="button"

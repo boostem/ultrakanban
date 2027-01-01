@@ -119,6 +119,14 @@ skill_from_git() {
   done < <(find "$work" -type f -name SKILL.md -printf '%d %p\0' | LC_ALL=C sort -z -n | sed -z 's/^[0-9]* //')
 }
 
+# Why fetching failed, from its log, without the CLI's progress drawing: printable text only.
+skill_fetch_reason() {
+  # The CLI lists the repository's other skills after this line, so it wouldn't be among the last ones.
+  LC_ALL=C grep -a -m 1 -o 'No matching skills found[^[:cntrl:]]*' "$1" | cut -c1-500 | grep . && return
+  tail -c 2000 "$1" | LC_ALL=C tr -cd '[:print:]\n' | sed 's/\[[0-9;?]*[A-Za-z]//g' | grep '[[:alpha:]]' | tail -n 3 |
+    paste -sd ' ' | cut -c1-500
+}
+
 # Downloads one skill into a quarantine directory of its own, installing it nowhere:
 #   skill_fetch <source> <skillId> [ref]
 # The source is a GitHub repository (owner/repo) and the ref a full commit id; without one it gets the newest version.
@@ -143,9 +151,7 @@ skill_fetch() {
   home=$quarantine/home work=$quarantine/work
   mkdir "$home" "$work" "$quarantine/skill" || return 1
   if [[ -n $ref ]]; then skill_from_git; else skill_from_cli; fi || {
-    # The reason without the CLI's progress drawing: printable text only.
-    skill_error "can't fetch $id from $source: $(tail -c 2000 "$home/log" | LC_ALL=C tr -cd '[:print:]\n' |
-      sed 's/\[[0-9;?]*[A-Za-z]//g' | grep '[[:alpha:]]' | tail -n 3 | paste -sd ' ' | cut -c1-500)"
+    skill_error "can't fetch $id from $source: $(skill_fetch_reason "$home/log")"
     rm -rf "$quarantine"
     return 1
   }
@@ -295,13 +301,17 @@ skill_remove() (
 # this id, read-only, in place of the one there was: skill_place <quarantine dir> <skill id>. It doesn't look at the scan:
 # that is for the caller, who also discards the rest of the quarantine (skill_discard).
 skill_place() (
+  mkdir -p "$SKILLS_DIR" && exec 8>"$SKILLS_DIR/.lock" && flock 8 && skill_put "$1" "$2"
+)
+
+# skill_place for a caller that holds .lock.
+skill_put() (
   dir=$1 id=$2
   if ! skill_id_ok "$id"; then
     skill_error "can't keep a skill: '$id' is not an id"
     exit 1
   fi
-  skill_acceptable "$dir" && mkdir -p "$SKILLS_DIR" && exec 8>"$SKILLS_DIR/.lock" && flock 8 &&
-    touch "$SKILLS_DIR/.$id.lock" && new=$(mktemp -d "$SKILLS_DIR/.new.XXXXXX") || exit 1
+  skill_acceptable "$dir" && touch "$SKILLS_DIR/.$id.lock" && new=$(mktemp -d "$SKILLS_DIR/.new.XXXXXX") || exit 1
   # Made whole beside its place first, so that no run sees half of it.
   if mv -T "$dir" "$new" && chmod -R a-w "$new" && skill_drop "$id" && mv -T "$new" "$SKILLS_DIR/$id"; then exit 0; fi
   skill_error "can't keep the skill $id in $SKILLS_DIR"
@@ -316,16 +326,17 @@ skill_copy_ok() {
 }
 
 # Tells the library what came of scanning a skill (the scan, a JSON object), which decides its status again:
-# skill_report <skill id> <dir> <commit> <content hash> <scan>
+# skill_report <skill id> <dir> <commit> <content hash> <scan> [file for the skill as it is then]
+# Fails when the library didn't take it, with the HTTP status in skill_http (409: another loop reported it first).
 skill_report() {
-  local code
   # Through a pipe: the text and the findings can be more than an argument holds.
-  code=$(skill_meta "$2" | jq -c --arg ref "$3" --arg hash "$4" --slurpfile scan <(printf '%s' "$5") \
+  skill_http=$(skill_meta "$2" | jq -c --arg ref "$3" --arg hash "$4" --slurpfile scan <(printf '%s' "$5") \
     '. + {ref: $ref, contentHash: $hash, scan: $scan[0]}' |
-    curl -s -o /dev/null -w '%{http_code}' -X PATCH "$KANBAN/api/skills/$1" -H 'Content-Type: application/json' \
+    curl -s -o "${6:-/dev/null}" -w '%{http_code}' -X PATCH "$KANBAN/api/skills/$1" -H 'Content-Type: application/json' \
       -H "X-Actor: $LOOP_ACTOR" --data-binary @-)
-  # 409: another loop reported it first.
-  [[ $code == 200 || $code == 409 ]] || log "can't report the scan of the skill $1 (HTTP status $code)"
+  [[ $skill_http == 200 ]] && return
+  [[ $skill_http == 409 ]] || log "can't report the scan of the skill $1 (HTTP status $skill_http)"
+  return 1
 }
 
 # Gets the machine's copy of a library skill at the commit the library has, unless another loop just did:
@@ -420,6 +431,83 @@ prune_skills() (
     grep -qxF -e "$id" <<<"$active" && continue
     skill_drop "$id" && log "removed the skill $id, which the library no longer uses"
   done
+)
+
+# --- Skills people asked for ---
+#
+# A person adds a skill by hand, which the library has as `requested`, or asks for one to be scanned again. The loops of
+# the boards that find skills see to both, one at a time, each holding $SKILLS_DIR/.lock from reading the skill to placing
+# it, so that two loops don't both fetch it.
+
+# Whether a skill of the library waits for a loop, as jq. One whose request failed waits for a person instead, who drops
+# its `error` by asking again. The board drops `rescanRequestedAt` once a scan, or why there is none, is reported.
+SKILL_PENDING='def pending: (.status == "requested" and .error == null) or .rescanRequestedAt != null;'
+
+# Fetches and scans what is waiting. The loop calls it once per round.
+fulfil_skills() {
+  local id ids=()
+  board | jq -e .board.agentFindSkills >/dev/null 2>&1 || return 0
+  # The oldest first.
+  mapfile -t ids < <(get /skills | jq -r "$SKILL_PENDING reverse[] | select(pending) | .id" 2>/dev/null)
+  for id in ${ids[@]+"${ids[@]}"}; do
+    skill_id_ok "$id" && skill_fulfil "$id"
+  done
+}
+
+# Puts why a skill couldn't be fetched or scanned on it: skill_failed <skill id> <reason>
+skill_failed() {
+  local code
+  log "can't fetch or scan the skill $1: $2"
+  code=$(jq -nc --arg error "$2" '{error: $error[:1000]}' |
+    curl -s -o /dev/null -w '%{http_code}' -X PATCH "$KANBAN/api/skills/$1" -H 'Content-Type: application/json' \
+      -H "X-Actor: $LOOP_ACTOR" --data-binary @-)
+  [[ $code == 200 || $code == 409 ]] || log "can't report that for the skill $1 (HTTP status $code)"
+}
+
+# Fetches and scans one of the skills that wait, unless another loop has the lock or has done it: skill_fulfil <skill id>
+# A new one is fetched at its newest commit, one to scan again at the commit the library has: the same content.
+skill_fulfil() (
+  id=$1
+  mkdir -p "$SKILLS_DIR" "$STATE_DIR/tmp" && exec 7>"$SKILLS_DIR/.lock" || exit 1
+  # Perhaps another loop is at this very skill: the next round will see, without holding this one up.
+  flock -n 7 || exit 0
+  # Read again with the lock held: another loop may have done it since the list was read.
+  skill=$(get "/skills/$id") && jq -e "$SKILL_PENDING pending" <<<"$skill" >/dev/null || exit 0
+  IFS=$'\t' read -r source name ref < <(jq -r '[.source, .skillId, .ref // "-"] | @tsv' <<<"$skill")
+  [[ $ref != - ]] || ref=
+  if ! skill_scanner_ready; then
+    skill_failed "$id" "SkillSpector isn't installed on the agent's machine"
+    exit 1
+  fi
+  work=$(mktemp -d "$STATE_DIR/tmp/skill-request.XXXXXX") || exit 1
+  dir=
+  trap '[[ -z $dir ]] || skill_discard "$dir"; rm -rf "$work"' EXIT
+  log "fetching the skill $name from $source to scan it"
+  # What skill_fetch and skill_scan said went wrong, or else the given reason.
+  why() {
+    local said
+    said=$(sed 's/^skills: //' "$work/errors" 2>/dev/null | tail -n 3 | paste -sd ' ')
+    printf '%s' "${said:-$1}"
+  }
+  if ! out=$(skill_fetch "$source" "$name" "$ref" 2>"$work/errors" 7>&-); then
+    skill_failed "$id" "$(why "it couldn't be fetched")"
+    exit 1
+  fi
+  dir=${out%$'\t'*}
+  if ! { got=$(skill_hash "$dir") && scan=$(skill_scan "$dir" 2>"$work/errors" 7>&-) &&
+    [[ $(skill_hash "$dir") == "$got" ]]; }; then
+    skill_failed "$id" "$(why "it couldn't be read, or changed while it was scanned")"
+    exit 1
+  fi
+  if ! skill_report "$id" "$dir" "${out##*$'\t'}" "$got" "$scan" "$work/skill.json"; then
+    # Rather than fetch it again every round. Not for a board that can't be reached, which can't be told either.
+    [[ $skill_http == 409 || $skill_http == 000 ]] ||
+      skill_failed "$id" "the board didn't take the scan (HTTP status $skill_http)"
+    exit 1
+  fi
+  status=$(jq -r .status "$work/skill.json")
+  log "scanned the skill $name from $source: $(jq -r .verdict <<<"$scan"), so it is $status"
+  [[ $status != active ]] || skill_put "$dir" "$id"
 )
 
 # Sets skills_section to what a ticket's run is told about the skills picked for it, or to nothing when it has none. What

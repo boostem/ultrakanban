@@ -1161,7 +1161,7 @@ on). Nothing waits for a person: the server decides from the scan alone whether 
 | `held`      | Any other scan that doesn't say `DO_NOT_INSTALL`. It is not used, and nobody is asked          |
 | `blocked`   | The scan says `DO_NOT_INSTALL`. Nobody can allow it                                            |
 | `disabled`  | A person turned it off. It stays off whatever a later scan says (only `blocked` shows instead) |
-| `requested` | A person added it by hand, and it was not fetched yet                                          |
+| `requested` | A person added it by hand, and it has not been fetched and scanned yet                         |
 
 A ticket's run may use a skill (`usable`) when the ticket got it, it is `active` and the ticket's board has
 `agentFindSkills` on.
@@ -1187,6 +1187,13 @@ A ticket's run may use a skill (`usable`) when the ticket got it, it is `active`
 - **Reporting a scanned skill** (`POST /skills`) records it once per `source` and `skillId`. If the library has it, its
   record stays as it is, and the response shows that one. With a `ticketId`, the ticket gets the skill if it is
   `active`.
+- **Adding one by hand** records a `requested` skill for a loop to fetch; it is not an approval, and the scan decides
+  its status as for any other. One the library has is returned as it is, except that for a `requested` one with an
+  `error` the `error` is cleared, so a loop tries again.
+- **The loops fetch** what is waiting, once a round, each loop whose board has `agentFindSkills` on: a `requested` skill
+  without an `error` (at the newest commit) and one with a `rescanRequestedAt` (at its `ref`, so the same content is
+  scanned again). While no board has the setting on, both wait. Without SkillSpector on the loop's machine the skill gets
+  an `error` saying so.
 - **A scan result** (`PATCH`) is taken for a `requested` skill, one with a `rescanRequestedAt`, or an `active` one (a loop
   that fetched it for a run found something else than the library says; not an `error`); otherwise it is
   `409 no_scan_requested`. Content with another `contentHash` drops `allowedBy`. An `error` leaves the status and the last

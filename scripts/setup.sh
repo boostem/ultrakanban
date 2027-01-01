@@ -100,6 +100,28 @@ if ((agents && !container)); then
   fi
 fi
 
+# What the agents fetch and scan skills with (scripts/agent-loop/skills.sh, which has the versions). Everything else works
+# without it, so setup goes on when it can't be installed.
+if ((agents && !container)); then
+  # shellcheck source=agent-loop/skills.sh
+  . scripts/agent-loop/skills.sh
+  if ! skill_scanner_ready; then
+    # SkillSpector's YARA wheels need Python 3.12 or 3.13; uv gets that Python itself.
+    install_scanner=(uv tool install --python 3.13 "skillspector==$SKILLSPECTOR_VERSION")
+    if ! command -v uv >/dev/null; then
+      echo "To let agents use skills from skills.sh, install uv (https://docs.astral.sh/uv/), then the scanner that"
+      echo "checks them: ${install_scanner[*]}"
+    elif ! "${install_scanner[@]}"; then
+      echo "setup: couldn't install SkillSpector, without which agents use no skills from skills.sh; try again with:" >&2
+      echo "  ${install_scanner[*]}" >&2
+    fi
+  fi
+  node_version=$(node -p 'process.versions.node' 2>/dev/null) || node_version=
+  if ! command -v npx >/dev/null || [[ $(printf '%s\n' 22.20 "$node_version" | sort -V | head -n 1) != 22.20 ]]; then
+    echo "To let agents use skills from skills.sh, install Node.js 22.20 or newer with npm (found ${node_version:-none})."
+  fi
+fi
+
 if ((!docker)); then
   npm ci
   npm run build

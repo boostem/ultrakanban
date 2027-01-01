@@ -48,7 +48,8 @@ podman-compose. The agents run as systemd user services on your machine, with fu
 GPUs), so they also need jq, [Claude Code](https://claude.com/claude-code)
 (`curl -fsSL https://claude.ai/install.sh | bash`, or `npm install -g @anthropic-ai/claude-code`) and the
 [GitHub CLI](https://github.com/cli/cli/blob/trunk/docs/install_linux.md) (e.g. `sudo apt install gh` or
-`sudo dnf install gh`). You don't need to log either in: the Setup page does that. To keep the agents running while you
+`sudo dnf install gh`). For agents to use skills from skills.sh, they also need Node.js 22.20 or newer and
+[uv](https://docs.astral.sh/uv/), with which setup installs the scanner that checks those skills. You don't need to log either in: the Setup page does that. To keep the agents running while you
 are logged out, run `loginctl enable-linger`. To run the agents in a container instead, use `--agents=container`.
 
 **macOS.** [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/), started, and git

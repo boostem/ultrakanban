@@ -15,6 +15,15 @@ RUN mkdir -p -m 755 /etc/apt/keyrings \
   && npm install -g @anthropic-ai/claude-code playwright && npm cache clean --force \
   && playwright install --with-deps chromium && rm -rf /var/lib/apt/lists/*
 
+# SkillSpector, which scans the skills agents get from others, in the version skills.sh says. Its YARA wheels need Python
+# 3.12 or 3.13, which uv gets: Debian's is 3.11.
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/
+COPY scripts/agent-loop/skills.sh /tmp/skills.sh
+RUN export UV_TOOL_DIR=/opt/uv/tools UV_PYTHON_INSTALL_DIR=/opt/uv/python UV_TOOL_BIN_DIR=/usr/local/bin \
+  && bash -c '. /tmp/skills.sh && uv tool install --no-cache --python 3.13 "skillspector==$SKILLSPECTOR_VERSION" \
+    && skill_scanner_ready' \
+  && rm /tmp/skills.sh
+
 COPY scripts/agent-loop.sh scripts/agent-board.sh scripts/agent-supervisor.sh /opt/ultrakanban-agent/bin/
 COPY scripts/agent-loop/ /opt/ultrakanban-agent/bin/agent-loop/
 COPY .claude/skills/ultrakanban/SKILL.md /opt/ultrakanban-agent/skill/

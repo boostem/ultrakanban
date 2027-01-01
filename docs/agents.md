@@ -551,7 +551,10 @@ The work such a run left in the checkout is kept too: before the loop cleans a c
 branch, local commits and uncommitted changes, untracked files included, under `refs/ultrakanban/work/<ticket>` in
 the board's clone, and puts them back before the ticket's next run, telling the agent. Worktrees removed when
 **Parallel runs** goes down have theirs saved first. Other settings are listed at the top of the script. It needs `curl`, `jq`,
-`timeout`, git, an authenticated `gh` and the skill.
+`timeout`, git, an authenticated `gh` and the skill. Fetching and scanning skills from others
+(`scripts/agent-loop/skills.sh`) also needs `npx` from Node.js 22.20 or newer and
+[SkillSpector](https://github.com/NVIDIA/skillspector), which `scripts/setup.sh --agents` installs when
+[uv](https://docs.astral.sh/uv/) is there.
 
 **Permissions:** the loop passes `--dangerously-skip-permissions`, so with the agent switched on, `claude` runs
 automatically as your user on the host and can execute any command, edit any file and use the network without

@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { queryKeys, useBoards } from '@/hooks/queries'
 import { api, errorMessage } from '@/lib/api'
-import { addedNote, parseSkillSource } from '@/lib/skills'
+import { addedNote, boardsFindingSkills, parseSkillSource } from '@/lib/skills'
 
 /**
  * Puts a skill in the library by where it comes from. A loop fetches and scans a new one as it does a found one: adding
@@ -28,7 +28,7 @@ export function AddSkill({
   const [invalid, setInvalid] = useState(false)
   const [busy, setBusy] = useState(false)
   // Only the loop of a board with the setting on fetches.
-  const nobodyFetches = boards.data?.every((board) => board.archived || !board.agentFindSkills)
+  const nobodyFetches = boards.data && !boardsFindingSkills(boards.data)
 
   const add = async (event: FormEvent) => {
     event.preventDefault()

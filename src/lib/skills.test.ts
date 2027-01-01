@@ -3,6 +3,10 @@ import { describe, test } from 'node:test'
 import { canCheckSkill, SKILL_STATUSES, type SkillFinding, type SkillSummary } from '@shared/domain'
 import {
   addedNote,
+  boardsFindingSkills,
+  boardSkillsHref,
+  STATUS_LABELS,
+  statusCounts,
   awaitsLoop,
   findingPlace,
   groupSkills,
@@ -318,5 +322,29 @@ describe('a skill added by hand', () => {
     )
     const blocked = skill({ status: 'blocked' })
     assert.equal(addedNote(blocked, blocked), `The library already has ${name}. Not used: ${unusedReason(blocked)}`)
+  })
+})
+
+describe('the library’s headline numbers', () => {
+  test('counts the skills of each status', () => {
+    const library = [skill(), skill(), skill({ status: 'held' }), skill({ status: 'requested' })]
+    assert.deepEqual(statusCounts(library), { active: 2, held: 1, blocked: 0, disabled: 0, requested: 1 })
+  })
+
+  test('counts the boards that find skills, leaving out archived ones', () => {
+    const boards = [
+      { archived: false, agentFindSkills: true },
+      { archived: true, agentFindSkills: true },
+      { archived: false, agentFindSkills: false },
+    ]
+    assert.equal(boardsFindingSkills(boards), 1)
+  })
+
+  test('has a label for every status', () => {
+    assert.deepEqual(Object.keys(STATUS_LABELS).toSorted(), [...SKILL_STATUSES].toSorted())
+  })
+
+  test('links a board to its Skills dialog', () => {
+    assert.equal(boardSkillsHref('b1'), '/b/b1?skills=1')
   })
 })

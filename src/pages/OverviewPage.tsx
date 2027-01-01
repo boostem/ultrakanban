@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
-import { ActivityIcon, BotIcon, CoinsIcon, LayoutDashboardIcon, PiggyBankIcon } from 'lucide-react'
+import { ActivityIcon, BotIcon, CoinsIcon, LayoutDashboardIcon, PiggyBankIcon, PuzzleIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Link, useLocation } from 'wouter'
@@ -23,6 +23,8 @@ import { type ChartSeries, ColumnChart } from '@/components/overview/ColumnChart
 import { NeedsAttention } from '@/components/overview/NeedsAttention'
 import { RecentActivity } from '@/components/overview/RecentActivity'
 import { SettingsTable } from '@/components/overview/SettingsTable'
+import { SkillLibrary } from '@/components/overview/SkillLibrary'
+import { Stat, StatRow } from '@/components/overview/Stat'
 import { TicketUsageTable, type UsageGrouping } from '@/components/overview/TicketUsageTable'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -88,6 +90,7 @@ const TABS = [
   { id: 'usage', label: 'Usage', icon: CoinsIcon },
   { id: 'costs', label: 'Costs', icon: PiggyBankIcon },
   { id: 'activity', label: 'Activity', icon: ActivityIcon },
+  { id: 'skills', label: 'Skills', icon: PuzzleIcon },
 ] as const
 
 type OverviewTab = (typeof TABS)[number]['id']
@@ -115,54 +118,9 @@ function CountBadge({ count }: { count: number }) {
   )
 }
 
-interface StatProps {
-  label: string
-  value: ReactNode
-  detail: ReactNode
-  /** A second line of detail, if any. */
-  more?: ReactNode
-  /** The tab that breaks the number down, or an element on this tab, by `#id`. */
-  target?: OverviewTab | `#${string}`
-}
-
-const STAT_CLASS = 'rounded-xl border bg-card p-4'
-const STAT_LINK_CLASS = cn(
-  STAT_CLASS,
-  'transition-colors hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
-)
-
-/** A headline number; its detail wraps rather than being cut off, so keep it short. */
-function Stat({ label, value, detail, more, target }: StatProps) {
-  const body = (
-    <>
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tracking-tight">{value}</p>
-      <p className="mt-0.5 text-xs text-muted-foreground">{detail}</p>
-      {more && <p className="text-xs text-muted-foreground">{more}</p>}
-    </>
-  )
-  if (!target) return <div className={STAT_CLASS}>{body}</div>
-  if (target.startsWith('#'))
-    return (
-      <a href={target} className={STAT_LINK_CLASS}>
-        {body}
-      </a>
-    )
-  return (
-    <Link href={tabHref(target as OverviewTab)} className={STAT_LINK_CLASS}>
-      {body}
-    </Link>
-  )
-}
-
 /** A word in a stat's value, set smaller than its numbers. */
 function Unit({ children }: { children: ReactNode }) {
   return <span className="text-sm font-normal text-muted-foreground">{children}</span>
-}
-
-/** A tab's headline numbers: one row of four, two to a row on narrow screens. */
-function StatRow({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{children}</div>
 }
 
 const formatCount = (value: number) => value.toLocaleString()
@@ -363,7 +321,7 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
     const chartColumns = <T,>(days: T[], values: (day: T) => number[]) =>
       days.map((day, i) => ({ ...columns[i], values: values(day) }))
 
-    const panels: Record<OverviewTab, ReactNode> = {
+    const panels: Record<Exclude<OverviewTab, 'skills'>, ReactNode> = {
       summary: (
         <>
           <StatRow>
@@ -380,7 +338,7 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
                 </>
               }
               detail={`${totals.open} open, ${unclaimed} unclaimed, ${totals.review} in review`}
-              target="agents"
+              href={tabHref('agents')}
             />
             <Stat
               label="Needs you"
@@ -397,15 +355,15 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
                       .join(', ')
                   : 'Nothing waiting'
               }
-              target={`#${NEEDS_ATTENTION_ID}`}
+              href={`#${NEEDS_ATTENTION_ID}`}
             />
-            <Stat label="Completed" value={completed} detail={`Backlog ${backlog}`} target="activity" />
+            <Stat label="Completed" value={completed} detail={`Backlog ${backlog}`} href={tabHref('activity')} />
             <Stat
               label="Spent"
               value={planCost === null ? '—' : formatCost(planCost)}
               detail={`Estimated, ${runs(usage.runs)}`}
               more={apiKeyCost > 0 && `+ ${formatCost(apiKeyCost)} billed to the API key`}
-              target="costs"
+              href={tabHref('costs')}
             />
           </StatRow>
           <Section title="Needs attention" id={NEEDS_ATTENTION_ID}>
@@ -654,13 +612,23 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
       summary: <CountBadge count={attentionCount} />,
       agents: <CountBadge count={totals.activeAgents} />,
     }
-    content = (
-      <div className={cn('grid grid-cols-1 gap-6 transition-opacity', isPlaceholderData && 'opacity-60')}>
-        {panels[tab]}
-      </div>
-    )
+    if (tab !== 'skills') {
+      content = (
+        <div className={cn('grid grid-cols-1 gap-6 transition-opacity', isPlaceholderData && 'opacity-60')}>
+          {panels[tab]}
+        </div>
+      )
+    }
   } else if (error) {
     content = <p className="text-sm text-muted-foreground">Couldn’t load the overview: {error.message}</p>
+  }
+  // The library isn't part of the overview's numbers, nor of their range.
+  if (tab === 'skills') {
+    content = (
+      <div className="grid grid-cols-1 gap-6">
+        <SkillLibrary />
+      </div>
+    )
   }
 
   return (
@@ -673,7 +641,7 @@ export function OverviewPage({ tab: tabParam }: { tab?: string }) {
               <h1 className="text-lg font-semibold tracking-tight">Overview</h1>
               <p className="text-sm text-muted-foreground">What’s happening across all boards.</p>
             </div>
-            {range}
+            {tab !== 'skills' && range}
           </div>
           <div className="flex flex-col gap-5 sm:flex-row sm:gap-6">
             <SideTabs

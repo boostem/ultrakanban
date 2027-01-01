@@ -724,6 +724,10 @@ ticket's work gets to that tool.
 - **Only the ticket's skills.** With the setting on, a ticket can get any usable skill of the library, and each run is
   told only about the ones picked for its own ticket.
 
+The **Skills** tab of the overview (`/overview/skills`) shows the whole library: each skill's verdict and status, why
+one isn't used, which boards' tickets got it and how many runs read it. The **Skills** dialog of a board shows the
+library from that board's side. Both have the same actions, **Add skill** and the **Deep scan** switch.
+
 It is not the same as the other skills a run can have:
 
 | Skills                     | Where they are                  | Which runs get them                                              | Scanned |

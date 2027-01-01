@@ -22,10 +22,15 @@ interface DataTableProps {
   flush?: boolean
 }
 
-/** An overview table, in a card of its own unless it is `flush`. */
+/**
+ * An overview table, in a card of its own unless it is `flush`. It is a container, so what a row opens up can be as wide
+ * as the visible part of the table (`100cqw`).
+ */
 export function DataTable({ head, children, footer, flush }: DataTableProps) {
   return (
-    <div className={flush ? '-mx-3 overflow-x-auto' : 'overflow-x-auto rounded-xl border bg-card'}>
+    <div
+      className={flush ? '@container -mx-3 overflow-x-auto' : '@container overflow-x-auto rounded-xl border bg-card'}
+    >
       <table className="w-full text-[13px]">
         <thead className="text-xs text-muted-foreground">
           <tr className="border-b">{head}</tr>

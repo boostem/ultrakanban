@@ -1,5 +1,6 @@
 /** What the Skills list makes of the library (see `Skill`): its groups, what can be done with a skill, and its wording. */
 import {
+  type BoardSummary,
   canCheckSkill,
   type Skill,
   type SkillDetail,
@@ -200,6 +201,31 @@ export const skillLinks = ({ source, skillId }: Pick<Skill, 'source' | 'skillId'
 
 /** A SKILL.md without the YAML block it starts with, which markdown would show as a heading. */
 export const skillText = (skillMd: string) => skillMd.replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/, '').trim()
+
+/** The query of a board's URL that opens its Skills dialog. */
+export const SKILLS_PARAM = 'skills'
+
+export const boardSkillsHref = (boardId: string) => `/b/${boardId}?${SKILLS_PARAM}=1`
+
+/** A skill's status in a word or two, as the library's table says it. */
+export const STATUS_LABELS: Record<SkillStatus, string> = {
+  active: 'In use',
+  held: 'Not used',
+  blocked: 'Blocked',
+  disabled: 'Off',
+  requested: 'Being fetched',
+}
+
+/** How many of the library's skills have each status. */
+export function statusCounts(library: readonly Pick<Skill, 'status'>[]): Record<SkillStatus, number> {
+  const counts = { active: 0, held: 0, blocked: 0, disabled: 0, requested: 0 }
+  for (const { status } of library) counts[status]++
+  return counts
+}
+
+/** How many boards have "Find skills for use cases" on, leaving out archived ones: their loops alone fetch skills. */
+export const boardsFindingSkills = (boards: readonly Pick<BoardSummary, 'archived' | 'agentFindSkills'>[]) =>
+  boards.filter((board) => !board.archived && board.agentFindSkills).length
 
 /** How many of a board's searches the list shows. */
 export const SEARCHES_SHOWN = 20

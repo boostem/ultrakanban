@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { useLocation } from 'wouter'
+import { useLocation, useSearchParams } from 'wouter'
 import { useBoardContext } from '@/components/board/board-context'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,7 @@ import {
 import { queryKeys } from '@/hooks/queries'
 import { useBoardTransfer } from '@/hooks/use-board-transfer'
 import { api, errorMessage } from '@/lib/api'
+import { SKILLS_PARAM } from '@/lib/skills'
 import { AgentApiDialog } from './AgentApiDialog'
 import { BoardSettingsDialog } from './BoardSettingsDialog'
 import { DiskUsageDialog } from './DiskUsageDialog'
@@ -45,6 +46,20 @@ export function BoardMenu() {
     open: dialog === name,
     onOpenChange: (open: boolean) => setDialog(open ? name : null),
   })
+  // A link can open the Skills dialog (see `boardSkillsHref`). Closing it drops that from the URL.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const skillsLinked = searchParams.has(SKILLS_PARAM)
+  const closeSkills = () => {
+    setDialog(null)
+    if (!skillsLinked) return
+    setSearchParams(
+      (params) => {
+        params.delete(SKILLS_PARAM)
+        return params
+      },
+      { replace: true },
+    )
+  }
 
   const setArchived = async (archived: boolean) => {
     try {
@@ -128,7 +143,10 @@ export function BoardMenu() {
 
       <BoardSettingsDialog {...dialogProps('settings')} />
       <TagManagerDialog {...dialogProps('tags')} />
-      <SkillsDialog {...dialogProps('skills')} />
+      <SkillsDialog
+        open={dialog === 'skills' || skillsLinked}
+        onOpenChange={(open) => (open ? setDialog('skills') : closeSkills())}
+      />
       <AgentApiDialog {...dialogProps('api')} />
       <DiskUsageDialog {...dialogProps('disk')} />
       <ConfirmDialog

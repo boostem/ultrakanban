@@ -77,8 +77,8 @@
   number of days: 31 by default, set per board (empty means never). Search and filters apply to the lane too
 - **Overview**: a dashboard across all boards (`/overview`): which agents are working on what right now, the tickets and
   plans that need your attention, time worked, tokens used and tickets completed per agent, activity, work time and
-  token usage per day (by type and by model, e.g. Opus or Haiku), per-board counts and a cross-board feed; stale or
-  duplicate agents can be cleared from it
+  token usage per day (by type and by model, e.g. Opus or Haiku), per-board counts, a cross-board feed and the whole
+  skill library; stale or duplicate agents can be cleared from it
 - **Bulk changes**: select several tickets (ctrl/⌘-click, shift-click for a range, or the Select button, which makes
   a tap select on phones) to move, tag, set the priority of, archive or delete them together
 - **Live**: changes made by agents or other tabs show up right away (server-sent events)

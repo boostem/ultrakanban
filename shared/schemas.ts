@@ -26,6 +26,12 @@ import {
   RUN_MESSAGE_MAX,
   RUN_OUTCOMES,
   RUN_RECORDS_KEPT,
+  SKILL_FINDING_MAX,
+  SKILL_MAX_FINDINGS,
+  SKILL_ORIGINS,
+  SKILL_SEARCH_STATUSES,
+  SKILL_STATUSES,
+  SKILL_VERDICTS,
   TICKET_SIZES,
 } from './domain.ts'
 import { cronProblem, isTimeZone } from './repeat.ts'
@@ -119,6 +125,7 @@ const boardSettings = {
   agentCiEffort: agentEffort.optional(),
   agentBacklog: z.boolean().optional(),
   agentAllSkills: z.boolean().optional(),
+  agentFindSkills: z.boolean().optional(),
   agentDocker: z.boolean().optional(),
   autoMerge: z.boolean().optional(),
   ignoreBillingFailures: z.boolean().optional(),
@@ -915,6 +922,121 @@ export type CheckItemInput = z.input<typeof checkItemSchema>
 export type MoveTicketInput = z.input<typeof moveTicketSchema>
 export type BulkTicketsInput = z.input<typeof bulkTicketsSchema>
 export type ClaimTicketInput = z.input<typeof claimTicketSchema>
+/** A skill's repository and its name there. Both name directories of the library, so neither may climb out of one. */
+const skillSource = z
+  .string()
+  .trim()
+  .max(200)
+  .regex(/^(?!\.+\/)[\w.-]+\/(?!\.+$)[\w.-]+$/, 'Must be a GitHub repository as owner/name')
+const skillId = z
+  .string()
+  .trim()
+  .max(200)
+  .regex(/^\w[\w.:-]*$/, 'Use letters, digits, ".", "_", ":" and "-" only, starting with a letter, digit or "_"')
+const shortText = z.string().trim().max(1000)
+const skillQuery = z.string().trim().min(1).max(500)
+
+const skillScan = z.object({
+  verdict: z.enum(SKILL_VERDICTS),
+  score: z.number().min(0).max(100),
+  severity: z.string().trim().max(50),
+  scanner: z.string().trim().min(1).max(100),
+  llm: z.boolean(),
+  complete: z.boolean(),
+  scannedAt: z.iso.datetime(),
+  /** The first `SKILL_MAX_FINDINGS` are kept, each cut to `SKILL_FINDING_MAX` characters. */
+  findings: z
+    .array(
+      z.object({
+        id: z.string().max(200),
+        category: z.string().max(200),
+        pattern: z.string().max(1000),
+        severity: z.string().trim().max(50),
+        file: z.string().max(1000).nullable().default(null),
+        line: z.int().min(0).nullable().default(null),
+        finding: z.string().transform((text) => text.slice(0, SKILL_FINDING_MAX)),
+      }),
+    )
+    .transform((findings) => findings.slice(0, SKILL_MAX_FINDINGS)),
+})
+
+/** What the loop says of a skill it fetched and scanned. The server decides the status: it can't be sent. */
+const scannedSkill = {
+  ref: z.string().trim().min(1).max(200),
+  contentHash: z.string().trim().min(1).max(200),
+  name,
+  description: z.string().trim().max(5000),
+  skillMd: z.string().max(1_000_000),
+  files: z
+    .array(z.object({ path: z.string().min(1).max(1000), size: z.int().min(0), executable: z.boolean() }))
+    .max(5000),
+  scan: skillScan,
+}
+
+/** A person adds a skill by hand, for the loop to fetch. */
+export const requestSkillSchema = z.strictObject({ source: skillSource, skillId })
+
+/** The loop reports a skill it scanned, for a ticket if it names one. */
+export const reportSkillSchema = z.object({
+  source: skillSource,
+  skillId,
+  ...scannedSkill,
+  installs: z.int().min(0).nullable().default(null),
+  ticketId: z.string().min(1).optional(),
+  query: skillQuery.nullable().default(null),
+})
+
+/** A person's change of a skill: one at a time. */
+export const changeSkillSchema = z.union(
+  [
+    z.strictObject({ enabled: z.boolean() }),
+    z.strictObject({ allow: z.literal(true) }),
+    z.strictObject({ rescan: z.literal(true) }),
+  ],
+  'Send one of { "enabled": true or false }, { "allow": true } and { "rescan": true }, and nothing else',
+)
+
+/** What came of fetching and scanning a skill that was waiting for it: the scan, or why there is none. */
+export const scanResultSchema = z.object(scannedSkill)
+export const scanErrorSchema = z.strictObject({ error: shortText.min(1) })
+
+export const linkSkillSchema = z.object({
+  /** The skill's id. */
+  skill: z.string().min(1),
+  query: skillQuery.nullable().default(null),
+  origin: z.enum(SKILL_ORIGINS).default('ticket'),
+})
+
+export const listSkillsQuerySchema = z.object({
+  status: z.enum(SKILL_STATUSES).optional(),
+  /** Only skills this board's tickets got. */
+  board: z.string().min(1).optional(),
+})
+
+export const listTicketSkillsQuerySchema = z.object({ usable: z.stringbool().optional() })
+
+export const recordSkillSearchSchema = z.object({
+  ticketId: z.string().min(1),
+  query: skillQuery,
+  reason: shortText.default(''),
+  results: z.int().min(0).default(0),
+  /** The id of the skill taken. */
+  picked: z.string().min(1).nullable().default(null),
+  outcome: shortText.default(''),
+})
+
+export const listSkillSearchesQuerySchema = z.object({
+  board: z.string().min(1).optional(),
+  ticket: z.string().min(1).optional(),
+  query: z.string().trim().min(1).optional(),
+  status: z.enum(SKILL_SEARCH_STATUSES).optional(),
+})
+
+export type ReportSkillInput = z.output<typeof reportSkillSchema>
+export type ScanResult = z.output<typeof scanResultSchema>
+export type ChangeSkillInput = z.output<typeof changeSkillSchema>
+export type LinkSkillInput = z.output<typeof linkSkillSchema>
+export type RecordSkillSearch = z.output<typeof recordSkillSearchSchema>
 export type ReleaseTicketInput = z.input<typeof releaseTicketSchema>
 export type HeartbeatInput = z.output<typeof heartbeatSchema>
 export type ReleaseIdleInput = z.input<typeof releaseIdleSchema>

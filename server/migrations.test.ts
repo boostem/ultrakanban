@@ -57,4 +57,14 @@ describe('migrations', () => {
     for (const sql of MIGRATIONS.slice(added + 1)) db.exec(sql)
     assert.equal(db.prepare('SELECT archive_done_days AS days FROM boards').get()?.days, null)
   })
+
+  test('leave finding skills off on the boards there are', () => {
+    const db = new DatabaseSync(':memory:')
+    const added = MIGRATIONS.findIndex((sql) => sql.includes('agent_find_skills'))
+    assert.ok(added > 0)
+    for (const sql of MIGRATIONS.slice(0, added)) db.exec(sql)
+    db.exec("INSERT INTO boards (id, name, agent_all_skills, created_at, updated_at) VALUES ('b', 'Board', 1, '', '')")
+    for (const sql of MIGRATIONS.slice(added)) db.exec(sql)
+    assert.equal(db.prepare('SELECT agent_find_skills AS find FROM boards').get()?.find, 0)
+  })
 })

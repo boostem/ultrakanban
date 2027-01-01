@@ -18,6 +18,7 @@ import { overviewRoutes } from './routes/overview.ts'
 import { epicRoutes } from './routes/epics.ts'
 import { planRoutes } from './routes/plans.ts'
 import { systemRoutes } from './routes/system.ts'
+import { skillRoutes } from './routes/skills.ts'
 import { tagRoutes } from './routes/tags.ts'
 import { ticketRoutes } from './routes/tickets.ts'
 
@@ -49,6 +50,7 @@ export function createApp(services: AppServices) {
     .route('/events', eventRoutes)
     .route('/overview', overviewRoutes)
     .route('/system', systemRoutes(services))
+    .route('/', skillRoutes)
     .route('/', localPullRequestRoutes)
     .route('/', localRepositoryRoutes)
     .route('/', planRoutes(services))

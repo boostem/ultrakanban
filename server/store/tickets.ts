@@ -1,6 +1,7 @@
 import { basename } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import {
+  AGENT_DEFAULTS,
   AGENT_IDLE_MINUTES,
   type AgentEffort,
   BACKLOG_COLUMN,
@@ -18,6 +19,7 @@ import {
   modelAlias,
   parseLocalPullRequestUrl,
   parsePullRequestUrl,
+  parseWorkerName,
   PRIORITIES,
   type Priority,
   type PullRequest,
@@ -53,7 +55,7 @@ import type {
   UpdateTicketInput,
 } from '../../shared/schemas.ts'
 import { AGENT_RUNS, DAY_MS, newId, now, reorder, sql, touchBoard, updateRow, wakeAgent } from '../db.ts'
-import { badRequest, conflict, HttpError, notFound } from '../errors.ts'
+import { badRequest, conflict, forbidden, HttpError, notFound } from '../errors.ts'
 import { publish } from '../events.ts'
 import { logActivity } from './activity.ts'
 import { NO_AUTO_MERGE_REASON } from './auto-merge.ts'
@@ -542,6 +544,21 @@ function place(ticket: Ticket, columnId: string, position?: number) {
 export function isAgentOf(assignee: string, actor: string) {
   const agent = assignee.split('/')[0]
   return actor === assignee || actor === agent || actor === `${agent}-loop` || actor.startsWith(`${agent}/`)
+}
+
+/**
+ * Whether `actor` is an agent rather than a person, where there is no ticket to tell its agent by: a name of any board's
+ * agent (by `isAgentOf`), of the supervisor, or of the form `<agent>/<model>/<effort>` any agent goes by.
+ */
+export function isAgent(actor: string) {
+  if (actor === 'agent-supervisor' || parseWorkerName(actor)) return true
+  const named = sql.all<{ name: string }>('SELECT DISTINCT agent_name AS name FROM boards WHERE agent_name IS NOT NULL')
+  return [AGENT_DEFAULTS.name, ...named.map(({ name }) => name)].some((agent) => isAgentOf(agent, actor))
+}
+
+/** Turns an agent down (403) where only a person may do `what`. */
+export function requirePerson(actor: string, what: string) {
+  if (isAgent(actor)) throw forbidden(`Only a person can ${what}, not an agent`)
 }
 
 /**

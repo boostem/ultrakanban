@@ -36,6 +36,7 @@ export type BoardPatch = Partial<
     | 'agentCiEffort'
     | 'agentBacklog'
     | 'agentAllSkills'
+    | 'agentFindSkills'
     | 'agentDocker'
     | 'autoMerge'
     | 'ignoreBillingFailures'

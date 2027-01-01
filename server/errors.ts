@@ -1,7 +1,7 @@
 import { GitHubError } from './github.ts'
 
 export class HttpError extends Error {
-  readonly status: 400 | 404 | 409 | 413 | 429 | 502
+  readonly status: 400 | 403 | 404 | 409 | 413 | 429 | 502
   readonly code: string
   readonly details?: unknown
   /** Seconds to wait before trying again, sent as `Retry-After`. */
@@ -16,6 +16,8 @@ export class HttpError extends Error {
 }
 
 export const badRequest = (message: string, details?: unknown) => new HttpError(400, 'bad_request', message, details)
+
+export const forbidden = (message: string) => new HttpError(403, 'person_only', message)
 
 export const notFound = (entity: string, ref: string | number) =>
   new HttpError(404, 'not_found', `${entity} "${ref}" not found`)

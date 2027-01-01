@@ -1,0 +1,78 @@
+import { Hono } from 'hono'
+import { z } from 'zod'
+import {
+  changeSkillSchema,
+  linkSkillSchema,
+  listSkillSearchesQuerySchema,
+  listSkillsQuerySchema,
+  listTicketSkillsQuerySchema,
+  recordSkillSearchSchema,
+  reportSkillSchema,
+  requestSkillSchema,
+  scanErrorSchema,
+  scanResultSchema,
+} from '../../shared/schemas.ts'
+import { transaction } from '../db.ts'
+import { actorOf, readJson } from '../http.ts'
+import {
+  changeSkill,
+  deleteSkill,
+  getSkill,
+  linkSkill,
+  listSkills,
+  listSkillSearches,
+  listTicketSkills,
+  recordScan,
+  recordSkillSearch,
+  reportSkill,
+  requestSkill,
+} from '../store/skills.ts'
+
+const anyObject = z.looseObject({})
+
+/** The skill library (see `Skill`): what the loops found and scanned, which tickets got it, and a person's say in it. */
+export const skillRoutes = new Hono()
+  .get('/skills', (c) => c.json(listSkills(listSkillsQuerySchema.parse(c.req.query()))))
+  .post('/skills', async (c) => {
+    const body = await readJson(c, anyObject)
+    const byHand = Object.keys(body).every((key) => key === 'source' || key === 'skillId')
+    const save = () => {
+      if (!byHand) return reportSkill(reportSkillSchema.parse(body), actorOf(c))
+      const { source, skillId } = requestSkillSchema.parse(body)
+      return requestSkill(source, skillId, actorOf(c))
+    }
+    const { skill, created } = transaction(save)
+    return c.json(skill, created ? 201 : 200)
+  })
+  .get('/skills/:skillId', (c) => c.json(getSkill(c.req.param('skillId'))))
+  .patch('/skills/:skillId', async (c) => {
+    const id = c.req.param('skillId')
+    const body = await readJson(c, anyObject)
+    if ('enabled' in body || 'allow' in body || 'rescan' in body) {
+      const change = changeSkillSchema.parse(body)
+      return c.json(transaction(() => changeSkill(id, change, actorOf(c))))
+    }
+    const result = 'error' in body ? scanErrorSchema.parse(body) : scanResultSchema.parse(body)
+    return c.json(transaction(() => recordScan(id, result)))
+  })
+  .delete('/skills/:skillId', (c) => {
+    transaction(() => deleteSkill(c.req.param('skillId'), actorOf(c)))
+    return c.body(null, 204)
+  })
+  .get('/tickets/:ticketId/skills', (c) => {
+    const query = listTicketSkillsQuerySchema.parse(c.req.query())
+    return c.json(listTicketSkills(c.req.param('ticketId'), { onlyUsable: query.usable }))
+  })
+  .post('/tickets/:ticketId/skills', async (c) => {
+    const input = await readJson(c, linkSkillSchema)
+    const { skill, created } = transaction(() => linkSkill(c.req.param('ticketId'), input))
+    return c.json(skill, created ? 201 : 200)
+  })
+  .get('/skill-searches', (c) => c.json(listSkillSearches(listSkillSearchesQuerySchema.parse(c.req.query()))))
+  .post('/skill-searches', async (c) => {
+    const input = await readJson(c, recordSkillSearchSchema)
+    return c.json(
+      transaction(() => recordSkillSearch(input)),
+      201,
+    )
+  })

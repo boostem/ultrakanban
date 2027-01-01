@@ -326,10 +326,12 @@ skill_read() {
     error="SkillSpector failed (exit status $status) without a usable report."
     status=$SKILL_UNREAD
   elif ! skill_read_by_claude "$work/deep.json"; then
-    error=$(jq -r '.metadata | (.llm_calls_succeeded // 0) as $ok |
-      if .llm_available != true and $ok == 0 then "Claude could not be used. Is it logged in where the agents run (claude auth login)?"
-      else "\((.llm_calls_attempted // 0) - $ok) of \(.llm_calls_attempted // 0) checks by Claude failed, as they do when its usage limit is reached."
-      end' "$work/deep.json")
+    error=$(jq -r '.metadata | (.llm_calls_attempted // 0) as $asked | (.llm_calls_succeeded // 0) as $ok |
+      if .llm_available != true and $ok == 0 then
+        "Claude could not be used. Is it logged in where the agents run (claude auth login)?"
+      elif $ok < $asked then
+        "\($asked - $ok) of \($asked) checks by Claude failed, as they do when its usage limit is reached."
+      else "The report does not show that Claude read it." end' "$work/deep.json")
     status=$SKILL_UNREAD
   else
     # Claude answered, but the skill as a whole couldn't be read: too large, for one.

@@ -19,14 +19,15 @@ export PATH=$tmp/bin:$PATH
 # The board: GET answers with the file of the path in $tmp/api (404 without one); every write is noted and taken.
 cat >"$tmp/bin/curl" <<STUB
 #!/usr/bin/env bash
-method=GET url='' data='' format=''
+method=GET url='' data='' format='' out=''
 while ((\$#)); do
   case \$1 in
     -X) method=\$2 && shift ;;
     -w) format=\$2 && shift ;;
     -d) data=\$2 && shift ;;
     --data-binary) data=\$(cat) && shift ;;
-    -H | -o) shift ;;
+    -o) out=\$2 && shift ;;
+    -H) shift ;;
     http*) url=\$1 ;;
   esac
   shift
@@ -38,6 +39,7 @@ if [[ \$method == GET ]]; then
   exit
 fi
 [[ \$path == */heartbeat ]] || printf '%s\n' "\$data" >>"$tmp/writes\$(tr / _ <<<"\$path")"
+[[ \$path != /skills/* || -z \$out ]] || cp "$tmp/reported-skill" "\$out"
 printf "\${format//%{http_code\}/200}"
 STUB
 # GitHub is a directory here. Notes each fetch, which takes a moment, as a download does.
@@ -50,9 +52,10 @@ STUB
 printf '#!/usr/bin/env bash\necho npx >>"%s/downloads"\nexit 1\n' "$tmp" >"$tmp/bin/npx"
 cat >"$tmp/bin/skillspector" <<STUB
 #!/usr/bin/env bash
-echo scan >>"$tmp/scans"
+report=report
+if [[ " \$* " == *" --no-llm "* ]]; then echo scan >>"$tmp/scans"; else echo read >>"$tmp/reads" && report=deep-report; fi
 while [[ \$1 != --output ]]; do shift; done
-cp "$tmp/report" "\$2"
+cp "$tmp/\$report" "\$2"
 STUB
 # claude notes its arguments, one file each. Only for this test: a loop elsewhere that finds it on its PATH gets an error.
 cat >"$tmp/bin/claude" <<STUB
@@ -132,6 +135,12 @@ scans_as() {
     analysis_completeness: {is_complete: $complete}, metadata: {llm_requested: false, skillspector_version: "2.14.0"},
     risk_assessment: {score: 10, severity: "LOW", recommendation: $verdict}, issues: []}' >"$tmp/report"
 }
+# reads_as <verdict> [how many of 3 checks by Claude worked]: the same for the deep scan, which ends with 0 here.
+reads_as() {
+  jq --argjson ok "${2:-3}" --arg verdict "$1" '.metadata += {llm_requested: true, llm_available: true, llm_calls_attempted: 3,
+    llm_calls_succeeded: $ok} | .risk_assessment.recommendation = $verdict' "$tmp/report" >"$tmp/deep-report"
+}
+deep_scans() { echo "{\"deepScan\": $1}" >"$tmp/api/skills_settings.json"; }
 board_is() {
   jq -nc "{board: ({agentEnabled: true, agentAllSkills: false, agentFindSkills: true, agentDocker: false} + $1),
     columns: [], tickets: []}" | tee "$tmp/api/boards_b_compact_true.json" >"$tmp/api/boards_b.json"
@@ -149,6 +158,7 @@ has() { [[ $(prompt) == *"$1"* ]] && echo yes || echo no; }
 copies() { find "$SKILLS_DIR" -mindepth 1 -maxdepth 1 ! -name '.*' -printf '%f\n' | sort | paste -sd ' '; }
 
 scans_as SAFE
+deep_scans false
 board_is '{}'
 library "$(skill alpha)" "$(skill beta)" "$(skill gamma)"
 ticket_has x "$(skill alpha)" "$(skill beta)"
@@ -289,6 +299,55 @@ check "one without a commit isn't fetched" "$(paths | wc -w) $(count downloads)"
 ticket_has x "$(skill alpha '.id = "../alpha"')" "$(skill beta)"
 run x
 check "an id can't be a path" "$(paths | wc -w) $([[ -e $tmp/alpha ]] && echo there)" "1 "
+
+# --- Deep scans ---
+
+# deepen <status the library then says> [jq change to its record of alpha]: a run on x with them on, when the library has a
+# static scan of alpha; what was reported is in $reported.
+deepen() {
+  local record
+  record=$(skill alpha "{status: \"active\", scan: {llm: false}} + . | ${2:-.}")
+  printf '%s\n' "$record" >"$tmp/api/skills_id-alpha.json"
+  ticket_has x "$record" "$(skill beta '.scan = {llm: true}')"
+  jq -nc --arg status "$1" '{status: $status}' >"$tmp/reported-skill"
+  rm -f "$tmp/writes_skills_id-alpha" "$tmp/scans" "$tmp/reads" "$tmp/downloads"
+  run x
+  reported=$(jq -r '"\(.scan.verdict) \(.scan.llm) \(.scan.complete) \(.contentHash) \(.name)"' \
+    "$tmp/writes_skills_id-alpha" 2>/dev/null)
+}
+scans_as SAFE && reads_as SAFE && deep_scans true
+ticket_has x "$(skill alpha '.scan = {llm: true}')" && run x
+deepen active
+check "a skill in use on a static scan is read before the run, from the copy" \
+  "$(count reads) $(count downloads) / $reported" "1 0 / SAFE true true $hash alpha"
+check "and offered, as it is still active" "$(paths | wc -w)" 2
+check "with nothing left in quarantine" "$(find "$STATE_DIR/tmp" -name 'skill*' | wc -l)" 0
+deepen active '.scan.llm = true'
+check "one with a deep scan isn't read again" "$(paths | wc -w) $(count scans) $(count reads) /$reported" "2 0 0 /"
+deepen active '.allowedBy = "me"'
+check "nor one a person chose to use anyway" "$(paths | wc -w) $(count scans) $(count reads) /$reported" "2 0 0 /"
+deep_scans false && deepen active
+check "nor any while deep scans are off" "$(paths | wc -w) $(count scans) $(count reads) /$reported" "2 0 0 /"
+deep_scans true && reads_as CAUTION && deepen held
+check "one Claude finds fault with is reported, and not offered" "$(paths | wc -w) / $reported" \
+  "1 / CAUTION true true $hash alpha"
+reads_as SAFE 0 && deepen held
+check "so it goes when Claude can't be used: never counted as deep" "$(paths | wc -w) / $reported" \
+  "1 / SAFE false false $hash alpha"
+echo $(($(date +%s) + 600)) >"$(model_pause_file haiku)"
+deepen active
+check "but during an outage the loop knows of, it waits for a later run" "$(paths | wc -w) $(count scans) /$reported" "1 0 /"
+rm "$(model_pause_file haiku)"
+
+skill_remove id-alpha
+reads_as SAFE && deepen active
+check "a copy fetched anew is read too, which the library is told" "$(paths | wc -w) $(count reads) $(count downloads) / $reported" \
+  "2 1 1 / SAFE true true $hash alpha"
+skill_remove id-alpha
+reads_as SAFE 0 && deepen active '.scan.llm = true'
+check "a deep scan that can't be made doesn't replace the library's, and the run goes without" \
+  "$(paths | wc -w) $(count reads) /$reported" "1 1 /"
+deep_scans false
 
 # --- Skills the library no longer uses ---
 

@@ -1239,7 +1239,7 @@ A ticket's run may use a skill (`usable`) when the ticket got it, it is `active`
   `PATCH` (`409 search_done` if it is over already). Only the ticket's agent can ask (`403 not_assignee`), while the
   ticket is in progress (`403 not_in_progress`) and its board has `agentFindSkills` on (`409 skills_off`), and twice per
   ticket (`409 skill_search_limit`). A query that was searched in vain on any board in the last 7 days comes back `done`
-  at once, with that outcome. See [Finding skills for a ticket](agents.md#running-agents-unattended) for what the loop does.
+  at once, with that outcome. See [A run that asks for a skill](agents.md#a-run-that-asks-for-a-skill) for what the loop does.
 - Each write sends a [live update](#live-updates) for the boards whose tickets got the skill, and for the board of the
   ticket it names.
 

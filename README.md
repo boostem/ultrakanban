@@ -3,8 +3,9 @@
 A fast, keyboard-friendly kanban board for people **and** AI agents. Claude Code agents claim tickets, post plans, open
 pull requests and answer review feedback; tickets move to Done when their pull request is merged. Other agents (Codex,
 Gemini CLI, local models) can work it through the same API. Multiple boards, checklists, epics, sub-tickets,
-[repeating tickets](docs/agents.md#repeating-tickets) on a schedule, an overview dashboard, and an atomic JSON API
-backed by SQLite.
+[repeating tickets](docs/agents.md#repeating-tickets) on a schedule, an optional
+[skill library](docs/agents.md#skill-library) that finds and scans skills for the tools a ticket needs, an overview
+dashboard, and an atomic JSON API backed by SQLite.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/board-dark.png">
@@ -49,7 +50,9 @@ GPUs), so they also need jq, [Claude Code](https://claude.com/claude-code)
 (`curl -fsSL https://claude.ai/install.sh | bash`, or `npm install -g @anthropic-ai/claude-code`) and the
 [GitHub CLI](https://github.com/cli/cli/blob/trunk/docs/install_linux.md) (e.g. `sudo apt install gh` or
 `sudo dnf install gh`). For agents to use skills from skills.sh, they also need Node.js 22.20 or newer and
-[uv](https://docs.astral.sh/uv/), with which setup installs the scanner that checks those skills. You don't need to log either in: the Setup page does that. To keep the agents running while you
+[uv](https://docs.astral.sh/uv/), with which setup installs the scanner that checks those skills (SkillSpector, in the
+version it pins; see [Skill library](docs/agents.md#skill-library)). You don't need to log either in: the Setup page
+does that. To keep the agents running while you
 are logged out, run `loginctl enable-linger`. To run the agents in a container instead, use `--agents=container`.
 
 **macOS.** [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/), started, and git

@@ -572,7 +572,7 @@ run costs about its number of requests times its context. Besides loading no MCP
 - gives runs only the ultrakanban skill, in their system prompt, instead of listing every skill of the account and its
   plugins in each request. A repository with skills or commands of its own under `.claude/` keeps them all, and so does
   a board with **Load all skills in agent runs** (`agentAllSkills`) on.
-  Skills picked for the ticket come on top, as a few lines each (see **Skills from the library** below).
+  Skills picked for the ticket come on top, as a few lines each (see [Skill library](#skill-library)).
 - leaves out tools a run has no use for, such as scheduling and worktree tools (`DISALLOWED_TOOLS`).
 - caps how much of a file one read returns (10k tokens) and how much command output a run sees (15k characters), so
   one big read doesn't ride along with every later request (`CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS` and
@@ -585,117 +585,8 @@ multi-agent workflows to plan, build and check its work: more thorough, but it u
 for large or hard tickets. Runs only to fix merge conflicts or failing CI never use it. It needs a Claude Code version
 and a model that support ultracode; the setting has no effect otherwise.
 
-**Skills from the library:** on a board with **Find skills for use cases** (`agentFindSkills`) on, a ticket can have skills
-of the installation's [skill library](API.md#skills). Each of its runs, resumed ones too, gets a section in its
-system prompt with the ticket's usable skills (at most 6): name, description and the path of its `SKILL.md`, which the
-run reads when it gets to that part of the work. Runs of other tickets, and planning runs, get nothing.
-
-- The files are in `SKILLS_DIR/<skill id>/`, read-only: one directory for every board's loops on the machine, so a skill
-  is downloaded once. It is `~/.local/share/ultrakanban-agent/skills` for the installed agents (on the home volume of
-  the agents container), and `~/.local/state/ultrakanban-agent-loop/skills` for a loop started by hand. The account's
-  own skills (`~/.claude/skills`) are left alone. Runs in Docker get the directory mounted read-only at the same path.
-- Before each run the loop compares the copies with the library's content hash. A missing or changed one is fetched
-  again at the library's commit and scanned on this machine first. It is used only if it is the library's content and
-  scans `SAFE` and complete, or a person chose **Use anyway** (never with `DO_NOT_INSTALL`). Otherwise the run goes on
-  without it, and the loop reports the scan to the library, which decides the skill's status again.
-- A skill that is turned off, blocked or deleted in the library is gone from the next run's prompt, and the loops remove
-  its copy in their next round.
-- A run **used** a skill when it read its `SKILL.md`, with a `Read` or a shell command naming the file (its subagents'
-  reads too). The loop finds this in the run's output and records it with the run, with how many skills the run was
-  offered. The Skills dialog shows each skill's count, and the run in the ticket's activity names what it read.
-- Finding them: see **Finding skills for a ticket** below. What a scan is: see **Deep scan** below. Keeping them current:
-  see **Newer versions of a skill** below.
-- Once a round, a loop whose board has the setting on also sees to the skills people asked for in the library: one added
-  by hand is fetched at its newest commit, one to **Scan again** at the commit the library has. Each is scanned,
-  reported (which decides its status) and, if active, placed. One that fails keeps the reason, and a new one waits until
-  someone adds it again. The loop holds `SKILLS_DIR/.lock` over one skill at a time, so two loops don't fetch the same
-  one; a run that needs to download a skill meanwhile waits for it.
-- Claude Code otherwise keeps a session's first system prompt when it is resumed, so on such a board runs are started
-  with `--system-prompt-snapshot off`, where the installed version has it.
-
-**Deep scan:** a skill's scan has two halves. SkillSpector's rules come first and are free (the static scan). They miss
-instructions in plain prose that mislead the agent, so a skill they find `SAFE` is then read by Claude: SkillSpector's LLM
-review, through its `claude_cli` provider and `haiku`. That can only make the verdict stricter. Only `SAFE` is used.
-
-- **Deep scan** in **Board menu → Skills** switches it off and on, for every board (`PUT /api/skills/settings`, only a
-  person). It is on by default. Off, a complete static `SAFE` is enough. On again, a skill in use that only had a static
-  scan is read before the next run that gets it, unless a person chose **Use anyway**.
-- It runs on the machine, on its Claude Code login: `claude -p` with no tools, MCP servers, settings or session, in an
-  empty directory. SkillSpector passes it no tokens from the environment, so **an agents container with only a
-  `CLAUDE_CODE_OAUTH_TOKEN` can't make one**: log in there (`claude auth login`) or switch the deep scan off.
-- A typical skill takes 10 to 40 seconds and some 20,000 to 100,000 tokens, in 3 to 20 small calls. They count against the
-  Claude plan, but on no ticket: the provider doesn't report them.
-- One that doesn't finish (no login, a usage limit, `SKILL_DEEP_SCAN_TIMEOUT` seconds, default 180) leaves the skill
-  `held`, with the reason in the Skills list. **Scan again** tries it again at once, and the finder does when a search
-  brings the skill up, a day later at the earliest. During a usage limit the loop knows of, it makes none and waits.
-
-**Finding skills for a ticket:** on such a board, the loop looks for skills before a ticket's first run, so that they are
-in that run's prompt. Not before its later runs (feedback, CI, conflicts, retries, a ticket claimed again or sent back by
-its repeat), nor while Claude usage is out, and only with SkillSpector installed (the log says so once otherwise). Nobody
-is asked at any point:
-
-1. A small call (`haiku` at `low` effort, with no tools, skills or MCP servers) gets the ticket, the library's active
-   skills and the last 50 searches. It names library skills that help, which the ticket gets at once, and at most two
-   queries for what the library lacks. Most tickets need neither, and then that is all. A query that found nothing
-   before isn't searched again. Of a library with more than 100 active skills, the call gets the 100 most recently used
-   (`lastUsedAt`), then the newest; so does the call that looks in the library for what a run asks for.
-2. Each query goes to `skills.sh`: only the query, at most 60 letters, digits, spaces and `-`. Results that aren't on
-   GitHub, have under 100 installs, or are in the library but not active there are dropped.
-3. A second call of the same kind shortlists the best two or three by name, source and installs. Nothing is downloaded
-   before that.
-4. In that order, one at a time: a skill the library has is used (and checked for a newer version, see below). Another
-   is downloaded into quarantine, scanned and recorded. If it scans `SAFE`, the ticket gets it and the rest is never
-   downloaded. If not, it stays in the library as `held` or `blocked`, unused, and the next one is tried. Not when
-   Claude couldn't be used for the deep scan: the next one would fare the same, so the search ends there and a later
-   ticket may make it again.
-
-A ticket gets at most two skills this way, and a comment says which and where they are from. Every search is kept with its
-outcome, also when it found nothing (`GET /api/skill-searches`, see [Skills](API.md#skills)). The calls' tokens count
-toward the ticket as one run of `<agent>/haiku/low`.
-
-All of it takes at most `SKILL_FIND_TIMEOUT` seconds (default 300). What isn't done by then is cut off, and whatever goes
-wrong (skills.sh down, a scan that fails), the run starts without a skill. The calls and the scans run on the machine, also
-for a board that runs its agent in Docker. With another provider's models (`ANTHROPIC_BASE_URL`), the calls need one it
-serves as `haiku`. `SKILL_SEARCH_URL` is where it searches.
-
-**Newer versions of a skill:** a skill in the library is a copy at one commit. When a ticket gets one the library already
-has, the loop checks whether its source has a newer version, before the run and within what is left of
-`SKILL_FIND_TIMEOUT`. Someone can also ask for it with **Check for update** in the skill's details, or by adding the
-skill by hand again; a loop does that in its next round. A skill is checked at most once in 24 hours, and never on a
-schedule:
-
-1. `git ls-remote`, without credentials, tells the repository's newest commit. If that is the one last looked at, this is
-   all.
-2. Otherwise the newest version is downloaded into quarantine. If this skill's content is the same, nothing is scanned.
-3. Other content gets the same scan as a new skill, the deep scan too when that is on. If that is a complete `SAFE`,
-   it replaces the skill for every board, with nobody asked: in the library and in `SKILLS_DIR`, before the run. A
-   skill that was held is used from then on, one that someone turned off stays off.
-4. Anything else isn't taken. The skill stays in use as it is, and the library shows what was skipped and why. The same
-   commit isn't fetched again.
-
-Whatever goes wrong (no network, a scan that fails, Claude can't be used for the deep scan), the run has the skill as it
-is, the skill shows the reason, and the newer version is looked at again a day later. A blocked skill isn't checked.
-
-**A run that asks for a skill:** often the need only shows during the work. So on such a board, each ticket run's system
-prompt says how to ask for one ([`POST /tickets/:ticketId/skill-searches`](API.md#skills)) and then end without
-submitting the ticket. Once the run has ended, with the ticket still in progress and the agent's:
-
-1. The loop looks for each skill asked for: in the library first (one small call, as above), where a skill another board's
-   ticket brought in needs no download, and otherwise as in steps 2 to 4 above. That takes at most `SKILL_FIND_TIMEOUT`
-   seconds too, and each search is closed with its outcome.
-2. It runs the ticket again at once, in the same session and with the checkout as the run left it. The prompt says what
-   came of each: the skill is in the library now, and where its `SKILL.md` is, or nothing that scans safe was found and to
-   carry on without one. Nobody is waited for, and no search stays unanswered.
-
-- A ticket can ask twice, so it gets at most two such extra runs. They are ordinary runs: recorded, counted and stopped
-  like any other.
-- If the run also submitted the ticket for review, or the ticket was taken away, there is no extra run. The searches are
-  closed with "not looked for: the run had finished with the ticket".
-- Searches left open (the loop was stopped, Claude usage ran out, the run failed, the plan waits for approval) are made
-  before the ticket's next run, whatever that is for, and its prompt has the answers.
-- Without SkillSpector, or while only the API key or other models have usage left, the searches are closed with that
-  reason and the next run goes on without a skill.
-- The board's **Skills** dialog lists these searches with "asked by the agent".
+**Skills from the library:** on a board with **Find skills for use cases** on, a ticket's runs are also told about the
+skills picked for it (see [Skill library](#skill-library)).
 
 **Running agents in Docker:** with **Run the agent in Docker containers** (`agentDocker`) on in Board settings, the
 loop starts each run's `claude -p` in a throwaway container instead of directly on the machine. The container gets the
@@ -817,3 +708,259 @@ long context window (Ollama recommends 64k tokens or more).
 Claude Code prices models it doesn't know as if they were Opus. The loop leaves those prices out, so the board shows
 such runs' tokens but no cost. The Setup page counts the endpoint's token as the agents' Claude login. The overview's
 Claude usage bars still need a claude.ai login, so with only an endpoint they say there is none.
+
+## Skill library
+
+The installation has one **skill library**: skills (folders of instructions for one tool or domain) found on
+[skills.sh](https://skills.sh) for what tickets need. Each is downloaded once into quarantine, scanned with
+[NVIDIA SkillSpector](https://github.com/NVIDIA/skillspector) and kept for every board. The agent then reads it when a
+ticket's work gets to that tool.
+
+- **One library for every board.** A board takes part while **Find skills for use cases** is on in its settings, under
+  Agent (`agentFindSkills`). It is off by default, only a person can turn it on, and there are no modes. Off, its
+  tickets neither find nor use skills.
+- **Autonomous.** Nobody approves a skill and nothing ever waits for a person: a skill that scans `SAFE` is used, any
+  other isn't, and the run goes on without it. A person can overrule that afterwards (see below).
+- **Only the ticket's skills.** With the setting on, a ticket can get any usable skill of the library, and each run is
+  told only about the ones picked for its own ticket.
+
+It is not the same as the other skills a run can have:
+
+| Skills                     | Where they are                  | Which runs get them                                              | Scanned |
+| -------------------------- | ------------------------------- | ---------------------------------------------------------------- | ------- |
+| The library's              | `SKILLS_DIR`, records on server | Runs of a ticket they were picked for                            | Yes     |
+| Your account's Claude Code | `~/.claude/skills`, plugins     | Boards with **Load all skills** on, and repositories with skills | No      |
+| The repository's own       | `.claude/` in the repository    | Runs in that repository (they keep all skills)                   | No      |
+
+Turn it on only if you accept that text written by strangers reaches an agent that, by default, runs with
+`--dangerously-skip-permissions` (see **Permissions** above). The scan lowers that risk and doesn't remove it: see
+[What a scan can't promise](#what-a-scan-cant-promise). The [API](API.md#skills) lists every endpoint.
+
+### How a skill gets to a run
+
+1. **Before a ticket's first run**, or when a run asks for one, the loop decides what would help.
+2. **The library is looked up first.** A skill it already has and uses needs no download.
+3. **skills.sh is searched** for what the library lacks.
+4. The **two or three best results** are shortlisted, and downloaded into **quarantine** and scanned one at a time until
+   one is `SAFE`.
+5. **The server decides** from the scan whether the skill is used, and gives it to the ticket.
+6. The ticket's runs get a **list of its skills** in their system prompt.
+
+### Finding skills for a ticket
+
+On such a board, the loop looks for skills before a ticket's first run, so that they are
+in that run's prompt. Not before its later runs (feedback, CI, conflicts, retries, a ticket claimed again or sent back by
+its repeat), nor while Claude usage is out, and only with SkillSpector installed (the log says so once otherwise). Nobody
+is asked at any point:
+
+1. A small call (`haiku` at `low` effort, with no tools, skills or MCP servers) gets the ticket, the library's active
+   skills and the last 50 searches. It names library skills that help, which the ticket gets at once, and at most two
+   queries for what the library lacks. Most tickets need neither, and then that is all. A query that found nothing
+   before isn't searched again. Of a library with more than 100 active skills, the call gets the 100 most recently used
+   (`lastUsedAt`), then the newest; so does the call that looks in the library for what a run asks for.
+2. Each query goes to `skills.sh`: only the query, at most 60 letters, digits, spaces and `-`. Results that aren't on
+   GitHub, have under 100 installs, or are in the library but not active there are dropped.
+3. A second call of the same kind shortlists the best two or three by name, source and installs. Nothing is downloaded
+   before that.
+4. In that order, one at a time: a skill the library has is used (and checked for a newer version, see below). Another
+   is downloaded into quarantine, scanned and recorded. If it scans `SAFE`, the ticket gets it and the rest is never
+   downloaded. If not, it stays in the library as `held` or `blocked`, unused, and the next one is tried. Not when
+   Claude couldn't be used for the deep scan: the next one would fare the same, so the search ends there and a later
+   ticket may make it again.
+
+A ticket gets at most two skills this way, and a comment says which and where they are from. Every search is kept with its
+outcome, also when it found nothing (`GET /api/skill-searches`, see [Skills](API.md#skills)). The calls' tokens count
+toward the ticket as one run of `<agent>/haiku/low`.
+
+All of it takes at most `SKILL_FIND_TIMEOUT` seconds (default 300). What isn't done by then is cut off, and whatever goes
+wrong (skills.sh down, a scan that fails), the run starts without a skill. The calls and the scans run on the machine, also
+for a board that runs its agent in Docker. With another provider's models (`ANTHROPIC_BASE_URL`), the calls need one it
+serves as `haiku`. `SKILL_SEARCH_URL` is where it searches.
+
+### A run that asks for a skill
+
+Often the need only shows during the work. So on such a board, each ticket run's system
+prompt says how to ask for one ([`POST /tickets/:ticketId/skill-searches`](API.md#skills)) and then end without
+submitting the ticket. Once the run has ended, with the ticket still in progress and the agent's:
+
+1. The loop looks for each skill asked for: in the library first (one small call, as above), where a skill another board's
+   ticket brought in needs no download, and otherwise as in steps 2 to 4 of [Finding skills for a ticket](#finding-skills-for-a-ticket). That takes at most `SKILL_FIND_TIMEOUT`
+   seconds too, and each search is closed with its outcome.
+2. It runs the ticket again at once, in the same session and with the checkout as the run left it. The prompt says what
+   came of each: the skill is in the library now, and where its `SKILL.md` is, or nothing that scans safe was found and to
+   carry on without one. Nobody is waited for, and no search stays unanswered.
+
+- A ticket can ask twice, so it gets at most two such extra runs. They are ordinary runs: recorded, counted and stopped
+  like any other.
+- If the run also submitted the ticket for review, or the ticket was taken away, there is no extra run. The searches are
+  closed with "not looked for: the run had finished with the ticket".
+- Searches left open (the loop was stopped, Claude usage ran out, the run failed, the plan waits for approval) are made
+  before the ticket's next run, whatever that is for, and its prompt has the answers.
+- Without SkillSpector, or while only the API key or other models have usage left, the searches are closed with that
+  reason and the next run goes on without a skill.
+- The board's **Skills** dialog lists these searches with "asked by the agent".
+
+### What a run is told
+
+On a board with **Find skills for use cases** (`agentFindSkills`) on, a ticket can have skills
+of the installation's [skill library](API.md#skills). Each of its runs, resumed ones too, gets a section in its
+system prompt with the ticket's usable skills (at most 6): name, description and the path of its `SKILL.md`, which the
+run reads when it gets to that part of the work. Runs of other tickets, and planning runs, get nothing.
+
+- A skill that is turned off, blocked or deleted in the library is gone from the next run's prompt, and the loops remove
+  its copy in their next round.
+- A run **used** a skill when it read its `SKILL.md`, with a `Read` or a shell command naming the file (its subagents'
+  reads too). The loop finds this in the run's output and records it with the run, with how many skills the run was
+  offered. The Skills dialog shows each skill's count, and the run in the ticket's activity names what it read.
+- Claude Code otherwise keeps a session's first system prompt when it is resumed, so on such a board runs are started
+  with `--system-prompt-snapshot off`, where the installed version has it.
+
+### When a skill is used
+
+The server decides this from the scan alone, for every board. The scan is SkillSpector's rules (the static scan) and,
+for what those find `SAFE`, Claude reading the skill (the deep scan):
+
+| SkillSpector says                               | Status    | What happens                                           |
+| ----------------------------------------------- | --------- | ------------------------------------------------------ |
+| `SAFE`, and the scan is complete                | `active`  | Used                                                   |
+| `CAUTION`                                       | `held`    | Not used                                               |
+| The scan is incomplete, whatever it says so far | `held`    | Not used. That includes a deep scan that didn't finish |
+| `DO_NOT_INSTALL`                                | `blocked` | Not used, and nobody can allow it                      |
+
+**Board menu → Skills** shows the library, what each scan found and the searches. There a person (an agent gets
+`403 person_only`) can do this, and **each applies to every board**:
+
+- **Use anyway**, on a `held` skill: it is used although its scan isn't `SAFE`, until its content changes. A later scan
+  that says `DO_NOT_INSTALL` blocks it all the same.
+- **Turn off**: no run gets it from then on. **Turn on** undoes that, and the scan decides its status again.
+- **Scan again**, **Check for update**, **Delete from library** (a later search may fetch it again), and adding a skill
+  by hand, which is scanned like any other and is not an approval.
+
+### Deep scan
+
+A skill's scan has two halves. SkillSpector's rules come first and are free (the static scan). They miss
+instructions in plain prose that mislead the agent, so a skill they find `SAFE` is then read by Claude: SkillSpector's LLM
+review, through its `claude_cli` provider and `haiku`. That can only make the verdict stricter. Only `SAFE` is used.
+
+- **Deep scan** in **Board menu → Skills** switches it off and on, for every board (`PUT /api/skills/settings`, only a
+  person). It is on by default. Off, a complete static `SAFE` is enough. On again, a skill in use that only had a static
+  scan is read before the next run that gets it, unless a person chose **Use anyway**.
+- It runs on the machine, on its Claude Code login: `claude -p` with no tools, MCP servers, settings or session, in an
+  empty directory. SkillSpector passes it no tokens from the environment, so **an agents container with only a
+  `CLAUDE_CODE_OAUTH_TOKEN` can't make one**: log in there (`claude auth login`) or switch the deep scan off.
+- A typical skill takes 10 to 40 seconds and some 20,000 to 100,000 tokens, in 3 to 20 small calls. They count against the
+  Claude plan, but on no ticket: the provider doesn't report them.
+- One that doesn't finish (no login, a usage limit, `SKILL_DEEP_SCAN_TIMEOUT` seconds, default 180) leaves the skill
+  `held`, with the reason in the Skills list. **Scan again** tries it again at once, and the finder does when a search
+  brings the skill up, a day later at the earliest. During a usage limit the loop knows of, it makes none and waits.
+
+### Newer versions of a skill
+
+A skill in the library is a copy at one commit. When a ticket gets one the library already
+has, the loop checks whether its source has a newer version, before the run and within what is left of
+`SKILL_FIND_TIMEOUT`. Someone can also ask for it with **Check for update** in the skill's details, or by adding the
+skill by hand again; a loop does that in its next round. A skill is checked at most once in 24 hours, and never on a
+schedule:
+
+1. `git ls-remote`, without credentials, tells the repository's newest commit. If that is the one last looked at, this is
+   all.
+2. Otherwise the newest version is downloaded into quarantine. If this skill's content is the same, nothing is scanned.
+3. Other content gets the same scan as a new skill, the deep scan too when that is on. If that is a complete `SAFE`,
+   it replaces the skill for every board, with nobody asked: in the library and in `SKILLS_DIR`, before the run. A
+   skill that was held is used from then on, one that someone turned off stays off.
+4. Anything else isn't taken. The skill stays in use as it is, and the library shows what was skipped and why. The same
+   commit isn't fetched again.
+
+Whatever goes wrong (no network, a scan that fails, Claude can't be used for the deep scan), the run has the skill as it
+is, the skill shows the reason, and the newer version is looked at again a day later. A blocked skill isn't checked.
+
+### Files
+
+- The files are in `SKILLS_DIR/<skill id>/`, read-only: one directory for every board's loops on the machine, so a skill
+  is downloaded once. It is `~/.local/share/ultrakanban-agent/skills` for the installed agents (on the home volume of
+  the agents container), and `~/.local/state/ultrakanban-agent-loop/skills` for a loop started by hand. The account's
+  own skills (`~/.claude/skills`) are left alone. Runs in Docker get the directory mounted read-only at the same path.
+- Before each run the loop compares the copies with the library's content hash. A missing or changed one is fetched
+  again at the library's commit and scanned on this machine first. It is used only if it is the library's content and
+  scans `SAFE` and complete, or a person chose **Use anyway** (never with `DO_NOT_INSTALL`). Otherwise the run goes on
+  without it, and the loop reports the scan to the library, which decides the skill's status again.
+- Once a round, a loop whose board has the setting on also sees to the skills people asked for in the library: one added
+  by hand is fetched at its newest commit, one to **Scan again** at the commit the library has. Each is scanned,
+  reported (which decides its status) and, if active, placed. One that fails keeps the reason, and a new one waits until
+  someone adds it again. The loop holds `SKILLS_DIR/.lock` over one skill at a time, so two loops don't fetch the same
+  one; a run that needs to download a skill meanwhile waits for it.
+
+### What leaves the machine
+
+- **The search query**, to skills.sh: at most 60 letters, digits, spaces and `-`. The model that writes it is told to
+  name only public tools and domains, which is an instruction and not a guarantee.
+- **The download and the version check**, from GitHub (`git fetch`, `git ls-remote`, without credentials). A download of
+  the newest version goes through the `skills` CLI, which `npx` gets from the npm registry; its telemetry is off.
+- **Names and versions of a skill's dependencies**, to [OSV.dev](https://osv.dev), which SkillSpector asks for known
+  vulnerabilities.
+- **The skill's text**, to Claude, for the deep scan. The calls that pick and shortlist skills also send Claude the
+  ticket's text, as a run does.
+
+Downloading and scanning get no tokens or keys from the loop's environment (the deep scan uses the machine's Claude Code
+login), and a skill's scripts are never run by the loop.
+
+### What a scan can't promise
+
+A `SAFE` verdict is not a proof. The static scan matches rules, so it misses well-written instructions that mislead the
+agent in plain prose. The deep scan catches more of those, and a model can be fooled too. In the other direction, honest
+skills are refused fairly often (`CAUTION` for things an honest skill does, such as running commands): that is the price
+of not asking anyone. Read what a skill says in the Skills dialog when it matters, and turn it off if you don't like it.
+
+### Settings
+
+**Deep scan** is the library's only setting. The loops read these from their environment:
+
+| Variable                  | Default                        | Purpose                                                           |
+| ------------------------- | ------------------------------ | ----------------------------------------------------------------- |
+| `SKILLS_DIR`              | see [Files](#files)            | The machine's copies. Not inside the checkout or `STATE_DIR/tmp`  |
+| `SKILL_FIND_TIMEOUT`      | `300`                          | Seconds for finding a ticket's skills, before a run or when asked |
+| `SKILL_DEEP_SCAN_TIMEOUT` | `180`                          | Seconds for the deep scan of one skill                            |
+| `SKILL_FETCH_TIMEOUT`     | `180`                          | Seconds for downloading one skill                                 |
+| `SKILL_SCAN_TIMEOUT`      | `300`                          | Seconds for the static scan of one skill                          |
+| `SKILL_SEARCH_URL`        | `https://skills.sh/api/search` | Where it searches                                                 |
+
+Loops of another board server need their own `SKILLS_DIR`: a loop removes the copies its server's library doesn't use.
+
+### Requirements and updating the tools
+
+Finding and scanning skills needs, on the machine the loops run on, [SkillSpector](https://github.com/NVIDIA/skillspector)
+(installed with [uv](https://docs.astral.sh/uv/)) and Node.js 22.20 or newer with `npx`, for the `skills` CLI.
+`scripts/setup.sh --agents` installs SkillSpector when uv is there, and the agents container has both. Everything else
+works without them.
+
+Both versions are pinned in one place, `SKILLSPECTOR_VERSION` and `SKILLS_CLI_VERSION` at the top of
+[`scripts/agent-loop/skills.sh`](../scripts/agent-loop/skills.sh) (`skills-test.sh` fails when another file sets its
+own). To update one:
+
+1. Change it there. For the `skills` CLI, check that `npx skills@<new> add --help` still has the flags `skill_from_cli`
+   passes.
+2. For SkillSpector, install it: `uv tool install --python 3.13 "skillspector==<new>"`.
+3. Run `bash scripts/agent-loop/skills-test.sh`. With SkillSpector installed it also scans the test skills for real,
+   which shows whether the report and the verdicts are still what the loop expects. With `DEEP=1` Claude reads some too,
+   which takes a little Claude usage.
+4. Once it is merged, **upgrade every machine that runs loops**: a loop with an older SkillSpector than the pinned one
+   finds no skills. Run `scripts/setup.sh --agents` again, or for the container
+   `docker compose --profile agents up -d --build`.
+5. Skills keep their old scan. Use **Scan again** on the ones you want judged by the new version.
+
+### Troubleshooting
+
+- **Scanner missing.** The loop logs `not finding skills for tickets: SkillSpector … isn't installed`, and a skill added
+  by hand gets that as its error. Install it (above). The installed services only look in `~/.local/bin`,
+  `/usr/local/bin`, `/usr/bin` and `/bin`.
+- **Node.js too old or `npx` not found** by the loop (the same `PATH` applies, so one installed by a version manager may
+  not be seen): downloads of new skills fail, with `can't fetch … from …` in the loop's log. Install Node.js 22.20 or
+  newer; `scripts/setup.sh --agents` says what it found.
+- **A skill stays under "Being fetched".** With an error shown, fetching failed: **Scan again**, or add it again.
+  Without one, no loop has got to it: it needs a running loop on a board with **Find skills for use cases** on, which
+  sees to it once a round, and while Claude usage is out (with the deep scan on) it waits.
+- **A search ends with "none scanned SAFE".** Its outcome names each candidate and what its scan said. Look at them under
+  Held or Blocked in the Skills dialog; you can **Use anyway** a held one. The same query isn't searched again
+  automatically. An outcome starting with `failed` says nothing of the query, and a later ticket may search again.
+- **Skills stay held with a deep scan that didn't finish.** See [Deep scan](#deep-scan): usually there is no
+  `claude auth login` where the agents run, or a usage limit.

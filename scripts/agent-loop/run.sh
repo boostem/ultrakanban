@@ -395,12 +395,16 @@ stop_leftovers() {
 #   out filing and splitting tickets), unless the board's agentAllSkills is on or the repository has skills or commands
 #   of its own.
 # - For a ticket's run, either way, a section in the system prompt on the library's skills picked for the ticket, if any
-#   (describe_skills). A planning run gives no ticket.
+#   (describe_skills), and after it how to ask for one, on a board that finds them (ask_for_skills). A planning run gives
+#   no ticket.
 # claude only takes the last --append-system-prompt, so it is all one text, after the one CLAUDE_ARGS has, if any.
 use_skills() {
-  local skill=.claude/skills/ultrakanban/SKILL.md own='' text='' i
+  local skill=.claude/skills/ultrakanban/SKILL.md own='' text='' asking='' i
   skill_args=() skills_section=
-  [[ -z ${1:-} ]] || describe_skills "$1"
+  if [[ -n ${1:-} ]]; then
+    describe_skills "$1"
+    asking=$(ask_for_skills "$1")
+  fi
   if [[ -f $skill && -z $(find .claude/commands .claude/skills -mindepth 1 -maxdepth 1 ! -path "${skill%/*}" -print \
     -quit 2>/dev/null) ]] && ! board | jq -e .board.agentAllSkills >/dev/null; then
     [[ -f ${skill%/*}/WORKER.md ]] && skill=${skill%/*}/WORKER.md
@@ -410,6 +414,7 @@ use_skills() {
 $(<"$skill")"
   fi
   [[ -z $skills_section ]] || text+=${text:+$'\n\n'}$skills_section
+  [[ -z $asking ]] || text+=${text:+$'\n\n'}$asking
   [[ -n $text ]] || return 0
   for i in ${claude_args[@]+"${!claude_args[@]}"}; do
     case ${claude_args[i]} in
@@ -701,9 +706,14 @@ new_session_id() { { uuidgen 2>/dev/null || cat /proc/sys/kernel/random/uuid; } 
 # then waits for feedback that run wasn't handed, such as a comment with new instructions, rather than starting again
 # at once: its state's `stopped` holds the stopped run's snapshot, which TRIAGE compares the feedback with. The next
 # run resumes the session with that feedback, and drops `stopped`.
+#
+# A run that asked for a skill and ended with the ticket still its own is followed at once by another in the same session
+# and checkout, told what came of it (see "Skills a run asks for" in skills.sh): at most SKILL_RUNS times per ticket, which
+# the state's `skillRuns` counts. When no run can start then, it counts as one that didn't end, and the searches are
+# made before the ticket's next run, whatever that is for. `skillAnswers` keeps the answers until a run has them.
 run_on_ticket() {
   local id=$1 task=$2 snapshot=$3 fingerprint=$4 ci_runs=${5:-0} branch=${6:-} steps=${7:-1} fix=${8:-0} code limit \
-    why state session start prompt notes= work= until max_turns= alias ticket
+    why state session start prompt notes= work= until max_turns= alias ticket searches asked= skill_answers=
   # Whether this run goes on the API key, Claude usage having run out (see use_api_key), which turns into a pause if
   # the board no longer allows that.
   use_api_key
@@ -750,8 +760,22 @@ The repository is checked out on $branch$(
     fi
     # Before the first run on a ticket, what its board's setting to find skills asks for. They go in the run's prompt.
     ((fix)) || [[ -n $session ]] || find_first_skills "$id" "$state"
+    # And before any run, what came of the searches an earlier one asked for, made now if they weren't yet.
+    skill_answers=$(jq -r '.skillAnswers // ""' <<<"$state")
+    if searches=$(asked_searches "$id") && [[ $searches != '[]' ]]; then serve_asked "$id" "$searches"; fi
+    [[ -z $skill_answers ]] || notes+="
+
+An earlier run on this ticket asked for a skill:$skill_answers"
     while :; do
-      if [[ -n $session ]]; then
+      if [[ -n $session && $asked == serve ]]; then
+        start=--resume
+        prompt="This continues your conversation on ticket $id: your previous run on it ended after asking for a skill, \
+and the loop started this one with the answer:
+$skill_answers
+
+What you were told earlier in this conversation still holds, and the repository is as you left it. Carry on with the \
+ticket from there, and take it through to what that run was for."
+      elif [[ -n $session ]]; then
         start=--resume
         prompt="$(resumed_prompt "$id" "$state")
 
@@ -765,7 +789,7 @@ $task$notes"
 
 $task$(repeat_note "$ticket")$( ((steps)) && unchecked_steps "$id")$notes"
       fi
-      update_state "$id" '.session = ($v | fromjson) | del(.stopped) | .runStart = (now | floor)' \
+      update_state "$id" '.session = ($v | fromjson) | del(.stopped, .skillAnswers) | .runStart = (now | floor)' \
         "$(jq -nc --arg id "$session" --arg checkout "$PWD" --arg worker "$worker" --argjson fix "$fix" \
           '{id: $id, checkout: $checkout, worker: $worker} + if $fix == 1 then {fix: true} else {} end')"
       run_claude "$id" "$prompt" "$start" "$session"
@@ -784,20 +808,51 @@ $task$(repeat_note "$ticket")$( ((steps)) && unchecked_steps "$id")$notes"
         session=
         continue
       fi
+      asked=
+      if [[ $code == 0 || -n $claude_stopped ]] && searches=$(asked_searches "$id") && [[ $searches != '[]' ]]; then
+        use_api_key # what the next run may spend, if it goes on the key
+        asked=$(asked_next "$id")
+        case $asked in
+          over) close_asked "$searches" "not looked for: the run had finished with the ticket" ;;
+          more)
+            close_asked "$searches" "not looked for: the ticket already had $SKILL_RUNS runs after asking"
+            note "$id" "The agent asked for a skill again after $SKILL_RUNS runs that followed from asking, so the loop \
+didn't start another. Comment on the ticket to have it carry on." notify
+            ;;
+          serve)
+            log "ticket $id: its run asked for a skill"
+            skill_answers=
+            serve_asked "$id" "$searches"
+            update_state "$id" '.skillRuns = (.skillRuns // 0) + 1 | .skillAnswers = $v' "$skill_answers"
+            # For a new session, should this one be gone.
+            notes="
+
+The previous run on this ticket left the repository as it is now (see git status and git log): carry on from there. It \
+asked for a skill:$skill_answers"
+            continue
+            ;;
+        esac
+      fi
       break
     done
-    if [[ $code == 0 && ${AGENT_LOOP_CLEAN:-0} == 1 ]]; then rm -f "$(run_file)"; fi
+    if [[ $code == 0 && $asked != wait && ${AGENT_LOOP_CLEAN:-0} == 1 ]]; then rm -f "$(run_file)"; fi
     checkout "" >/dev/null # back to the default branch between runs, keeping the work of a run that didn't finish
   else
     code=1
     claude_result="Can't update the checkout from origin; the loop's log has git's error."
     log "can't update the checkout for $id"
   fi
+  if [[ $asked == wait ]]; then
+    log "ticket $id: its run asked for a skill; looking for one before its next run, which can't start yet"
+    update_state "$id" '.session.why = $v' "it asked for a skill, and the loop couldn't start its next run right away"
+    if model_paused "$model"; then update_state "$id" '.heldFor = $v' "$(model_alias "$model")"; fi
+    return 0
+  fi
   if [[ $code == 0 ]]; then
     # The snapshot replaces the state, but the session stays for the next run to resume (the ticket's own again after
-    # a fix run), and the run times stay for TRIAGE.
+    # a fix run), the run times stay for TRIAGE, and so does how often it ran again for a skill.
     write_state "$id" "$(read_state "$id" | jq -c --argjson snapshot "$snapshot" \
-      '$snapshot + (. | {runs, sessionTotals} | with_entries(select(.value != null))) +
+      '$snapshot + (. | {runs, sessionTotals, skillRuns} | with_entries(select(.value != null))) +
         if .session.fix then (. | {session: .mainSession} | with_entries(select(.value != null)))
         elif .session then {session: (.session | del(.why) + {done: true})} else {} end')"
     remove_scratch "$id"

@@ -2238,6 +2238,11 @@ export interface TicketSkill extends Skill {
 export const SKILL_SEARCH_STATUSES = ['open', 'done'] as const
 export type SkillSearchStatus = (typeof SKILL_SEARCH_STATUSES)[number]
 
+/** How many searches a ticket's runs may ask for in all (origin `agent`). */
+export const MAX_ASKED_SEARCHES = 2
+/** For how many days a query that was searched in vain isn't searched again when a run asks for it. */
+export const VAIN_SEARCH_DAYS = 7
+
 /** A search for a skill a ticket needs: what was looked for, and what came of it. */
 export interface SkillSearch {
   id: string

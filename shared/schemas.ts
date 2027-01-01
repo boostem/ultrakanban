@@ -984,6 +984,8 @@ export const reportSkillSchema = z.object({
   installs: z.int().min(0).nullable().default(null),
   ticketId: z.string().min(1).optional(),
   query: skillQuery.nullable().default(null),
+  /** Who looked for it, for the ticket. */
+  origin: z.enum(SKILL_ORIGINS).default('ticket'),
 })
 
 /** A person's change of a skill: one at a time. */
@@ -1025,6 +1027,28 @@ export const recordSkillSearchSchema = z.object({
   outcome: shortText.default(''),
 })
 
+/** A run asks for a skill. The query goes to a public website, so it is short, and on one line like the reason. */
+export const askForSkillSchema = z.object({
+  query: z
+    .string()
+    .transform((text) => text.replace(/\s+/g, ' ').trim())
+    .pipe(z.string().min(1).max(60)),
+  reason: z
+    .string()
+    .transform((text) => text.replace(/\s+/g, ' ').trim())
+    .pipe(z.string().max(300))
+    .default(''),
+})
+
+/** What came of a search a run asked for. */
+export const closeSkillSearchSchema = z.object({
+  status: z.literal('done'),
+  results: z.int().min(0).default(0),
+  /** The id of the skill taken. */
+  picked: z.string().min(1).nullable().default(null),
+  outcome: shortText.default(''),
+})
+
 export const listSkillSearchesQuerySchema = z.object({
   board: z.string().min(1).optional(),
   ticket: z.string().min(1).optional(),
@@ -1037,6 +1061,8 @@ export type ScanResult = z.output<typeof scanResultSchema>
 export type ChangeSkillInput = z.output<typeof changeSkillSchema>
 export type LinkSkillInput = z.output<typeof linkSkillSchema>
 export type RecordSkillSearch = z.output<typeof recordSkillSearchSchema>
+export type AskForSkillInput = z.output<typeof askForSkillSchema>
+export type CloseSkillSearchInput = z.output<typeof closeSkillSearchSchema>
 export type ReleaseTicketInput = z.input<typeof releaseTicketSchema>
 export type HeartbeatInput = z.output<typeof heartbeatSchema>
 export type ReleaseIdleInput = z.input<typeof releaseIdleSchema>

@@ -1,7 +1,9 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import {
+  askForSkillSchema,
   changeSkillSchema,
+  closeSkillSearchSchema,
   linkSkillSchema,
   listSkillSearchesQuerySchema,
   listSkillsQuerySchema,
@@ -15,7 +17,9 @@ import {
 import { transaction } from '../db.ts'
 import { actorOf, readJson } from '../http.ts'
 import {
+  askForSkill,
   changeSkill,
+  closeSkillSearch,
   deleteSkill,
   getSkill,
   linkSkill,
@@ -68,6 +72,13 @@ export const skillRoutes = new Hono()
     const { skill, created } = transaction(() => linkSkill(c.req.param('ticketId'), input))
     return c.json(skill, created ? 201 : 200)
   })
+  .post('/tickets/:ticketId/skill-searches', async (c) => {
+    const input = await readJson(c, askForSkillSchema)
+    return c.json(
+      transaction(() => askForSkill(c.req.param('ticketId'), input, actorOf(c))),
+      201,
+    )
+  })
   .get('/skill-searches', (c) => c.json(listSkillSearches(listSkillSearchesQuerySchema.parse(c.req.query()))))
   .post('/skill-searches', async (c) => {
     const input = await readJson(c, recordSkillSearchSchema)
@@ -75,4 +86,8 @@ export const skillRoutes = new Hono()
       transaction(() => recordSkillSearch(input)),
       201,
     )
+  })
+  .patch('/skill-searches/:searchId', async (c) => {
+    const input = await readJson(c, closeSkillSearchSchema)
+    return c.json(transaction(() => closeSkillSearch(c.req.param('searchId'), input)))
   })

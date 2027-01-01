@@ -534,6 +534,145 @@ describe('skill searches', () => {
   })
 })
 
+describe('a run that asks for a skill', () => {
+  const WORKER = 'claude/opus/high'
+  const ask = (ticketId: string, body: unknown, actor = WORKER) =>
+    call<SkillSearch>('POST', `/tickets/${ticketId}/skill-searches`, body, actor)
+  const close = (id: string, body: unknown) => call<SkillSearch>('PATCH', `/skill-searches/${id}`, body)
+
+  /** A ticket in progress with the agent, on a new board that finds skills. */
+  async function working(assignee: string | null = WORKER, column = 'In progress') {
+    const columns = ['Todo', 'In progress', 'In review', 'Done']
+    const { body: board } = await call<BoardSummary>('POST', '/boards', { name: 'Working', columns })
+    await findSkills(true, board.id)
+    switchBoard(board.id)
+    return addTicket({ title: 'Textures', column, assignee })
+  }
+  beforeEach(() => void sql.run('DELETE FROM skill_searches'))
+
+  test('leaves an open search for the loop, which closes it', async () => {
+    const ticket = await working()
+    const { status, body } = await ask(ticket.id, {
+      query: ' Material \n Maker ',
+      reason: 'The textures\nare made with it',
+    })
+    assert.equal(status, 201)
+    const { id, createdAt, ...rest } = body
+    assert.ok(createdAt)
+    assert.deepEqual(rest, {
+      boardId,
+      ticketId: ticket.id,
+      query: 'Material Maker',
+      reason: 'The textures are made with it',
+      origin: 'agent',
+      status: 'open',
+      results: 0,
+      picked: null,
+      outcome: '',
+      doneAt: null,
+    })
+    const open = async () =>
+      (await call<SkillSearch[]>('GET', `/skill-searches?ticket=${ticket.id}&status=open`)).body.map(
+        (search) => search.id,
+      )
+    assert.deepEqual(await open(), [id])
+
+    const { id: picked } = await add({ ticketId: ticket.id, query: 'Material Maker', origin: 'agent' })
+    assert.equal((await ticketSkills(ticket.id))[0]!.origin, 'agent')
+    assert.equal((await close(id, { status: 'done', picked: 'nope' })).status, 404)
+    assert.equal((await close(id, { status: 'open' })).status, 400)
+    assert.equal((await close('nope', { status: 'done' })).status, 404)
+    const closed = await close(id, { status: 'done', results: 4, picked, outcome: 'downloaded' })
+    assert.equal(closed.status, 200)
+    assert.ok(closed.body.doneAt)
+    assert.deepEqual(closed.body, {
+      ...body,
+      status: 'done',
+      results: 4,
+      picked,
+      outcome: 'downloaded',
+      doneAt: closed.body.doneAt,
+    })
+    assert.deepEqual(await open(), [])
+    const again = await close(id, { status: 'done' })
+    assert.deepEqual([again.status, errorCode(again.body)], [409, 'search_done'])
+  })
+
+  test('is the agent the ticket is assigned to, while it is in progress', async () => {
+    const body = { query: 'blender' }
+    const ticket = await working()
+    for (const actor of ['codex/gpt-5/high', 'me']) {
+      const refused = await ask(ticket.id, body, actor)
+      assert.deepEqual([refused.status, errorCode(refused.body)], [403, 'not_assignee'], actor)
+    }
+    const nobody = await ask((await working(null)).id, body)
+    assert.deepEqual([nobody.status, errorCode(nobody.body)], [403, 'not_assignee'])
+    const inReview = await ask((await working(WORKER, 'In review')).id, body)
+    assert.deepEqual([inReview.status, errorCode(inReview.body)], [403, 'not_in_progress'])
+    assert.equal((await ask('nope', body)).status, 404)
+    assert.equal((await ask(ticket.id, body)).status, 201)
+  })
+
+  test('asks for little: a short query and reason, twice per ticket', async () => {
+    const ticket = await working()
+    const bad = [{}, { query: ' ' }, { query: 'x'.repeat(61) }, { query: 'x', reason: 'x'.repeat(301) }]
+    for (const body of bad) assert.equal((await ask(ticket.id, body)).status, 400)
+    // Those the loop made for the ticket don't count.
+    await call('POST', '/skill-searches', { ticketId: ticket.id, query: 'a' })
+    await call('POST', '/skill-searches', { ticketId: ticket.id, query: 'b' })
+    assert.equal((await ask(ticket.id, { query: 'x'.repeat(60), reason: 'x'.repeat(300) })).status, 201)
+    assert.equal((await ask(ticket.id, { query: 'two' })).status, 201)
+    const third = await ask(ticket.id, { query: 'three' })
+    assert.deepEqual([third.status, errorCode(third.body)], [409, 'skill_search_limit'])
+  })
+
+  test('is turned down while the board finds no skills', async () => {
+    const ticket = await working()
+    await findSkills(false)
+    const refused = await ask(ticket.id, { query: 'blender' })
+    assert.deepEqual([refused.status, errorCode(refused.body)], [409, 'skills_off'])
+  })
+
+  test('gets the answer at once for what was searched in vain in the last 7 days, on any board', async () => {
+    const theirs = await working()
+    const record = async (query: string, outcome: string, days: number, picked: string | null = null) => {
+      const { body } = await call<SkillSearch>('POST', '/skill-searches', {
+        ticketId: theirs.id,
+        query,
+        outcome,
+        picked,
+      })
+      const at = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
+      sql.run('UPDATE skill_searches SET created_at = ?, done_at = ? WHERE id = ?', at, at, body.id)
+    }
+    const { id: picked } = await add()
+    await record('Zdog', 'no result fits', 6.9)
+    await record('old', 'no result fits', 7.1)
+    await record('found', 'downloaded', 1, picked)
+    await record('broken', 'failed: out of time', 1)
+    await record('skipped', 'not searched: the ticket already got 2 skills', 1)
+    await record('finished', 'not looked for: the run had finished with the ticket', 1)
+
+    const vain = (await ask((await working()).id, { query: 'zdog' })).body
+    assert.deepEqual([vain.status, vain.picked, vain.origin], ['done', null, 'agent'])
+    assert.match(vain.outcome, /nothing was found before: no result fits$/)
+    assert.ok(vain.doneAt)
+    for (const query of ['old', 'found', 'broken', 'skipped', 'finished']) {
+      assert.equal((await ask((await working()).id, { query })).body.status, 'open', query)
+    }
+    // The answer itself is no search: the 7 days don't start again with it.
+    sql.run(`UPDATE skill_searches SET done_at = '2020-01-01T00:00:00.000Z' WHERE query = 'Zdog' AND origin = 'ticket'`)
+    assert.equal((await ask((await working()).id, { query: 'Zdog' })).body.status, 'open')
+  })
+
+  test('publishes a change of the board', async () => {
+    const ticket = await working()
+    let id = ''
+    assert.deepEqual(await changed(async () => void ({ id } = (await ask(ticket.id, { query: 'x' })).body)), [boardId])
+    assert.deepEqual(await changed(() => close(id, { status: 'done' })), [boardId])
+  })
+})
+
 test('every write publishes a change of the boards concerned', async () => {
   const ticket: Ticket = await addTicket({ title: 'A' })
   const { board, ticket: theirs } = await otherBoard()

@@ -15,7 +15,7 @@ import {
   skippedNote,
   sortFindings,
   unusedReason,
-  usedBy,
+  unreadNote,
 } from './skills.ts'
 
 const skill = (over: Partial<SkillSummary> = {}): SkillSummary => ({
@@ -43,6 +43,8 @@ const skill = (over: Partial<SkillSummary> = {}): SkillSummary => ({
   updatedAt: '2027-01-01T00:00:00.000Z',
   boards: [],
   ticketCount: 0,
+  uses: 0,
+  lastUsedAt: null,
   ...over,
 })
 
@@ -77,6 +79,23 @@ describe('grouping', () => {
         ['Blocked', true, ['blocked']],
         ['Being fetched', true, ['requested']],
       ],
+    )
+  })
+
+  test('orders those used on the board by last use, the never read ones last', () => {
+    const library = [
+      skill({ id: 'unread' }),
+      skill({ id: 'old', lastUsedAt: '2027-01-01T00:00:00.000Z' }),
+      skill({ id: 'also-unread' }),
+      skill({ id: 'new', lastUsedAt: '2027-01-02T00:00:00.000Z' }),
+    ]
+    assert.deepEqual(
+      groupSkills(library, library)[0].skills.map(({ id }) => id),
+      ['new', 'old', 'unread', 'also-unread'],
+    )
+    assert.deepEqual(
+      groupSkills(library, [])[0].skills.map(({ id }) => id),
+      ['unread', 'old', 'also-unread', 'new'],
     )
   })
 
@@ -188,9 +207,10 @@ describe('wording', () => {
     assert.equal(findingPlace({ file: 'run.sh', line: 3 }), 'run.sh:3')
   })
 
-  test('counts who uses a skill', () => {
-    assert.equal(usedBy(skill()), 'no ticket has it yet')
-    assert.equal(usedBy(skill({ ticketCount: 1, boards: [{ id: 'b', name: 'B' }] })), 'used by 1 ticket on 1 board')
+  test('says how many tickets got a skill no run read', () => {
+    assert.equal(unreadNote(skill()), 'no ticket has it yet')
+    assert.equal(unreadNote(skill({ ticketCount: 1 })), 'Picked for 1 ticket, never read')
+    assert.equal(unreadNote(skill({ ticketCount: 3 })), 'Picked for 3 tickets, never read')
   })
 
   test('links a skill to skills.sh and GitHub', () => {

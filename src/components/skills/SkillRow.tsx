@@ -4,7 +4,7 @@ import type { SkillSummary } from '@shared/domain'
 import { RelativeTime } from '@/components/common/RelativeTime'
 import { useSkill } from '@/hooks/queries'
 import { formatTokens, plural } from '@/lib/format'
-import { scanKind, skillLinks, skippedNote, unusedReason, usedBy } from '@/lib/skills'
+import { scanKind, skillLinks, skippedNote, unreadNote, unusedReason } from '@/lib/skills'
 import { cn } from '@/lib/utils'
 import { SkillDetails } from './SkillDetails'
 import { SkillTickets } from './SkillTickets'
@@ -72,7 +72,13 @@ export function SkillRow({
             GitHub
           </a>
           {skill.installs !== null && <span>{`${formatTokens(skill.installs)} installs`}</span>}
-          <span>{usedBy(skill)}</span>
+          {skill.lastUsedAt ? (
+            <span>
+              Read in {plural(skill.uses, 'run')}, last <RelativeTime iso={skill.lastUsedAt} />
+            </span>
+          ) : (
+            <span>{unreadNote(skill)}</span>
+          )}
           {skill.replacedAt && (
             <span>
               Updated <RelativeTime iso={skill.replacedAt} />

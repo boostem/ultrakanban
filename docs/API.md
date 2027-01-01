@@ -1037,14 +1037,18 @@ under Columns and tags). `scripts/agent-loop.sh` records every run it starts, wh
 was killed, from claude's `--output-format stream-json` output (see [Agents](agents.md)). Unlike token usage, a run is
 recorded even when it ended without a result.
 
-| Method | Path                      | Body / query                                                                                                                                             | Returns                                       |
-| ------ | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| POST   | `/tickets/:ticketId/runs` | `{ agent, outcome, exitCode?, durationMs?, turns?, costUsd?, apiKey?, message?, steps?: { tool, summary?, error? }[], omittedSteps?: { after, count } }` | `RunRecord` (201)                             |
-| GET    | `/tickets/:ticketId/runs` | `?limit=20` (1 to 50)                                                                                                                                    | `RunRecord[]` (newest first, at most `limit`) |
+| Method | Path                      | Body / query                                                                                                                                                                            | Returns                                       |
+| ------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| POST   | `/tickets/:ticketId/runs` | `{ agent, outcome, exitCode?, durationMs?, turns?, costUsd?, apiKey?, message?, steps?: { tool, summary?, error? }[], omittedSteps?: { after, count }, skills?: id[], skillsOffered? }` | `RunRecord` (201)                             |
+| GET    | `/tickets/:ticketId/runs` | `?limit=20` (1 to 50)                                                                                                                                                                   | `RunRecord[]` (newest first, at most `limit`) |
 
 Records stay small: `message` is clipped to 4000 characters, `steps` holds at most 150 tool calls (send the first and
 last ones of a longer run, and say how many were left out between them with `omittedSteps`), and each ticket keeps its
 newest 50 records.
+
+`skills` are the ids of the [skill library](#skills)'s skills the run read (their SKILL.md), and `skillsOffered` how
+many its system prompt listed. Each id counts once; one the library doesn't have is left out, not an error, and only the
+first 50 are taken. A skill's `uses` outlive the records pruned beyond 50.
 
 ```ts
 interface RunRecord {
@@ -1069,6 +1073,8 @@ interface RunRecord {
   // a file's path or a search pattern; error says whether the tool reported one
   steps: { tool: string; summary: string; error: boolean }[]
   omittedSteps: { after: number; count: number } | null // count steps left out between steps[after - 1] and steps[after]
+  skills: { id: string; name: string }[] // the library's skills it read; one since deleted is left out
+  skillsOffered: number | null // how many skills its system prompt listed
   createdAt: string // when it was recorded, as the run ended
 }
 ```
@@ -1318,6 +1324,9 @@ interface SkillSummary extends Omit<Skill, 'skillMd' | 'scan' | 'skippedUpdate'>
   skippedUpdate: (Omit<SkippedUpdate, 'findings'> & { findingCounts: Record<string, number> }) | null
   boards: { id: string; name: string }[] // whose tickets got it, without archived ones
   ticketCount: number
+  uses: number // runs, over all boards, that read its SKILL.md
+  lastUsedAt: string | null // when the latest of them was recorded
+  boardUses?: number // those of `uses` on the board's tickets, only with ?board=
 }
 
 interface TicketSkill extends Skill {

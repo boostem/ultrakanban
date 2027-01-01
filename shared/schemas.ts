@@ -22,6 +22,7 @@ import {
   PULL_REQUEST_STATES,
   REPEAT_MAX,
   REPEAT_UNITS,
+  RUN_MAX_SKILLS,
   RUN_MAX_STEPS,
   RUN_MESSAGE_MAX,
   RUN_OUTCOMES,
@@ -590,6 +591,12 @@ export const recordRunSchema = z
     message: clipped(RUN_MESSAGE_MAX).default(''),
     steps: runSteps.default([]),
     omittedSteps: omittedSteps.default(null),
+    /** Ids of the library's skills it read; those the library doesn't have are left out. */
+    skills: z
+      .array(z.string())
+      .default([])
+      .transform((ids) => ids.slice(0, RUN_MAX_SKILLS)),
+    skillsOffered: tokens.nullable().default(null),
   })
   .refine(stepsFit, omittedStepsMessage)
 

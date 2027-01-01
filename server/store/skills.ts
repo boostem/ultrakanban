@@ -195,7 +195,7 @@ function counted<T extends { findings: SkillFinding[] }>({ findings, ...rest }: 
   return { ...rest, findingCounts }
 }
 
-function toSummary(row: SkillRow): Omit<SkillSummary, 'boards' | 'ticketCount'> {
+function toSummary(row: SkillRow): Omit<SkillSummary, 'boards' | 'ticketCount' | 'uses' | 'lastUsedAt' | 'boardUses'> {
   const { skillMd: _skillMd, scan, skippedUpdate, ...skill } = toSkill(row)
   return { ...skill, scan: scan && counted(scan), skippedUpdate: skippedUpdate && counted(skippedUpdate) }
 }
@@ -228,8 +228,14 @@ export function listSkills({ status, board }: { status?: SkillStatus; board?: st
      GROUP BY ts.skill_id, t.board_id`,
   )
   const boards = links.length ? listBoards().filter(({ archived }) => !archived) : []
+  const uses = sql.all<{ skill_id: string; uses: number; last: string; board_uses: number | null }>(
+    `SELECT rs.skill_id, count(*) AS uses, max(rs.created_at) AS last, sum(t.board_id = ?) AS board_uses
+     FROM run_skills rs JOIN tickets t ON t.id = rs.ticket_id GROUP BY rs.skill_id`,
+    board ?? null,
+  )
   return rows.map((row) => {
     const own = links.filter((link) => link.skill_id === row.id)
+    const used = uses.find((use) => use.skill_id === row.id)
     return {
       ...toSummary(row),
       boards: boards
@@ -237,6 +243,9 @@ export function listSkills({ status, board }: { status?: SkillStatus; board?: st
         .map(({ id, name }) => ({ id, name }))
         .sort((a, b) => a.name.localeCompare(b.name)),
       ticketCount: own.reduce((sum, link) => sum + link.tickets, 0),
+      uses: used?.uses ?? 0,
+      lastUsedAt: used?.last ?? null,
+      ...(board ? { boardUses: used?.board_uses ?? 0 } : {}),
     }
   })
 }

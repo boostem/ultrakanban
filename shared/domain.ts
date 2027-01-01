@@ -1461,6 +1461,8 @@ export type RunOutcome = (typeof RUN_OUTCOMES)[number]
 export const RUN_MESSAGE_MAX = 4000
 /** Most steps a run record holds (see `RunRecord`): a long run keeps its first and last ones. */
 export const RUN_MAX_STEPS = 150
+/** Most skills a run record names: far more than a run is offered. */
+export const RUN_MAX_SKILLS = 50
 /** Run records kept per ticket: older ones are deleted as new ones arrive. */
 export const RUN_RECORDS_KEPT = 50
 
@@ -1510,6 +1512,10 @@ export interface RunRecord {
    */
   omittedSteps: { after: number; count: number } | null
   /** When the run was reported, as it ended. */
+  /** The skills of the library it read (their SKILL.md), by name; one since deleted is left out. */
+  skills: { id: string; name: string }[]
+  /** How many skills its system prompt listed; null when the agent doesn't say. */
+  skillsOffered: number | null
   createdAt: string
 }
 
@@ -2259,6 +2265,12 @@ export interface SkillSummary extends Omit<Skill, 'skillMd' | 'scan' | 'skippedU
   /** The boards whose tickets got it, leaving out archived ones. */
   boards: { id: string; name: string }[]
   ticketCount: number
+  /** The runs, on all boards, that read its SKILL.md. */
+  uses: number
+  /** When the latest of them was recorded; null while none has. */
+  lastUsedAt: string | null
+  /** Those of `uses` on the tickets of the board the list was asked for; only then. */
+  boardUses?: number
 }
 
 export interface SkillDetail extends Skill {

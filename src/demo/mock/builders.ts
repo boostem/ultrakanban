@@ -290,6 +290,8 @@ export function runRecord(overrides: Partial<RunRecord> = {}): RunRecord {
       { tool: 'Bash', summary: 'npm test', error: false },
     ],
     omittedSteps: null,
+    skills: [],
+    skillsOffered: null,
     createdAt: ago({ minutes: 10 }),
     ...overrides,
   }

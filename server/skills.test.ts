@@ -4,6 +4,7 @@ import type {
   ApiErrorBody,
   BoardDetail,
   BoardSummary,
+  RunRecord,
   Skill,
   SkillDetail,
   SkillSearch,
@@ -12,6 +13,7 @@ import type {
   Ticket,
   TicketSkill,
 } from '../shared/domain.ts'
+import { RUN_RECORDS_KEPT } from '../shared/domain.ts'
 import { sql } from './db.ts'
 import { subscribe } from './events.ts'
 import { decideSkill, type SkillFacts, usable } from './store/skills.ts'
@@ -674,6 +676,79 @@ describe('the library', () => {
     const { id } = await add({ ticketId: ticket.id })
     await call('DELETE', `/tickets/${ticket.id}`)
     assert.deepEqual((await call<SkillDetail>('GET', `/skills/${id}`)).body.tickets, [])
+  })
+})
+
+describe('the skills a run read', () => {
+  const list = async (query = '') => (await call<SkillSummary[]>('GET', `/skills${query}`)).body
+  const record = (ticketId: string, body: Record<string, unknown> = {}) =>
+    call<RunRecord>('POST', `/tickets/${ticketId}/runs`, { agent: 'claude/opus/high', outcome: 'finished', ...body })
+  const runs = async (ticketId: string) => (await call<RunRecord[]>('GET', `/tickets/${ticketId}/runs`)).body
+  const uses = (skills: SkillSummary[]) => Object.fromEntries(skills.map((skill) => [skill.skillId, skill.uses]))
+
+  test('are recorded with the run, each once, leaving out ids the library does not have', async () => {
+    const ticket = await addTicket({ title: 'A' })
+    const a = await add()
+    const b = await add({ skillId: 'blender', name: 'Blender' })
+    const { status, body } = await record(ticket.id, { skills: [b.id, 'nope', a.id, b.id], skillsOffered: 3 })
+    assert.equal(status, 201)
+    const named = [
+      { id: b.id, name: 'Blender' },
+      { id: a.id, name: 'Postgres' },
+    ]
+    assert.deepEqual([body.skills, body.skillsOffered], [named, 3])
+    assert.deepEqual((await runs(ticket.id))[0].skills, named)
+  })
+
+  test('are none for a run that says nothing of them', async () => {
+    const ticket = await addTicket({ title: 'A' })
+    const { body } = await record(ticket.id)
+    assert.deepEqual([body.skills, body.skillsOffered], [[], null])
+    assert.equal((await record(ticket.id, { skills: 'x' })).status, 400)
+  })
+
+  test('are counted over all boards, and for one board', async () => {
+    const mine = await addTicket({ title: 'Mine' })
+    const { board, ticket: theirs } = await otherBoard()
+    const a = await add({ ticketId: mine.id })
+    await link(theirs.id, a.id)
+    await add({ skillId: 'unread', ticketId: mine.id })
+    await record(mine.id, { skills: [a.id] })
+    await record(theirs.id, { skills: [a.id] })
+    const last = (await record(theirs.id, { skills: [a.id] })).body
+
+    const all = await list()
+    assert.deepEqual(uses(all), { postgres: 3, unread: 0 })
+    const read = all.find((skill) => skill.id === a.id)!
+    assert.equal(read.lastUsedAt, last.createdAt)
+    assert.equal(all.find((skill) => skill.id !== a.id)!.lastUsedAt, null)
+    assert.equal('boardUses' in read, false)
+    assert.deepEqual(
+      (await list(`?board=${board.id}`)).map((skill) => [skill.uses, skill.boardUses]),
+      [[3, 2]],
+    )
+    assert.deepEqual((await list(`?board=${boardId}`)).map((skill) => [skill.skillId, skill.boardUses]).toSorted(), [
+      ['postgres', 1],
+      ['unread', 0],
+    ])
+  })
+
+  test('keep counting when the run’s record is pruned, and go with the ticket or the skill', async () => {
+    const ticket = await addTicket({ title: 'A' })
+    const a = await add()
+    await record(ticket.id, { skills: [a.id] })
+    for (let i = 0; i < RUN_RECORDS_KEPT; i++) await record(ticket.id)
+    assert.equal((await runs(ticket.id)).length <= RUN_RECORDS_KEPT, true)
+    assert.deepEqual(uses(await list()), { postgres: 1 })
+
+    await record(ticket.id, { skills: [a.id] })
+    await call('DELETE', `/skills/${a.id}`, undefined, PERSON)
+    assert.deepEqual((await runs(ticket.id))[0].skills, [])
+
+    const b = await add({ skillId: 'blender' })
+    await record(ticket.id, { skills: [b.id] })
+    await call('DELETE', `/tickets/${ticket.id}`)
+    assert.deepEqual(uses(await list()), { blender: 0 })
   })
 })
 

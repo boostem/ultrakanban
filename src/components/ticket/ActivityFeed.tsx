@@ -248,6 +248,15 @@ function RunItem({ run }: { run: RunRecord }) {
             {totals && <> · {totals}</>}
             <span aria-hidden> · </span>
             <span className={cn('font-medium', styles.label)}>{formatRunOutcome(run)}</span>
+            {run.skills.length > 0 && (
+              <>
+                <span aria-hidden> · </span>
+                <span className="break-words">
+                  read {run.skills.length === 1 ? 'skill' : 'skills'}{' '}
+                  <span className="text-foreground">{run.skills.map((skill) => skill.name).join(', ')}</span>
+                </span>
+              </>
+            )}
             <span aria-hidden> · </span>
             <RelativeTime iso={run.createdAt} className="shrink-0 text-muted-foreground" />
           </p>

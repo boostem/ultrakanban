@@ -1095,6 +1095,8 @@ describe('run records', () => {
         message: '',
         steps: [],
         omittedSteps: null,
+        skills: [],
+        skillsOffered: null,
         createdAt: '',
       },
     )

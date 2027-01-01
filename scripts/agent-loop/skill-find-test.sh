@@ -138,6 +138,20 @@ picks "nope ../x id-blender"
 first_run z
 check "ids the library doesn't have are dropped" "$(events)" "claude pick,link z id-blender"
 
+# More skills than a call is given: id-0 and id-1 are the oldest, and the only ones read.
+fresh
+jq -nc '[range(104) | {id: "id-\(.)", source: "o/r", skillId: "s\(.)", name: "s\(.)", description: "", status: "active",
+  scan: {verdict: "SAFE"}, lastUsedAt: null}] | reverse
+  | map(if .id == "id-0" then .lastUsedAt = "2027-01-02T00:00:00.000Z"
+    elif .id == "id-1" then .lastUsedAt = "2027-01-03T00:00:00.000Z" else . end)' >"$tmp/library"
+picks ""
+castle
+first_run
+check "a library too large for a call gives it the most recently used first, then the newest" \
+  "$(jq -c '[.library | length, .[0].id, .[1].id, .[2].id, .[99].id]' "$tmp/asked/pick.in")" \
+  '[100,"id-1","id-0","id-103","id-6"]'
+check "without saying when" "$(jq -c '.library[0] | keys' "$tmp/asked/pick.in")" '["description","id","name"]'
+
 fresh
 jq -nc '[range(3) | {id: "id-\(.)", source: "o/r", skillId: "s\(.)", name: "s\(.)", description: "", status: "active",
   scan: {verdict: "SAFE"}}]' >"$tmp/library"

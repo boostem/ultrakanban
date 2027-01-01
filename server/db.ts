@@ -714,6 +714,62 @@ export const MIGRATIONS = [
   -- Whether the board is archived for having had no agent run for a while; archiving it by hand always works.
   ALTER TABLE boards ADD COLUMN auto_archive INTEGER NOT NULL DEFAULT 1;
   `,
+  `
+  -- Whether the board's tickets find and use skills of the library (see BoardSummary.agentFindSkills).
+  ALTER TABLE boards ADD COLUMN agent_find_skills INTEGER NOT NULL DEFAULT 0;
+  -- The skill library (see Skill in shared/domain.ts), one for the whole installation. files and scan are JSON
+  -- (SkillFile[] and SkillScan). GitHub's repository names ignore case, so source does. disabled is a person's "off", kept apart from
+  -- status so that it outlives a scan that blocks the skill (see decideSkill).
+  CREATE TABLE skills (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL COLLATE NOCASE,
+    skill_id TEXT NOT NULL,
+    ref TEXT,
+    content_hash TEXT,
+    installs INTEGER,
+    status TEXT NOT NULL CHECK (status IN ('requested', 'active', 'held', 'disabled', 'blocked')),
+    disabled INTEGER NOT NULL DEFAULT 0,
+    skill_md TEXT NOT NULL DEFAULT '',
+    files TEXT NOT NULL DEFAULT '[]',
+    scan TEXT,
+    allowed_by TEXT,
+    added_by TEXT NOT NULL,
+    error TEXT,
+    rescan_requested_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (source, skill_id)
+  );
+  -- Which ticket got which skill, and what it was picked for.
+  CREATE TABLE ticket_skills (
+    ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+    skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
+    query TEXT,
+    origin TEXT NOT NULL CHECK (origin IN ('ticket', 'agent')),
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (ticket_id, skill_id)
+  );
+  CREATE INDEX ticket_skills_skill ON ticket_skills(skill_id);
+  -- What was looked for, and why nothing was taken (see SkillSearch).
+  CREATE TABLE skill_searches (
+    id TEXT PRIMARY KEY,
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    ticket_id TEXT REFERENCES tickets(id) ON DELETE SET NULL,
+    query TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    origin TEXT NOT NULL CHECK (origin IN ('ticket', 'agent')),
+    status TEXT NOT NULL CHECK (status IN ('open', 'done')),
+    results INTEGER NOT NULL DEFAULT 0,
+    picked TEXT REFERENCES skills(id) ON DELETE SET NULL,
+    outcome TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    done_at TEXT
+  );
+  CREATE INDEX skill_searches_board ON skill_searches(board_id, created_at);
+  CREATE INDEX skill_searches_ticket ON skill_searches(ticket_id);
+  `,
 ]
 
 export const databasePath = process.env.ULTRAKANBAN_DB ?? 'data/ultrakanban.db'
@@ -802,7 +858,7 @@ export function wakeAgent(boardId: string) {
   wokenBoards.add(boardId)
 }
 
-type Table = 'boards' | 'columns' | 'tags' | 'epics' | 'tickets' | 'plans'
+type Table = 'boards' | 'columns' | 'tags' | 'epics' | 'tickets' | 'plans' | 'skills'
 
 /** Updates the given columns of a row, ignoring `undefined` values. Booleans are stored as 0 and 1. */
 export function updateRow(table: Table, id: string, fields: Record<string, SQLInputValue | boolean | undefined>) {

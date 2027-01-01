@@ -7,6 +7,7 @@ JSON over HTTP. Base URL: `http://127.0.0.1:4317/api` (in development the Vite d
 - Every write is a single atomic SQLite transaction: it either fully applies or not at all.
 - Errors look like `{ "error": { "code": "...", "message": "...", "details": ... } }`.
   - `400 validation_error` / `bad_request` - fix the request.
+  - `403 person_only` - only a person may do this, not an agent (see [Skills](#skills)).
   - `404 not_found` - unknown board/column/tag/ticket or route.
   - `404 no_ticket_available` - `claim-next` found nothing to claim.
   - `429 usage_reserve_reached` - `claim-next` and `POST /tickets/:id/claim` hand out no new tickets while the week's or the current session's
@@ -562,6 +563,7 @@ interface BoardSummary {
   agentCiEffort: 'low' | 'medium' | 'high' | 'xhigh' | 'max' | null // their effort ("medium" when null)
   agentBacklog: boolean // it also takes tickets from the Backlog column once Todo has none
   agentAllSkills: boolean // its runs load every skill, not only the ultrakanban skill
+  agentFindSkills: boolean // its tickets find and use skills of the library (see Skills); off until a person turns it on
   agentDocker: boolean // its runs go in Docker containers rather than directly on the machine
   autoMerge: boolean // the server merges pull requests in review once they are ready (see Pull request workflow)
   ignoreBillingFailures: boolean // auto-merge ignores checks that failed only because of billing (see Pull request workflow)
@@ -585,16 +587,16 @@ interface BoardSummary {
 
 ## Boards
 
-| Method | Path                           | Body / query                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Returns                                                   |
-| ------ | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| GET    | `/boards`                      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `BoardSummary[]` (most recently updated first)            |
-| POST   | `/boards`                      | `{ name, description?, columns?: string[], reviewColumn?: ref, doneColumn?: ref, githubRepo?, localRepoPath?, agentEnabled?, agentName?, agentModel?, agentEffort?, agentConcurrency?, agentMaxTurns?, agentMaxBuildGb?, agentConflictConcurrency?, agentConflictModel?, agentConflictEffort?, agentCiModel?, agentCiEffort?, agentBacklog?, agentAllSkills?, agentDocker?, autoMerge?, ignoreBillingFailures?, deleteMergedBranches?, archiveDoneDays?, autoArchive?, notifyUrl?, approvalSize? }`                                                                                                                                                                                                                                                                                                                                                                                 | `BoardSummary`                                            |
-| GET    | `/boards/:boardId`             | `?archived=true&compact=true`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `{ board, columns, tags, epics, tickets, archivedCount }` |
-| PATCH  | `/boards/:boardId`             | `{ name?, description?, reviewColumn?: ref \| null, doneColumn?: ref \| null, githubRepo?: string \| null, localRepoPath?: string \| null, agentEnabled?: boolean, agentName?: string \| null, agentModel?: string \| null, agentEffort?: 'low' \| 'medium' \| 'high' \| 'xhigh' \| 'max' \| null, agentConcurrency?: number \| null, agentMaxTurns?: number \| null, agentMaxBuildGb?: number \| null, agentConflictConcurrency?: number \| null, agentConflictModel?: string \| null, agentConflictEffort?: string \| null, agentCiModel?: string \| null, agentCiEffort?: string \| null, agentBacklog?: boolean, agentAllSkills?: boolean, agentDocker?: boolean, autoMerge?: boolean, ignoreBillingFailures?: boolean, deleteMergedBranches?: boolean, archiveDoneDays?: number \| null, autoArchive?, notifyUrl?: string \| null, approvalSize?: 'S' \| 'M' \| 'L' \| null }` | `BoardSummary`                                            |
-| POST   | `/boards/:boardId/github-repo` | `{ name, owner?, description?, private?: boolean }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `BoardSummary` (201)                                      |
-| DELETE | `/boards/:boardId`             |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `204`                                                     |
-| GET    | `/boards/:boardId/export`      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | portable board JSON                                       |
-| POST   | `/boards/import`               | portable board JSON                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `BoardSummary`                                            |
+| Method | Path                           | Body / query                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Returns                                                   |
+| ------ | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| GET    | `/boards`                      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | `BoardSummary[]` (most recently updated first)            |
+| POST   | `/boards`                      | `{ name, description?, columns?: string[], reviewColumn?: ref, doneColumn?: ref, githubRepo?, localRepoPath?, agentEnabled?, agentName?, agentModel?, agentEffort?, agentConcurrency?, agentMaxTurns?, agentMaxBuildGb?, agentConflictConcurrency?, agentConflictModel?, agentConflictEffort?, agentCiModel?, agentCiEffort?, agentBacklog?, agentAllSkills?, agentFindSkills?, agentDocker?, autoMerge?, ignoreBillingFailures?, deleteMergedBranches?, archiveDoneDays?, autoArchive?, notifyUrl?, approvalSize? }`                                                                                                                                                                                                                                                                                                                                                                                          | `BoardSummary`                                            |
+| GET    | `/boards/:boardId`             | `?archived=true&compact=true`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `{ board, columns, tags, epics, tickets, archivedCount }` |
+| PATCH  | `/boards/:boardId`             | `{ name?, description?, reviewColumn?: ref \| null, doneColumn?: ref \| null, githubRepo?: string \| null, localRepoPath?: string \| null, agentEnabled?: boolean, agentName?: string \| null, agentModel?: string \| null, agentEffort?: 'low' \| 'medium' \| 'high' \| 'xhigh' \| 'max' \| null, agentConcurrency?: number \| null, agentMaxTurns?: number \| null, agentMaxBuildGb?: number \| null, agentConflictConcurrency?: number \| null, agentConflictModel?: string \| null, agentConflictEffort?: string \| null, agentCiModel?: string \| null, agentCiEffort?: string \| null, agentBacklog?: boolean, agentAllSkills?: boolean, agentFindSkills?: boolean, agentDocker?: boolean, autoMerge?: boolean, ignoreBillingFailures?: boolean, deleteMergedBranches?: boolean, archiveDoneDays?: number \| null, autoArchive?, notifyUrl?: string \| null, approvalSize?: 'S' \| 'M' \| 'L' \| null }` | `BoardSummary`                                            |
+| POST   | `/boards/:boardId/github-repo` | `{ name, owner?, description?, private?: boolean }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `BoardSummary` (201)                                      |
+| DELETE | `/boards/:boardId`             |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | `204`                                                     |
+| GET    | `/boards/:boardId/export`      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | portable board JSON                                       |
+| POST   | `/boards/import`               | portable board JSON                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `BoardSummary`                                            |
 
 `POST /boards/:boardId/github-repo` creates a repository on GitHub with the server's login and sets it as the board's
 `githubRepo`. It is created under `owner` (a user or organization; the signed-in user when omitted), private unless
@@ -1144,6 +1146,137 @@ interface Attachment {
   actor: string
   createdAt: string
   url: string // /api/attachments/:id, also usable in markdown: ![screenshot](/api/attachments/:id) or [logs.zip](/api/attachments/:id)
+}
+```
+
+## Skills
+
+The installation has one skill library, which every board shares: skills for the tools tickets need, each fetched once
+and scanned with NVIDIA SkillSpector. A board takes part while its `agentFindSkills` is on (off until a person turns it
+on). Nothing waits for a person: the server decides from the scan alone whether a skill is used, for every board.
+
+| `status`    | When                                                                                           |
+| ----------- | ---------------------------------------------------------------------------------------------- |
+| `active`    | A complete scan (`scan.complete`) says `SAFE`, or a person chose to use this content anyway    |
+| `held`      | Any other scan that doesn't say `DO_NOT_INSTALL`. It is not used, and nobody is asked          |
+| `blocked`   | The scan says `DO_NOT_INSTALL`. Nobody can allow it                                            |
+| `disabled`  | A person turned it off. It stays off whatever a later scan says (only `blocked` shows instead) |
+| `requested` | A person added it by hand, and it was not fetched yet                                          |
+
+A ticket's run may use a skill (`usable`) when the ticket got it, it is `active` and the ticket's board has
+`agentFindSkills` on.
+
+| Method | Path                        | Body / query                                                                    | Returns                                                           |
+| ------ | --------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| GET    | `/skills`                   | `?status=held&board=id` (`board`: only skills its tickets got)                  | `SkillSummary[]`, newest first                                    |
+| GET    | `/skills/:skillId`          |                                                                                 | `SkillDetail`                                                     |
+| POST   | `/skills`                   | `ScanResult` with `{ source, skillId, installs?, ticketId?, query? }`           | `SkillDetail` (`201`; `200` when the library had it)              |
+| POST   | `/skills`                   | `{ source, skillId }` alone (a person)                                          | `SkillDetail` (`201`, `requested`; `200` when the library had it) |
+| PATCH  | `/skills/:skillId`          | one of `{ enabled: boolean }`, `{ allow: true }`, `{ rescan: true }` (a person) | `SkillDetail`                                                     |
+| PATCH  | `/skills/:skillId`          | `ScanResult` or `{ error }` (the loop)                                          | `SkillDetail`                                                     |
+| DELETE | `/skills/:skillId`          | (a person)                                                                      | `204`; every ticket loses it too                                  |
+| GET    | `/tickets/:ticketId/skills` | `?usable=true`                                                                  | `TicketSkill[]`, in the order it got them                         |
+| POST   | `/tickets/:ticketId/skills` | `{ skill: id, query?, origin? }` (`origin`: `ticket` by default)                | `TicketSkill` (`201`; `200` when the ticket had it)               |
+| GET    | `/skill-searches`           | `?board=id&ticket=id&query=text&status=done` (`query`: all of it, in any case)  | `SkillSearch[]`, newest first                                     |
+| POST   | `/skill-searches`           | `{ ticketId, query, reason?, results?, picked?, outcome? }`                     | `SkillSearch` (`201`)                                             |
+
+- **Only a person** may turn a skill off or on, use a held one anyway (`allow`), ask for a rescan, add one by hand,
+  delete one, or turn a board's `agentFindSkills` on: an agent gets `403 person_only`. Agents are told by their
+  `X-Actor`: the name of any board's agent (`claude`), its loop's (`claude-loop`), `agent-supervisor`, or any name of the
+  form `<agent>/<model>/<effort>`.
+- **Reporting a scanned skill** (`POST /skills`) records it once per `source` and `skillId`. If the library has it, its
+  record stays as it is, and the response shows that one. With a `ticketId`, the ticket gets the skill if it is
+  `active`.
+- **A scan result** (`PATCH`) is taken for a `requested` skill, or one with a `rescanRequestedAt`; otherwise it is
+  `409 no_scan_requested`. Content with another `contentHash` drops `allowedBy`. An `error` leaves the status and the last
+  scan as they are, so a `requested` skill stays `requested`, with its `error`.
+- `allow` is for a `held` skill only (`409 skill_not_held`), linking for an `active` one (`409 skill_not_active`).
+- The first 50 `findings` of a scan are kept, each `finding` cut to 300 characters: send the worst first.
+- A search's `picked` is the id of the skill taken. Searches are kept when their ticket or skill is deleted.
+- Each write sends a [live update](#live-updates) for the boards whose tickets got the skill, and for the board of the
+  ticket it names.
+
+```ts
+interface ScanResult {
+  ref: string // the commit it was fetched at
+  contentHash: string
+  name: string
+  description: string
+  skillMd: string // the text of its SKILL.md
+  files: { path: string; size: number; executable: boolean }[]
+  scan: SkillScan
+}
+
+interface SkillScan {
+  verdict: 'SAFE' | 'CAUTION' | 'DO_NOT_INSTALL'
+  score: number // 0-100
+  severity: string
+  scanner: string // e.g. "skillspector 2.14.0"
+  llm: boolean // whether a model took part in the scan
+  complete: boolean // whether every part of it ran
+  scannedAt: string // ISO 8601, in UTC
+  findings: {
+    id: string
+    category: string
+    pattern: string
+    severity: string
+    file: string | null
+    line: number | null
+    finding: string
+  }[]
+}
+
+interface Skill {
+  id: string
+  name: string
+  description: string
+  source: string // owner/repo on GitHub
+  skillId: string // its name in that repository
+  ref: string | null // null, like contentHash and scan, until it was fetched
+  contentHash: string | null
+  installs: number | null // on skills.sh when it was found
+  status: 'requested' | 'active' | 'held' | 'disabled' | 'blocked'
+  skillMd: string
+  files: { path: string; size: number; executable: boolean }[]
+  scan: SkillScan | null
+  allowedBy: string | null // the person who chose to use this content anyway
+  addedBy: string
+  error: string | null // why fetching or scanning it last failed
+  rescanRequestedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+interface SkillDetail extends Skill {
+  tickets: { id: string; number: number; title: string; board: { id: string; name: string } }[]
+}
+
+interface SkillSummary extends Omit<Skill, 'skillMd' | 'scan'> {
+  scan: (Omit<SkillScan, 'findings'> & { findingCounts: Record<string, number> }) | null // counted by severity
+  boards: { id: string; name: string }[] // whose tickets got it, without archived ones
+  ticketCount: number
+}
+
+interface TicketSkill extends Skill {
+  query: string | null // what it was picked for
+  origin: 'ticket' | 'agent' // the loop's check before the ticket's first run, or a run that asked
+  linkedAt: string
+  usable: boolean
+}
+
+interface SkillSearch {
+  id: string
+  boardId: string
+  ticketId: string | null
+  query: string
+  reason: string
+  origin: 'ticket' | 'agent'
+  status: 'open' | 'done'
+  results: number // how many skills it found
+  picked: string | null
+  outcome: string
+  createdAt: string
+  doneAt: string | null
 }
 ```
 

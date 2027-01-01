@@ -71,6 +71,7 @@ export function board(overrides: Partial<BoardSummary> = {}): BoardSummary {
     agentCiEffort: null,
     agentBacklog: false,
     agentAllSkills: false,
+    agentFindSkills: false,
     agentDocker: false,
     autoMerge: false,
     ignoreBillingFailures: false,

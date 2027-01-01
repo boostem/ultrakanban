@@ -35,6 +35,7 @@ import {
   claimNextTicket,
   createTicket,
   compactTicket,
+  requirePerson,
   getTicketByNumber,
   listTickets,
   requestConflictFixes,
@@ -51,11 +52,15 @@ import { listBoardUsage, recordBoardUsage } from '../store/usage.ts'
 const prepareRepository = (localRepoPath: string | null | undefined) =>
   localRepoPath ? prepareLocalRepository(localRepoPath).catch(() => {}) : Promise.resolve()
 
+/** What only a person may switch on (see `BoardSummary.agentFindSkills`). */
+const FIND_SKILLS = 'turn on finding skills for a board'
+
 export const boardRoutes = ({ pullRequests, mergeQueue, attachmentFiles }: AppServices) =>
   new Hono()
     .get('/', (c) => c.json(listBoards()))
     .post('/', async (c) => {
       const input = await readJson(c, createBoardSchema)
+      if (input.agentFindSkills) requirePerson(actorOf(c), FIND_SKILLS)
       const board = transaction(() => createBoard(input))
       await prepareRepository(board.localRepoPath)
       return c.json(board, 201)
@@ -77,6 +82,7 @@ export const boardRoutes = ({ pullRequests, mergeQueue, attachmentFiles }: AppSe
     })
     .patch('/:boardId', async (c) => {
       const input = await readJson(c, updateBoardSchema)
+      if (input.agentFindSkills) requirePerson(actorOf(c), FIND_SKILLS)
       const board = transaction(() => updateBoard(c.req.param('boardId'), input))
       if (input.localRepoPath) await prepareRepository(board.localRepoPath)
       return c.json(board)

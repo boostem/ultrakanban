@@ -653,6 +653,11 @@ export interface BoardSummary {
    */
   agentAllSkills: boolean
   /**
+   * Whether the board's tickets find and use skills of the skill library (see `Skill`), with nobody asked. Off until a
+   * person turns it on.
+   */
+  agentFindSkills: boolean
+  /**
    * Whether the agent runs Claude in a Docker container (see scripts/agent-loop/Dockerfile) instead of directly on the
    * machine. A ticket can override it with its own `agentDocker`.
    */
@@ -2125,4 +2130,129 @@ export interface SetupStatus {
    * from the browser's (Docker Desktop's VM's drifts, e.g. after the machine sleeps).
    */
   serverTime: string
+}
+
+/**
+ * Where a skill of the library stands, which the server decides from its scan (see `decideSkill`): `requested` by a
+ * person and not fetched yet, `active` (used), `held` (scanned and not used: the scan wasn't a complete `SAFE`),
+ * `disabled` by a person, or `blocked` (the scan said don't install).
+ */
+export const SKILL_STATUSES = ['requested', 'active', 'held', 'disabled', 'blocked'] as const
+export type SkillStatus = (typeof SKILL_STATUSES)[number]
+
+export const SKILL_VERDICTS = ['SAFE', 'CAUTION', 'DO_NOT_INSTALL'] as const
+export type SkillVerdict = (typeof SKILL_VERDICTS)[number]
+
+/** How many findings of a skill's scan are kept, and how much of each one's text. */
+export const SKILL_MAX_FINDINGS = 50
+export const SKILL_FINDING_MAX = 300
+
+export interface SkillFinding {
+  id: string
+  category: string
+  pattern: string
+  severity: string
+  file: string | null
+  line: number | null
+  finding: string
+}
+
+/** What NVIDIA SkillSpector said of a skill's content. */
+export interface SkillScan {
+  verdict: SkillVerdict
+  /** 0 to 100. */
+  score: number
+  severity: string
+  /** E.g. `skillspector 2.14.0`. */
+  scanner: string
+  /** Whether a model took part in the scan, next to its rules. */
+  llm: boolean
+  /** Whether every part of the scan ran: an incomplete one never admits a skill. */
+  complete: boolean
+  scannedAt: string
+  findings: SkillFinding[]
+}
+
+export interface SkillFile {
+  path: string
+  size: number
+  executable: boolean
+}
+
+/** A skill of the library, which the whole installation shares: one admission counts for every board. */
+export interface Skill {
+  id: string
+  name: string
+  description: string
+  /** Its repository on GitHub, as `owner/repo`. */
+  source: string
+  /** Its name in that repository. */
+  skillId: string
+  /** The commit it was fetched at; null until it was. */
+  ref: string | null
+  contentHash: string | null
+  /** Its installs on skills.sh when it was found. */
+  installs: number | null
+  status: SkillStatus
+  /** The text of its SKILL.md. */
+  skillMd: string
+  files: SkillFile[]
+  scan: SkillScan | null
+  /** The person who chose "Use anyway" for this content. */
+  allowedBy: string | null
+  addedBy: string
+  /** Why fetching or scanning it last failed. */
+  error: string | null
+  rescanRequestedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+/** A skill as the library lists it: without its text, and with its findings counted by severity. */
+export interface SkillSummary extends Omit<Skill, 'skillMd' | 'scan'> {
+  scan: (Omit<SkillScan, 'findings'> & { findingCounts: Record<string, number> }) | null
+  /** The boards whose tickets got it, leaving out archived ones. */
+  boards: { id: string; name: string }[]
+  ticketCount: number
+}
+
+export interface SkillDetail extends Skill {
+  /** The tickets that got it, newest first. */
+  tickets: { id: string; number: number; title: string; board: { id: string; name: string } }[]
+}
+
+/** Who looked for a skill: the loop's check before a ticket's first run (`ticket`), or a run that asked (`agent`). */
+export const SKILL_ORIGINS = ['ticket', 'agent'] as const
+export type SkillOrigin = (typeof SKILL_ORIGINS)[number]
+
+/** A skill a ticket got. */
+export interface TicketSkill extends Skill {
+  /** What it was picked for. */
+  query: string | null
+  origin: SkillOrigin
+  linkedAt: string
+  /** Whether the ticket's runs may use it: it is `active` and the board has `agentFindSkills` on. */
+  usable: boolean
+}
+
+export const SKILL_SEARCH_STATUSES = ['open', 'done'] as const
+export type SkillSearchStatus = (typeof SKILL_SEARCH_STATUSES)[number]
+
+/** A search for a skill a ticket needs: what was looked for, and what came of it. */
+export interface SkillSearch {
+  id: string
+  boardId: string
+  /** Null once the ticket was deleted. */
+  ticketId: string | null
+  query: string
+  reason: string
+  origin: SkillOrigin
+  status: SkillSearchStatus
+  /** How many skills it found. */
+  results: number
+  /** The id of the skill taken; null when none was. */
+  picked: string | null
+  outcome: string
+  createdAt: string
+  doneAt: string | null
 }

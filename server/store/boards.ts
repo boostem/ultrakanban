@@ -38,6 +38,7 @@ interface BoardRow {
   agent_ci_effort: AgentEffort | null
   agent_backlog: number
   agent_all_skills: number
+  agent_find_skills: number
   agent_docker: number
   auto_merge: number
   ignore_billing_failures: number
@@ -123,6 +124,7 @@ const toBoard = (row: BoardRow): BoardSummary => ({
   agentCiEffort: row.agent_ci_effort,
   agentBacklog: row.agent_backlog === 1,
   agentAllSkills: row.agent_all_skills === 1,
+  agentFindSkills: row.agent_find_skills === 1,
   agentDocker: row.agent_docker === 1,
   autoMerge: row.auto_merge === 1,
   ignoreBillingFailures: row.ignore_billing_failures === 1,
@@ -222,6 +224,7 @@ export function updateBoard(id: string, input: UpdateBoardInput): BoardSummary {
     agent_ci_effort: input.agentCiEffort,
     agent_backlog: input.agentBacklog,
     agent_all_skills: input.agentAllSkills,
+    agent_find_skills: input.agentFindSkills,
     agent_docker: input.agentDocker,
     auto_merge: input.autoMerge,
     ignore_billing_failures: input.ignoreBillingFailures,

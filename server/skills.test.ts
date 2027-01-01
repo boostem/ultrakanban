@@ -1,0 +1,509 @@
+import assert from 'node:assert/strict'
+import { beforeEach, describe, test } from 'node:test'
+import type {
+  ApiErrorBody,
+  BoardDetail,
+  BoardSummary,
+  Skill,
+  SkillDetail,
+  SkillSearch,
+  SkillSummary,
+  Ticket,
+  TicketSkill,
+} from '../shared/domain.ts'
+import { sql } from './db.ts'
+import { subscribe } from './events.ts'
+import { decideSkill, type SkillFacts, usable } from './store/skills.ts'
+import { addTicket, boardId, call as callAs, useBoard as switchBoard } from './test-app.ts'
+
+const LOOP = 'claude-loop'
+const PERSON = 'me'
+const AGENTS = ['claude', 'claude-loop', 'claude/opus/high', 'codex/gpt-5/high', 'agent-supervisor']
+
+const finding = { id: 'F1', category: 'exfiltration', pattern: 'curl', severity: 'HIGH', file: 'a.sh', line: 3 }
+
+const scan = (overrides: Record<string, unknown> = {}) => ({
+  verdict: 'SAFE',
+  score: 4,
+  severity: 'LOW',
+  scanner: 'skillspector 2.14.0',
+  llm: false,
+  complete: true,
+  scannedAt: '2027-01-01T10:00:00.000Z',
+  findings: [],
+  ...overrides,
+})
+
+const result = (overrides: Record<string, unknown> = {}) => ({
+  ref: 'abc123',
+  contentHash: 'hash-1',
+  name: 'Postgres',
+  description: 'Writes good SQL',
+  skillMd: '# Postgres',
+  files: [{ path: 'SKILL.md', size: 10, executable: false }],
+  scan: scan(),
+  ...overrides,
+})
+
+const report = (overrides: Record<string, unknown> = {}) => ({
+  source: 'acme/skills',
+  skillId: 'postgres',
+  installs: 1200,
+  ...result(overrides),
+  ...overrides,
+})
+
+const call = <T>(method: string, path: string, body?: unknown, actor = LOOP) => callAs<T>(method, path, body, actor)
+const add = async (overrides: Record<string, unknown> = {}) =>
+  (await call<SkillDetail>('POST', '/skills', report(overrides))).body
+const patch = (id: string, body: unknown, actor = PERSON) => call<SkillDetail>('PATCH', `/skills/${id}`, body, actor)
+const link = (ticketId: string, skill: string) => call<TicketSkill>('POST', `/tickets/${ticketId}/skills`, { skill })
+const ticketSkills = async (ticketId: string, query = '') =>
+  (await call<TicketSkill[]>('GET', `/tickets/${ticketId}/skills${query}`)).body
+const findSkills = (on: boolean, id = boardId) =>
+  call<BoardSummary>('PATCH', `/boards/${id}`, { agentFindSkills: on }, PERSON)
+const errorCode = (body: unknown) => (body as ApiErrorBody).error.code
+
+/** Another board with a ticket. */
+async function otherBoard(name = 'Other') {
+  const own = boardId
+  const { body: board } = await call<BoardSummary>('POST', '/boards', { name, columns: ['Todo'] })
+  switchBoard(board.id)
+  const ticket = await addTicket({ title: 'Theirs' })
+  switchBoard(own)
+  return { board, ticket }
+}
+
+/** The boards `fn` published a change of. */
+async function changed(fn: () => Promise<unknown>) {
+  const boards: string[] = []
+  const stop = subscribe((event) => void boards.push(event.boardId))
+  await fn()
+  stop()
+  return boards.sort()
+}
+
+// The library is the installation's, so unlike the tests' boards it has to be emptied.
+beforeEach(() => void sql.run('DELETE FROM skills'))
+
+describe('the "find skills" setting', () => {
+  test('is off on a new board, and in the compact board', async () => {
+    const read = async () => (await call<BoardDetail>('GET', `/boards/${boardId}?compact=true`)).body.board
+    assert.equal((await read()).agentFindSkills, false)
+    assert.equal((await findSkills(true)).body.agentFindSkills, true)
+    assert.equal((await read()).agentFindSkills, true)
+    assert.equal((await call('PATCH', `/boards/${boardId}`, { agentFindSkills: 'auto' }, PERSON)).status, 400)
+  })
+
+  test('is only turned on by a person', async () => {
+    for (const agent of AGENTS) {
+      assert.equal((await call('PATCH', `/boards/${boardId}`, { agentFindSkills: true }, agent)).status, 403, agent)
+      assert.equal((await call('POST', '/boards', { name: 'New', agentFindSkills: true }, agent)).status, 403, agent)
+    }
+    assert.equal((await call('PATCH', `/boards/${boardId}`, { agentFindSkills: false })).status, 200)
+  })
+})
+
+describe('decideSkill', () => {
+  const SAFE = { verdict: 'SAFE', complete: true } as const
+  const CAUTION = { verdict: 'CAUTION', complete: true } as const
+  const BLOCK = { verdict: 'DO_NOT_INSTALL', complete: true } as const
+  const allowed = { by: 'me', contentHash: 'a' }
+  const rows: [string, Partial<SkillFacts>, string, string | null][] = [
+    ['a complete SAFE scan is active', { scan: SAFE }, 'active', null],
+    ['an incomplete SAFE scan is held', { scan: { ...SAFE, complete: false } }, 'held', null],
+    ['CAUTION is held', { scan: CAUTION }, 'held', null],
+    ['an incomplete CAUTION is held', { scan: { ...CAUTION, complete: false } }, 'held', null],
+    ['DO_NOT_INSTALL is blocked', { scan: BLOCK }, 'blocked', null],
+    ['an incomplete DO_NOT_INSTALL is blocked', { scan: { ...BLOCK, complete: false } }, 'blocked', null],
+    ['no scan yet is requested', { scan: null }, 'requested', null],
+    ['a person overrides held', { scan: CAUTION, allowed }, 'active', 'me'],
+    ['nobody overrides blocked', { scan: BLOCK, allowed }, 'blocked', null],
+    ['disabled stays so after a SAFE scan', { scan: SAFE, disabled: true }, 'disabled', null],
+    ['disabled stays so when allowed', { scan: CAUTION, disabled: true, allowed }, 'disabled', 'me'],
+    ['disabled stays so without a scan', { scan: null, disabled: true }, 'disabled', null],
+    ['blocked wins over disabled', { scan: BLOCK, disabled: true }, 'blocked', null],
+    ['new content drops the override', { scan: CAUTION, contentHash: 'b', allowed }, 'held', null],
+    ['new content that is SAFE is active by itself', { scan: SAFE, contentHash: 'b', allowed }, 'active', null],
+  ]
+  for (const [name, facts, status, allowedBy] of rows) {
+    test(name, () => {
+      const decided = decideSkill({ scan: null, contentHash: 'a', disabled: false, allowed: null, ...facts })
+      assert.deepEqual(decided, { status, allowedBy })
+    })
+  }
+})
+
+describe('usable', () => {
+  test('needs the link, an active skill and the board setting', async () => {
+    const skill = await add()
+    const ticket = await addTicket({ title: 'A' })
+    await findSkills(true)
+    assert.equal(usable(ticket.id, skill.id), false, 'not linked')
+    await link(ticket.id, skill.id)
+    assert.equal(usable(ticket.id, skill.id), true, 'all three')
+    await findSkills(false)
+    assert.equal(usable(ticket.id, skill.id), false, 'setting off')
+    await findSkills(true)
+    await patch(skill.id, { enabled: false })
+    assert.equal(usable(ticket.id, skill.id), false, 'not active')
+  })
+})
+
+describe('reporting a scanned skill', () => {
+  test('records it, decides its status and links the ticket', async () => {
+    const ticket = await addTicket({ title: 'A' })
+    const { status, body } = await call<SkillDetail>(
+      'POST',
+      '/skills',
+      report({ ticketId: ticket.id, query: 'postgres', status: 'held', allowedBy: 'me' }),
+    )
+    assert.equal(status, 201)
+    const { id, createdAt, updatedAt, ...rest } = body
+    assert.ok(id && createdAt && updatedAt)
+    assert.deepEqual(rest, {
+      ...result(),
+      source: 'acme/skills',
+      skillId: 'postgres',
+      installs: 1200,
+      status: 'active',
+      allowedBy: null,
+      addedBy: LOOP,
+      error: null,
+      rescanRequestedAt: null,
+      tickets: [{ id: ticket.id, number: ticket.number, title: 'A', board: { id: boardId, name: 'Test' } }],
+    })
+    assert.deepEqual((await call('GET', `/skills/${id}`)).body, body)
+    const [linked] = await ticketSkills(ticket.id)
+    assert.deepEqual([linked.id, linked.query, linked.origin, linked.usable], [id, 'postgres', 'ticket', false])
+  })
+
+  test('links no ticket to a skill that is not active', async () => {
+    const ticket = await addTicket({ title: 'A' })
+    const held = await add({ ticketId: ticket.id, scan: scan({ verdict: 'CAUTION' }) })
+    const blocked = await add({ skillId: 'bad', ticketId: ticket.id, scan: scan({ verdict: 'DO_NOT_INSTALL' }) })
+    assert.deepEqual([held.status, blocked.status], ['held', 'blocked'])
+    assert.deepEqual(await ticketSkills(ticket.id), [])
+  })
+
+  test('keeps one record of a skill, which is usable for another board with no second approval', async () => {
+    const mine = await addTicket({ title: 'Mine' })
+    const { board, ticket } = await otherBoard()
+    await findSkills(true)
+    await findSkills(true, board.id)
+    const first = await add({ ticketId: mine.id })
+    const again = await call<SkillDetail>(
+      'POST',
+      '/skills',
+      report({
+        source: 'Acme/Skills',
+        contentHash: 'hash-2',
+        scan: scan({ verdict: 'CAUTION' }),
+        ticketId: ticket.id,
+        query: 'sql',
+      }),
+    )
+    assert.equal(again.status, 200)
+    const { tickets, ...record } = again.body
+    const { tickets: _tickets, ...before } = first
+    assert.deepEqual(record, before, 'the record is left as it is')
+    assert.deepEqual(
+      tickets.map(({ title }) => title),
+      ['Theirs', 'Mine'],
+    )
+    assert.equal((await call<Skill[]>('GET', '/skills')).body.length, 1)
+    const [shared] = await ticketSkills(ticket.id, '?usable=true')
+    assert.deepEqual([shared.id, shared.query, shared.usable], [first.id, 'sql', true])
+  })
+
+  test('cuts the findings', async () => {
+    const findings = Array.from({ length: 60 }, () => ({ ...finding, finding: 'x'.repeat(400) }))
+    const skill = await add({ scan: scan({ verdict: 'CAUTION', findings }) })
+    assert.equal(skill.scan?.findings.length, 50)
+    assert.ok(skill.scan?.findings.every((entry) => entry.finding.length === 300))
+  })
+
+  test('turns down a bad report', async () => {
+    for (const bad of [
+      { source: 'acme' },
+      { source: '../skills' },
+      { source: 'acme/..' },
+      { skillId: '../x' },
+      { scan: undefined },
+      { scan: scan({ verdict: 'FINE' }) },
+      { scan: scan({ score: 101 }) },
+      { scan: scan({ complete: undefined }) },
+      { contentHash: '' },
+    ]) {
+      assert.equal((await call('POST', '/skills', report(bad))).status, 400, JSON.stringify(bad))
+    }
+    assert.equal((await call('POST', '/skills', report({ ticketId: 'nope' }))).status, 404)
+    assert.deepEqual((await call('GET', '/skills')).body, [], 'nothing was recorded')
+  })
+})
+
+describe('adding a skill by hand', () => {
+  const byHand = { source: 'acme/skills', skillId: 'postgres' }
+
+  test('asks for one the library has not, once', async () => {
+    const first = await call<SkillDetail>('POST', '/skills', byHand, PERSON)
+    assert.deepEqual([first.status, first.body.status, first.body.addedBy], [201, 'requested', PERSON])
+    assert.deepEqual([first.body.scan, first.body.ref, first.body.files], [null, null, []])
+    const second = await call<SkillDetail>('POST', '/skills', byHand, PERSON)
+    assert.deepEqual([second.status, second.body], [200, first.body])
+    assert.equal((await call('POST', '/skills', {}, PERSON)).status, 400)
+  })
+
+  test('the loop then reports what came of it', async () => {
+    const { body: skill } = await call<SkillDetail>('POST', '/skills', byHand, PERSON)
+    const failed = (await patch(skill.id, { error: 'No such skill' }, LOOP)).body
+    assert.deepEqual([failed.status, failed.error], ['requested', 'No such skill'])
+    const scanned = (await patch(skill.id, result(), LOOP)).body
+    assert.deepEqual([scanned.status, scanned.error, scanned.name], ['active', null, 'Postgres'])
+    const unasked = await patch(skill.id, result(), LOOP)
+    assert.deepEqual([unasked.status, errorCode(unasked.body)], [409, 'no_scan_requested'])
+  })
+
+  test('one turned off before it was fetched is requested again once on', async () => {
+    const { body: skill } = await call<SkillDetail>('POST', '/skills', byHand, PERSON)
+    assert.equal((await patch(skill.id, { enabled: false })).body.status, 'disabled')
+    assert.equal((await patch(skill.id, { enabled: true })).body.status, 'requested')
+  })
+})
+
+describe('changing a skill', () => {
+  const caution = { scan: scan({ verdict: 'CAUTION', findings: [{ ...finding, finding: 'Sends data' }] }) }
+
+  test('off stays off through a rescan, until a person turns it on', async () => {
+    const { id } = await add()
+    assert.equal((await patch(id, { enabled: false })).body.status, 'disabled')
+    assert.ok((await patch(id, { rescan: true })).body.rescanRequestedAt)
+    const rescanned = (await patch(id, result(), LOOP)).body
+    assert.deepEqual([rescanned.status, rescanned.rescanRequestedAt], ['disabled', null])
+    await patch(id, { rescan: true })
+    const bad = { scan: scan({ verdict: 'DO_NOT_INSTALL' }) }
+    assert.equal((await patch(id, result(bad), LOOP)).body.status, 'blocked')
+    await patch(id, { rescan: true })
+    assert.equal((await patch(id, result(), LOOP)).body.status, 'disabled', 'off outlives a blocking scan')
+    assert.equal((await patch(id, { enabled: true })).body.status, 'active')
+  })
+
+  test('"Use anyway" makes a held skill active until its content changes', async () => {
+    const { id } = await add(caution)
+    const allowed = (await patch(id, { allow: true })).body
+    assert.deepEqual([allowed.status, allowed.allowedBy], ['active', PERSON])
+    await patch(id, { enabled: false })
+    assert.equal((await patch(id, { enabled: true })).body.status, 'active', 'decided with allowedBy')
+    await patch(id, { rescan: true })
+    assert.equal((await patch(id, result(caution), LOOP)).body.status, 'active', 'the same content')
+    await patch(id, { rescan: true })
+    const changed = (await patch(id, result({ ...caution, contentHash: 'hash-2' }), LOOP)).body
+    assert.deepEqual([changed.status, changed.allowedBy, changed.contentHash], ['held', null, 'hash-2'])
+  })
+
+  test('nobody can allow a blocked skill, or one that is not held', async () => {
+    const blocked = await add({ scan: scan({ verdict: 'DO_NOT_INSTALL' }) })
+    const active = await add({ skillId: 'other' })
+    for (const { id } of [blocked, active]) {
+      const { status, body } = await patch(id, { allow: true })
+      assert.deepEqual([status, errorCode(body)], [409, 'skill_not_held'])
+    }
+    assert.equal((await patch(blocked.id, { allow: true }, LOOP)).status, 403)
+    assert.equal((await patch(blocked.id, { enabled: true })).body.status, 'blocked')
+  })
+
+  test('a failed rescan keeps the status and says why', async () => {
+    const { id } = await add()
+    await patch(id, { rescan: true })
+    const failed = (await patch(id, { error: 'GitHub is down' }, LOOP)).body
+    assert.deepEqual(
+      [failed.status, failed.error, failed.rescanRequestedAt, failed.contentHash],
+      ['active', 'GitHub is down', null, 'hash-1'],
+    )
+    assert.equal((await patch(id, { rescan: true })).body.error, null)
+  })
+
+  test('takes one change at a time', async () => {
+    const { id } = await add()
+    for (const bad of [{ enabled: true, rescan: true }, { allow: false }, { rescan: false }, { enabled: 1 }, {}]) {
+      assert.equal((await patch(id, bad)).status, 400, JSON.stringify(bad))
+    }
+    assert.equal((await patch('nope', { enabled: true })).status, 404)
+  })
+
+  test('is a person’s alone: an agent gets 403', async () => {
+    await call('PATCH', `/boards/${boardId}`, { agentName: 'bot' }, PERSON)
+    const { id } = await add(caution)
+    for (const agent of [...AGENTS, 'bot', 'bot-loop']) {
+      for (const change of [{ enabled: false }, { enabled: true }, { allow: true }, { rescan: true }]) {
+        const { status, body } = await patch(id, change, agent)
+        assert.deepEqual([status, errorCode(body)], [403, 'person_only'], `${agent} ${JSON.stringify(change)}`)
+      }
+      assert.equal((await call('DELETE', `/skills/${id}`, undefined, agent)).status, 403, agent)
+      const byHand = { source: 'acme/skills', skillId: 'new' }
+      assert.equal((await call('POST', '/skills', byHand, agent)).status, 403, agent)
+    }
+    const { body: after } = await call<Skill[]>('GET', '/skills')
+    assert.deepEqual(
+      after.map(({ status, rescanRequestedAt }) => [status, rescanRequestedAt]),
+      [['held', null]],
+    )
+  })
+})
+
+describe('the library', () => {
+  test('lists skills with their boards, tickets and findings counted', async () => {
+    const mine = await addTicket({ title: 'Mine' })
+    const second = await addTicket({ title: 'Second' })
+    const { board, ticket } = await otherBoard()
+    const shared = await add({ ticketId: mine.id })
+    await link(second.id, shared.id)
+    await link(ticket.id, shared.id)
+    const low = { ...finding, severity: 'LOW', finding: 'b' }
+    const findings = [{ ...finding, finding: 'a' }, low, low]
+    const held = await add({ skillId: 'held', scan: scan({ verdict: 'CAUTION', findings }) })
+
+    const list = async (query = '') => (await call<SkillSummary[]>('GET', `/skills${query}`)).body
+    const [first, last] = await list()
+    assert.deepEqual([first.id, last.id], [held.id, shared.id], 'newest first')
+    assert.deepEqual(first.scan?.findingCounts, { HIGH: 1, LOW: 2 })
+    assert.equal('findings' in first.scan!, false)
+    assert.equal('skillMd' in first, false)
+    assert.deepEqual([first.boards, first.ticketCount], [[], 0])
+    assert.deepEqual(last.boards, [
+      { id: board.id, name: 'Other' },
+      { id: boardId, name: 'Test' },
+    ])
+    assert.equal(last.ticketCount, 3)
+
+    const ids = (skills: SkillSummary[]) => skills.map(({ id }) => id)
+    assert.deepEqual(ids(await list('?status=held')), [held.id])
+    assert.deepEqual(ids(await list(`?board=${board.id}`)), [shared.id])
+    assert.deepEqual(ids(await list(`?board=${board.id}&status=held`)), [])
+    assert.equal((await call('GET', '/skills?status=nope')).status, 400)
+    assert.equal((await call('GET', '/skills?board=nope')).status, 404)
+
+    await call('PATCH', `/boards/${board.id}`, { archived: true }, PERSON)
+    assert.deepEqual((await list())[1].boards, [{ id: boardId, name: 'Test' }], 'archived boards are left out')
+  })
+
+  test('a person deletes a skill, from every ticket too', async () => {
+    const ticket = await addTicket({ title: 'A' })
+    const { id } = await add({ ticketId: ticket.id })
+    assert.equal((await call('DELETE', `/skills/${id}`, undefined, PERSON)).status, 204)
+    assert.deepEqual(await ticketSkills(ticket.id), [])
+    assert.equal((await call('GET', `/skills/${id}`)).status, 404)
+    assert.equal((await call('DELETE', `/skills/${id}`, undefined, PERSON)).status, 404)
+  })
+
+  test('deleting a ticket leaves its skills in the library', async () => {
+    const ticket = await addTicket({ title: 'A' })
+    const { id } = await add({ ticketId: ticket.id })
+    await call('DELETE', `/tickets/${ticket.id}`)
+    assert.deepEqual((await call<SkillDetail>('GET', `/skills/${id}`)).body.tickets, [])
+  })
+})
+
+describe("a ticket's skills", () => {
+  test('links an active skill, once', async () => {
+    const ticket = await addTicket({ title: 'A' })
+    const { id } = await add()
+    const path = `/tickets/${ticket.id}/skills`
+    const first = await call<TicketSkill>('POST', path, { skill: id, query: 'sql', origin: 'agent' })
+    assert.deepEqual([first.status, first.body.query, first.body.origin], [201, 'sql', 'agent'])
+    assert.equal(first.body.skillMd, '# Postgres')
+    const again = await call<TicketSkill>('POST', path, { skill: id, query: 'other' })
+    assert.deepEqual([again.status, again.body], [200, first.body])
+    assert.equal((await ticketSkills(ticket.id)).length, 1)
+  })
+
+  test('turns down a skill that is not active, and what is not there', async () => {
+    const ticket = await addTicket({ title: 'A' })
+    const { id } = await add({ scan: scan({ complete: false }) })
+    const { status, body } = await link(ticket.id, id)
+    assert.deepEqual([status, errorCode(body)], [409, 'skill_not_active'])
+    assert.equal((await link(ticket.id, 'nope')).status, 404)
+    assert.equal((await link('nope', id)).status, 404)
+    assert.equal((await call('GET', '/tickets/nope/skills')).status, 404)
+  })
+
+  test('filters those its runs may use', async () => {
+    const ticket = await addTicket({ title: 'A' })
+    await findSkills(true)
+    const off = await add({ ticketId: ticket.id })
+    const on = await add({ skillId: 'other', ticketId: ticket.id })
+    await patch(off.id, { enabled: false })
+    assert.deepEqual(
+      (await ticketSkills(ticket.id)).map((skill) => [skill.id, skill.usable]),
+      [
+        [off.id, false],
+        [on.id, true],
+      ],
+    )
+    assert.deepEqual(
+      (await ticketSkills(ticket.id, '?usable=true')).map(({ id }) => id),
+      [on.id],
+    )
+  })
+})
+
+describe('skill searches', () => {
+  test('records what was looked for, and finds it again', async () => {
+    const ticket = await addTicket({ title: 'A' })
+    const { board, ticket: theirs } = await otherBoard()
+    const { id: picked } = await add()
+    const search = (body: Record<string, unknown>) => call<SkillSearch>('POST', '/skill-searches', body)
+    const first = await search({ ticketId: ticket.id, query: 'Postgres', reason: 'SQL', results: 3, picked })
+    assert.equal(first.status, 201)
+    const { id, createdAt, doneAt, ...rest } = first.body
+    assert.ok(id && createdAt && doneAt)
+    assert.deepEqual(rest, {
+      boardId,
+      ticketId: ticket.id,
+      query: 'Postgres',
+      reason: 'SQL',
+      origin: 'ticket',
+      status: 'done',
+      results: 3,
+      picked,
+      outcome: '',
+    })
+    const { body: second } = await search({ ticketId: theirs.id, query: 'redis', outcome: 'Nothing found' })
+
+    const list = async (query: string) =>
+      (await call<SkillSearch[]>('GET', `/skill-searches${query}`)).body.map((entry) => entry.id)
+    assert.deepEqual((await list('')).slice(0, 2), [second.id, id], 'newest first')
+    assert.deepEqual(await list(`?board=${board.id}`), [second.id])
+    assert.deepEqual(await list(`?ticket=${ticket.id}`), [id])
+    assert.deepEqual(await list(`?board=${boardId}&query=postgres`), [id])
+    assert.deepEqual(await list('?status=open'), [])
+    assert.equal((await call('GET', '/skill-searches?board=nope')).status, 404)
+
+    assert.equal((await search({ ticketId: 'nope', query: 'x' })).status, 404)
+    assert.equal((await search({ ticketId: ticket.id, query: 'x', picked: 'nope' })).status, 404)
+    assert.equal((await search({ ticketId: ticket.id, query: ' ' })).status, 400)
+
+    // The record of it outlives the skill and the ticket.
+    await call('DELETE', `/skills/${picked}`, undefined, PERSON)
+    await call('DELETE', `/tickets/${ticket.id}`)
+    const { body: kept } = await call<SkillSearch[]>('GET', `/skill-searches?board=${boardId}`)
+    assert.deepEqual(
+      kept.map((entry) => [entry.id, entry.ticketId, entry.picked]),
+      [[id, null, null]],
+    )
+  })
+})
+
+test('every write publishes a change of the boards concerned', async () => {
+  const ticket: Ticket = await addTicket({ title: 'A' })
+  const { board, ticket: theirs } = await otherBoard()
+  const both = [boardId, board.id].sort()
+  let id = ''
+  assert.deepEqual(await changed(async () => void ({ id } = await add({ ticketId: ticket.id }))), [boardId])
+  assert.deepEqual(await changed(() => link(theirs.id, id)), [board.id])
+  assert.deepEqual(await changed(() => patch(id, { rescan: true })), both)
+  assert.deepEqual(await changed(() => patch(id, result(), LOOP)), both)
+  const search = { ticketId: theirs.id, query: 'x' }
+  assert.deepEqual(await changed(() => call('POST', '/skill-searches', search)), [board.id])
+  assert.deepEqual(await changed(() => call('DELETE', `/skills/${id}`, undefined, PERSON)), both)
+})

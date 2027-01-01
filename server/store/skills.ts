@@ -1,0 +1,429 @@
+import type {
+  Skill,
+  SkillDetail,
+  SkillFile,
+  SkillOrigin,
+  SkillScan,
+  SkillSearch,
+  SkillSearchStatus,
+  SkillStatus,
+  SkillSummary,
+  TicketSkill,
+} from '../../shared/domain.ts'
+import type {
+  ChangeSkillInput,
+  LinkSkillInput,
+  RecordSkillSearch,
+  ReportSkillInput,
+  ScanResult,
+} from '../../shared/schemas.ts'
+import { newId, now, sql, touchBoard, updateRow } from '../db.ts'
+import { conflict, notFound } from '../errors.ts'
+import { getBoard, listBoards } from './boards.ts'
+import { getTicket, requirePerson } from './tickets.ts'
+
+interface SkillRow {
+  id: string
+  name: string
+  description: string
+  source: string
+  skill_id: string
+  ref: string | null
+  content_hash: string | null
+  installs: number | null
+  status: SkillStatus
+  disabled: number
+  skill_md: string
+  files: string
+  scan: string | null
+  allowed_by: string | null
+  added_by: string
+  error: string | null
+  rescan_requested_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+interface SearchRow {
+  id: string
+  board_id: string
+  ticket_id: string | null
+  query: string
+  reason: string
+  origin: SkillOrigin
+  status: SkillSearchStatus
+  results: number
+  picked: string | null
+  outcome: string
+  created_at: string
+  done_at: string | null
+}
+
+const toSkill = (row: SkillRow): Skill => ({
+  id: row.id,
+  name: row.name,
+  description: row.description,
+  source: row.source,
+  skillId: row.skill_id,
+  ref: row.ref,
+  contentHash: row.content_hash,
+  installs: row.installs,
+  status: row.status,
+  skillMd: row.skill_md,
+  files: JSON.parse(row.files) as SkillFile[],
+  scan: row.scan === null ? null : (JSON.parse(row.scan) as SkillScan),
+  allowedBy: row.allowed_by,
+  addedBy: row.added_by,
+  error: row.error,
+  rescanRequestedAt: row.rescan_requested_at,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+})
+
+const toSearch = (row: SearchRow): SkillSearch => ({
+  id: row.id,
+  boardId: row.board_id,
+  ticketId: row.ticket_id,
+  query: row.query,
+  reason: row.reason,
+  origin: row.origin,
+  status: row.status,
+  results: row.results,
+  picked: row.picked,
+  outcome: row.outcome,
+  createdAt: row.created_at,
+  doneAt: row.done_at,
+})
+
+/** What a skill's status is decided from. */
+export interface SkillFacts {
+  /** The scan of the skill's content; null while it was never scanned. */
+  scan: Pick<SkillScan, 'verdict' | 'complete'> | null
+  contentHash: string | null
+  /** Whether a person turned it off, and hasn't turned it on since. */
+  disabled: boolean
+  /** The person who chose "Use anyway", and the content they chose it for. */
+  allowed: { by: string; contentHash: string | null } | null
+}
+
+/**
+ * The one rule that decides whether a skill is used, from its scan alone and for every board: SkillSpector's install
+ * gate ("allow only complete, `SAFE` scans"), with nobody asked.
+ *
+ * - `DO_NOT_INSTALL` blocks it, whatever a person chose.
+ * - One a person turned off stays off until they turn it on.
+ * - A complete `SAFE` scan makes it active; anything else holds it, unless a person chose to use this very content
+ *   anyway.
+ *
+ * `allowedBy` is who still allows it: the choice is dropped when the content changed or the scan blocks it.
+ */
+export function decideSkill({ scan, contentHash, disabled, allowed }: SkillFacts): {
+  status: SkillStatus
+  allowedBy: string | null
+} {
+  if (scan?.verdict === 'DO_NOT_INSTALL') return { status: 'blocked', allowedBy: null }
+  const allowedBy = allowed && allowed.contentHash === contentHash ? allowed.by : null
+  if (disabled) return { status: 'disabled', allowedBy }
+  if (!scan) return { status: 'requested', allowedBy }
+  const safe = scan.verdict === 'SAFE' && scan.complete
+  return { status: safe || allowedBy ? 'active' : 'held', allowedBy }
+}
+
+/**
+ * Whether a ticket's runs may use a skill: the ticket got it, it is active, and the ticket's board finds skills
+ * (`agentFindSkills`).
+ */
+export const usable = (ticketId: string, skillId: string) =>
+  Boolean(
+    sql.get(
+      `SELECT 1 FROM ticket_skills ts
+       JOIN skills s ON s.id = ts.skill_id
+       JOIN tickets t ON t.id = ts.ticket_id
+       JOIN boards b ON b.id = t.board_id
+       WHERE ts.ticket_id = ? AND ts.skill_id = ? AND s.status = 'active' AND b.agent_find_skills = 1`,
+      ticketId,
+      skillId,
+    ),
+  )
+
+function getRow(id: string): SkillRow {
+  const row = sql.get<SkillRow>('SELECT * FROM skills WHERE id = ?', id)
+  if (!row) throw notFound('Skill', id)
+  return row
+}
+
+const findRow = (source: string, skillId: string) =>
+  sql.get<SkillRow>('SELECT * FROM skills WHERE source = ? AND skill_id = ?', source, skillId)
+
+/** Marks the boards whose tickets got the skill as changed. */
+function touchSkillBoards(id: string) {
+  const boards = sql.all<{ id: string }>(
+    `SELECT DISTINCT t.board_id AS id FROM ticket_skills ts JOIN tickets t ON t.id = ts.ticket_id WHERE ts.skill_id = ?`,
+    id,
+  )
+  for (const board of boards) touchBoard(board.id)
+}
+
+function toSummary(row: SkillRow): Omit<SkillSummary, 'boards' | 'ticketCount'> {
+  const { skillMd: _skillMd, scan, ...skill } = toSkill(row)
+  if (!scan) return { ...skill, scan }
+  const { findings, ...rest } = scan
+  const findingCounts: Record<string, number> = {}
+  for (const { severity } of findings) findingCounts[severity] = (findingCounts[severity] ?? 0) + 1
+  return { ...skill, scan: { ...rest, findingCounts } }
+}
+
+/** The library, newest first. */
+export function listSkills({ status, board }: { status?: SkillStatus; board?: string } = {}): SkillSummary[] {
+  if (board) getBoard(board)
+  const rows = sql.all<SkillRow>(
+    `SELECT * FROM skills s
+     WHERE (?1 IS NULL OR s.status = ?1)
+       AND (?2 IS NULL OR EXISTS (
+         SELECT 1 FROM ticket_skills ts JOIN tickets t ON t.id = ts.ticket_id WHERE ts.skill_id = s.id AND t.board_id = ?2))
+     ORDER BY s.created_at DESC, s.rowid DESC`,
+    status ?? null,
+    board ?? null,
+  )
+  const links = sql.all<{ skill_id: string; board_id: string; tickets: number }>(
+    `SELECT ts.skill_id, t.board_id, count(*) AS tickets FROM ticket_skills ts JOIN tickets t ON t.id = ts.ticket_id
+     GROUP BY ts.skill_id, t.board_id`,
+  )
+  const boards = links.length ? listBoards().filter(({ archived }) => !archived) : []
+  return rows.map((row) => {
+    const own = links.filter((link) => link.skill_id === row.id)
+    return {
+      ...toSummary(row),
+      boards: boards
+        .filter(({ id }) => own.some((link) => link.board_id === id))
+        .map(({ id, name }) => ({ id, name }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+      ticketCount: own.reduce((sum, link) => sum + link.tickets, 0),
+    }
+  })
+}
+
+export function getSkill(id: string): SkillDetail {
+  const skill = toSkill(getRow(id))
+  const tickets = sql.all<{ id: string; number: number; title: string; board_id: string; board_name: string }>(
+    `SELECT t.id, t.number, t.title, b.id AS board_id, b.name AS board_name
+     FROM ticket_skills ts JOIN tickets t ON t.id = ts.ticket_id JOIN boards b ON b.id = t.board_id
+     WHERE ts.skill_id = ? ORDER BY ts.created_at DESC, ts.rowid DESC`,
+    id,
+  )
+  return {
+    ...skill,
+    tickets: tickets.map(({ board_id, board_name, ...ticket }) => ({
+      ...ticket,
+      board: { id: board_id, name: board_name },
+    })),
+  }
+}
+
+/** The columns a scan result fills in, with the status it leads to. */
+function scannedFields(result: ScanResult, decided: ReturnType<typeof decideSkill>) {
+  return {
+    name: result.name,
+    description: result.description,
+    ref: result.ref,
+    content_hash: result.contentHash,
+    skill_md: result.skillMd,
+    files: JSON.stringify(result.files),
+    scan: JSON.stringify(result.scan),
+    status: decided.status,
+    allowed_by: decided.allowedBy,
+  }
+}
+
+function insertSkill(source: string, skillId: string, actor: string) {
+  const id = newId()
+  const at = now()
+  sql.run(
+    `INSERT INTO skills (id, name, source, skill_id, status, added_by, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 'requested', ?, ?, ?)`,
+    id,
+    skillId,
+    source,
+    skillId,
+    actor,
+    at,
+    at,
+  )
+  return id
+}
+
+/** A skill a person asks for by hand: the one the library has, or a new one for the loop to fetch. */
+export function requestSkill(source: string, skillId: string, actor: string): { skill: SkillDetail; created: boolean } {
+  requirePerson(actor, 'add a skill by hand')
+  const existing = findRow(source, skillId)
+  return { skill: getSkill(existing?.id ?? insertSkill(source, skillId, actor)), created: !existing }
+}
+
+/**
+ * A skill the loop scanned. One the library already has keeps its record as it is, whatever the report says. Either
+ * way the ticket it was found for gets it, if it is active.
+ */
+export function reportSkill(input: ReportSkillInput, actor: string): { skill: SkillDetail; created: boolean } {
+  const ticket = input.ticketId === undefined ? null : getTicket(input.ticketId)
+  const existing = findRow(input.source, input.skillId)
+  const id = existing?.id ?? insertSkill(input.source, input.skillId, actor)
+  if (!existing) {
+    const decided = decideSkill({ scan: input.scan, contentHash: input.contentHash, disabled: false, allowed: null })
+    updateRow('skills', id, { ...scannedFields(input, decided), installs: input.installs })
+  }
+  if (ticket) {
+    touchBoard(ticket.boardId)
+    if (getRow(id).status === 'active') insertLink(ticket.id, id, input.query, 'ticket')
+  }
+  return { skill: getSkill(id), created: !existing }
+}
+
+/** A person turns a skill off or on, uses a held one anyway, or asks for another scan. */
+export function changeSkill(id: string, input: ChangeSkillInput, actor: string): SkillDetail {
+  requirePerson(actor, 'turn a skill off or on, use a held one anyway or ask for a rescan')
+  const row = getRow(id)
+  if ('rescan' in input) {
+    updateRow('skills', id, { rescan_requested_at: now(), error: null })
+  } else {
+    if ('allow' in input && row.status !== 'held') {
+      throw conflict('skill_not_held', `Only a held skill can be used anyway; this one is ${row.status}`, {
+        status: row.status,
+      })
+    }
+    const disabled = 'enabled' in input ? !input.enabled : false
+    const allowedBy = 'allow' in input ? actor : row.allowed_by
+    const decided = decideSkill({
+      scan: toSkill(row).scan,
+      contentHash: row.content_hash,
+      disabled,
+      allowed: allowedBy === null ? null : { by: allowedBy, contentHash: row.content_hash },
+    })
+    updateRow('skills', id, { disabled, status: decided.status, allowed_by: decided.allowedBy })
+  }
+  updateRow('skills', id, { updated_at: now() })
+  touchSkillBoards(id)
+  return getSkill(id)
+}
+
+/** What the loop made of a skill that was waiting for a scan: a requested one, or one a person wants rescanned. */
+export function recordScan(id: string, result: ScanResult | { error: string }): SkillDetail {
+  const row = getRow(id)
+  if (row.status !== 'requested' && !row.rescan_requested_at) {
+    throw conflict('no_scan_requested', `Nobody asked for a scan of this skill, which is ${row.status}`, {
+      status: row.status,
+    })
+  }
+  if ('error' in result) {
+    // Its content and scan stay those of the last one that worked, so its status does too.
+    updateRow('skills', id, { error: result.error })
+  } else {
+    const decided = decideSkill({
+      scan: result.scan,
+      contentHash: result.contentHash,
+      disabled: row.disabled === 1,
+      allowed: row.allowed_by === null ? null : { by: row.allowed_by, contentHash: row.content_hash },
+    })
+    updateRow('skills', id, { ...scannedFields(result, decided), error: null })
+  }
+  updateRow('skills', id, { rescan_requested_at: null, updated_at: now() })
+  touchSkillBoards(id)
+  return getSkill(id)
+}
+
+export function deleteSkill(id: string, actor: string) {
+  requirePerson(actor, 'delete a skill')
+  getRow(id)
+  touchSkillBoards(id)
+  sql.run('DELETE FROM skills WHERE id = ?', id)
+}
+
+/** Gives the ticket the skill, unless it has it already. Returns whether it is new to it. */
+const insertLink = (ticketId: string, skillId: string, query: string | null, origin: SkillOrigin) =>
+  sql.run(
+    `INSERT INTO ticket_skills (ticket_id, skill_id, query, origin, created_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT DO NOTHING`,
+    ticketId,
+    skillId,
+    query,
+    origin,
+    now(),
+  ).changes > 0
+
+/** The skills a ticket got, in the order it got them; only those its runs may use with `onlyUsable`. */
+export function listTicketSkills(ticketId: string, { onlyUsable = false } = {}): TicketSkill[] {
+  getTicket(ticketId)
+  return sql
+    .all<SkillRow & { link_query: string | null; link_origin: SkillOrigin; linked_at: string }>(
+      `SELECT s.*, ts.query AS link_query, ts.origin AS link_origin, ts.created_at AS linked_at
+       FROM ticket_skills ts JOIN skills s ON s.id = ts.skill_id
+       WHERE ts.ticket_id = ? ORDER BY ts.created_at, ts.rowid`,
+      ticketId,
+    )
+    .map((row) => ({
+      ...toSkill(row),
+      query: row.link_query,
+      origin: row.link_origin,
+      linkedAt: row.linked_at,
+      usable: usable(ticketId, row.id),
+    }))
+    .filter((skill) => skill.usable || !onlyUsable)
+}
+
+export function linkSkill(ticketId: string, input: LinkSkillInput): { skill: TicketSkill; created: boolean } {
+  const ticket = getTicket(ticketId)
+  const { status } = getRow(input.skill)
+  if (status !== 'active') {
+    throw conflict('skill_not_active', `Only an active skill can be used; this one is ${status}`, { status })
+  }
+  touchBoard(ticket.boardId)
+  const created = insertLink(ticketId, input.skill, input.query, input.origin)
+  return { skill: listTicketSkills(ticketId).find(({ id }) => id === input.skill)!, created }
+}
+
+/** A search the loop made for a ticket, over already. */
+export function recordSkillSearch(input: RecordSkillSearch): SkillSearch {
+  const ticket = getTicket(input.ticketId)
+  if (input.picked) getRow(input.picked)
+  touchBoard(ticket.boardId)
+  const id = newId()
+  const at = now()
+  sql.run(
+    `INSERT INTO skill_searches (id, board_id, ticket_id, query, reason, origin, status, results, picked, outcome,
+       created_at, done_at)
+     VALUES (?, ?, ?, ?, ?, 'ticket', 'done', ?, ?, ?, ?, ?)`,
+    id,
+    ticket.boardId,
+    ticket.id,
+    input.query,
+    input.reason,
+    input.results,
+    input.picked,
+    input.outcome,
+    at,
+    at,
+  )
+  return toSearch(sql.get<SearchRow>('SELECT * FROM skill_searches WHERE id = ?', id)!)
+}
+
+/** Searches, newest first. `query` matches the whole of it, whatever its case. */
+export function listSkillSearches(filter: {
+  board?: string
+  ticket?: string
+  query?: string
+  status?: SkillSearchStatus
+}): SkillSearch[] {
+  if (filter.board) getBoard(filter.board)
+  if (filter.ticket) getTicket(filter.ticket)
+  return sql
+    .all<SearchRow>(
+      `SELECT * FROM skill_searches
+       WHERE (?1 IS NULL OR board_id = ?1) AND (?2 IS NULL OR ticket_id = ?2)
+         AND (?3 IS NULL OR query = ?3 COLLATE NOCASE) AND (?4 IS NULL OR status = ?4)
+       ORDER BY created_at DESC, rowid DESC`,
+      filter.board ?? null,
+      filter.ticket ?? null,
+      filter.query ?? null,
+      filter.status ?? null,
+    )
+    .map(toSearch)
+}

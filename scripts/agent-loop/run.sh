@@ -760,7 +760,7 @@ run_on_ticket() {
     session=
   fi
   # The result too: run_claude, which sets it, doesn't run when the checkout fails.
-  claude_stopped= claude_stop_requested= claude_subtype= claude_errors= claude_result=
+  claude_stopped= claude_stop_requested= claude_subtype= claude_errors= claude_result= skills_synced=
   if branch=$(checkout "$branch"); then
     if [[ ${AGENT_LOOP_CLEAN:-0} == 1 ]]; then
       printf '%s %s\n' "$id" "$(git rev-parse HEAD)" >"$(run_file)"

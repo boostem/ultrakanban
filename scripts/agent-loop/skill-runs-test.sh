@@ -52,6 +52,7 @@ STUB
 printf '#!/usr/bin/env bash\necho npx >>"%s/downloads"\nexit 1\n' "$tmp" >"$tmp/bin/npx"
 cat >"$tmp/bin/skillspector" <<STUB
 #!/usr/bin/env bash
+if [[ \$1 == --version ]]; then echo "skillspector 2.14.0"; exit; fi
 report=report
 if [[ " \$* " == *" --no-llm "* ]]; then echo scan >>"$tmp/scans"; else echo read >>"$tmp/reads" && report=deep-report; fi
 while [[ \$1 != --output ]]; do shift; done

@@ -457,6 +457,11 @@ skill_get() (
     log "can't fetch the skill $name from $source: the library doesn't say which commit"
     exit 1
   fi
+  # Nothing that can't be scanned is worth fetching, before every run of the ticket.
+  if ! skill_scanner_ready; then
+    log "can't use the skill $name from $source: SkillSpector $SKILLSPECTOR_VERSION or newer isn't installed to scan it"
+    exit 1
+  fi
   log "fetching the skill $name from $source"
   out=$(skill_fetch "$source" "$name" "$ref" 9>&-) || exit 1
   dir=${out%$'\t'*}
@@ -764,13 +769,18 @@ skill_update() (
 
 # --- What a run is told ---
 
+# The ticket skill_finder just did sync_skills for, whose run is about to start.
+skills_synced=
+
 # Sets skills_section to what a ticket's run is told about the skills picked for it, or to nothing when it has none, and
 # skills_listed to how many it lists, for the run's record. What it says of a skill is from the scanned copy, not from the
 # library's record.
 describe_skills() {
   local id list='' line
   skills_section= skills_listed=0
-  sync_skills "$1"
+  # Not twice in a row: a skill that could not be had would be fetched and scanned again at once.
+  if [[ $skills_synced != "$1" ]]; then sync_skills "$1"; fi
+  skills_synced=
   for id in ${skills_offered[@]+"${skills_offered[@]}"}; do
     line=$(skill_meta "$SKILLS_DIR/$id" | jq -r --arg path "$SKILLS_DIR/$id/SKILL.md" '
       def line($max): gsub("[[:space:][:cntrl:]]+"; " ") | .[:$max];
@@ -1199,11 +1209,11 @@ skill_usage() {
 }
 
 # Runs a part of the finder (pick_skills or find_skills) for a ticket within SKILL_FIND_TIMEOUT, uses what is left of that
-# to check the library's skills it gave the ticket for a newer version, then reports its tokens and tells the ticket which
-# skills it got: skill_finder <ticket> <command...>. Always succeeds.
+# to check the library's skills it gave the ticket for a newer version, then reports its tokens, gets the machine's copies
+# (sync_skills) and tells the ticket which skills it got: skill_finder <ticket> <command...>. Always succeeds.
 skill_finder() {
   local ticket=$1 skill_deadline=$((SECONDS + SKILL_FIND_TIMEOUT)) skill_calls=() skills_got=() skill_lines=() \
-    skills_linked=() skill_answer skill_added skill_verdict skill_unread id run_step="Finding skills"
+    skills_linked=() skill_answer skill_added skill_verdict skill_unread id i run_step="Finding skills"
   shift
   # The run hasn't started, so nothing else tells the board that the ticket is being worked on.
   heartbeat "$ticket"
@@ -1211,7 +1221,17 @@ skill_finder() {
   # After the searches, which need the time more.
   for id in ${skills_linked[@]+"${skills_linked[@]}"}; do skill_update "$id"; done
   skill_usage "$ticket"
-  ((${#skill_lines[@]} == 0)) || note "$ticket" "Skills for this ticket, from the skill library:
+  ((${#skills_got[@]})) || return 0
+  # A copy that is missing or was changed is scanned again, and not used when that says something else: the ticket is told
+  # what the run really gets. Outside the finder's time, as before any run.
+  skill_deadline=
+  sync_skills "$ticket"
+  skills_synced=$ticket
+  for i in "${!skills_got[@]}"; do
+    [[ " ${skills_offered[*]-} " == *" ${skills_got[i]} "* ]] ||
+      skill_lines[i]+=", but this machine could not get a copy that may be used, so the agent works without it"
+  done
+  note "$ticket" "Skills for this ticket, from the skill library:
 
 $(printf '%s\n' "${skill_lines[@]}")"
   return 0
@@ -1289,9 +1309,8 @@ serve_asked() {
     log "ticket $ticket: not looking for the skills its run asked for: $why"
     close_asked "$searches" "$why"
   else
+    # Only what the next run really gets counts: the copy on this machine, which skill_finder sees to (skills_offered).
     skill_finder "$ticket" find_asked "$ticket" "$searches"
-    # Only what the next run really gets counts: the copy on this machine.
-    sync_skills "$ticket"
   fi
   while IFS=$'\t' read -r id query; do
     picked=${asked_picked[$id]:-} name=

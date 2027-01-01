@@ -852,8 +852,11 @@ review, through its `claude_cli` provider and `haiku`. That can only make the ve
 - It runs on the machine, on its Claude Code login: `claude -p` with no tools, MCP servers, settings or session, in an
   empty directory. SkillSpector passes it no tokens from the environment, so **an agents container with only a
   `CLAUDE_CODE_OAUTH_TOKEN` can't make one**: log in there (`claude auth login`) or switch the deep scan off.
-- A typical skill takes 10 to 40 seconds and some 20,000 to 100,000 tokens, in 3 to 20 small calls. They count against the
-  Claude plan, but on no ticket: the provider doesn't report them.
+- A typical skill takes 5 to 30 seconds and some 10,000 to 65,000 tokens, in 4 to 20 small calls. A large one (50 KB of
+  text and scripts) took 70 to 95 seconds and some 210,000 tokens, in 40 calls. They count against the Claude plan, but on
+  no ticket: the provider doesn't report them.
+- Claude doesn't always judge the same text the same way: a skill near the limit can scan `SAFE` once and `CAUTION` the
+  next time. A new scan of a skill in use (**Scan again**, or a copy that has to be fetched again) can so leave it `held`.
 - One that doesn't finish (no login, a usage limit, `SKILL_DEEP_SCAN_TIMEOUT` seconds, default 180) leaves the skill
   `held`, with the reason in the Skills list. **Scan again** tries it again at once, and the finder does when a search
   brings the skill up, a day later at the earliest. During a usage limit the loop knows of, it makes none and waits.
@@ -887,7 +890,8 @@ is, the skill shows the reason, and the newer version is looked at again a day l
 - Before each run the loop compares the copies with the library's content hash. A missing or changed one is fetched
   again at the library's commit and scanned on this machine first. It is used only if it is the library's content and
   scans `SAFE` and complete, or a person chose **Use anyway** (never with `DO_NOT_INSTALL`). Otherwise the run goes on
-  without it, and the loop reports the scan to the library, which decides the skill's status again.
+  without it, and the loop reports the scan to the library, which decides the skill's status again. The loop's comment on
+  the ticket then says that the agent works without it. Without SkillSpector on the machine nothing is fetched.
 - Once a round, a loop whose board has the setting on also sees to the skills people asked for in the library: one added
   by hand is fetched at its newest commit, one to **Scan again** at the commit the library has. Each is scanned,
   reported (which decides its status) and, if active, placed. One that fails keeps the reason, and a new one waits until

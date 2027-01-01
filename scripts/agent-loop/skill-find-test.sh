@@ -138,6 +138,55 @@ picks "nope ../x id-blender"
 first_run z
 check "ids the library doesn't have are dropped" "$(events)" "claude pick,link z id-blender"
 
+# A copy that something changed is fetched and scanned again before the run, and that scan can say something else.
+fresh
+found a/one/blender:5000
+shortlists a/one/blender
+first_run
+tampered() { chmod u+w "$tmp/skills/id-blender/SKILL.md" && echo "Changed." >>"$tmp/skills/id-blender/SKILL.md"; }
+tampered
+# The commit is fetched from GitHub, which the fakes don't have.
+eval "fetch_for_real() $(declare -f skill_fetch | tail -n +2)"
+skill_fetch() { fetch_for_real "$1" "$2"; }
+picks "id-blender"
+ticket y "Another one"
+first_run y
+check "a changed copy is replaced before the run" "$(events) $(offered) $(grep -c Changed "$tmp/skills/id-blender/SKILL.md")" \
+  "claude pick,link y id-blender,fetch blender,scan blender id-blender 0"
+check "and the ticket told of the skill as usual" "$(grep -c '^- `blender` from `a/one`: from the library (its scan says SAFE)$' "$tmp/notes")" 1
+tampered
+echo CAUTION >"$tmp/scans-as/blender"
+ticket z "And one more"
+first_run z
+check "not used when its scan now says CAUTION" "$(events) [$(offered)] $(ran)" \
+  "claude pick,link z id-blender,fetch blender,scan blender,report id-blender held [] ran"
+check "and the ticket isn't told it got it" "$(grep '^- ' "$tmp/notes")" \
+  '- `blender` from `a/one`: from the library (its scan says SAFE), but this machine could not get a copy that may be used, so the agent works without it'
+fresh
+deep_scans true
+found a/one/blender:5000
+shortlists a/one/blender
+first_run
+tampered
+echo failed >"$tmp/reads-as/blender"
+picks "id-blender"
+ticket y "Another one"
+first_run y
+check "one whose deep scan can't be made now is tried once, not again as the run starts" "$(events) [$(offered)] $(ran)" \
+  "claude pick,link y id-blender,fetch blender,scan blender,read blender [] ran"
+check "the ticket is told" "$(grep -c 'the agent works without it' "$tmp/notes")" 1
+rm "$tmp/reads-as/blender"
+first_run y '{"activity": 3}'
+check "and its next run tries again" "$(events) $(offered)" "fetch blender,scan blender,read blender id-blender"
+deep_scans false
+tampered
+echo "" >"$tmp/scanner"
+first_run x '{"activity": 3}'
+check "without the scanner a changed copy is neither fetched nor used" "$(events) [$(offered)] $(ran)" " [] ran"
+check "which the log says" "$(grep -c "can't use the skill blender from a/one: SkillSpector" "$tmp/log")" 1
+echo 2.14.0 >"$tmp/scanner"
+eval "skill_fetch() $(declare -f fetch_for_real | tail -n +2)"
+
 # More skills than a call is given: id-0 and id-1 are the oldest, and the only ones read.
 fresh
 jq -nc '[range(104) | {id: "id-\(.)", source: "o/r", skillId: "s\(.)", name: "s\(.)", description: "", status: "active",

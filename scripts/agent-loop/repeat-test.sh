@@ -18,6 +18,8 @@ source "$here/checkout.sh"
 source "$here/run.sh"
 # shellcheck source=tickets.sh
 source "$here/tickets.sh"
+# shellcheck source=skills.sh
+source "$here/skills.sh"
 
 unset GIT_DIR GIT_WORK_TREE GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL EMAIL
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=$tmp/gitconfig

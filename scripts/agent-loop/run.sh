@@ -748,6 +748,8 @@ from origin with no local changes."
 The repository is checked out on $branch$(
         [[ ${AGENT_LOOP_CLEAN:-0} == 1 ]] && printf '%s' ", freshly updated from origin with no local changes")."
     fi
+    # Before the first run on a ticket, what its board's setting to find skills asks for. They go in the run's prompt.
+    ((fix)) || [[ -n $session ]] || find_first_skills "$id" "$state"
     while :; do
       if [[ -n $session ]]; then
         start=--resume

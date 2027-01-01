@@ -219,6 +219,7 @@ const READERS: Readonly<Record<string, Reader>> = {
   '/plans/:planId': (world, { planId }) => findPlan(world, planId),
   // The story has no skill library.
   '/skills': () => [],
+  '/skills/settings': () => ({ deepScan: true }),
   '/skills/:skillId': (_world, { skillId }) => emptySkill(skillId),
   '/skill-searches': () => [],
   '/tickets/:ticketId/activity': (world, { ticketId }) => {

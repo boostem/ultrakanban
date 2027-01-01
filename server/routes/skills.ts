@@ -13,6 +13,7 @@ import {
   requestSkillSchema,
   scanErrorSchema,
   scanResultSchema,
+  skillSettingsSchema,
 } from '../../shared/schemas.ts'
 import { transaction } from '../db.ts'
 import { actorOf, readJson } from '../http.ts'
@@ -22,6 +23,7 @@ import {
   closeSkillSearch,
   deleteSkill,
   getSkill,
+  getSkillSettings,
   linkSkill,
   listSkills,
   listSkillSearches,
@@ -30,6 +32,7 @@ import {
   recordSkillSearch,
   reportSkill,
   requestSkill,
+  setSkillSettings,
 } from '../store/skills.ts'
 
 const anyObject = z.looseObject({})
@@ -47,6 +50,12 @@ export const skillRoutes = new Hono()
     }
     const { skill, created } = transaction(save)
     return c.json(skill, created ? 201 : 200)
+  })
+  // Before the routes of one skill, which would take `settings` for its id.
+  .get('/skills/settings', (c) => c.json(getSkillSettings()))
+  .put('/skills/settings', async (c) => {
+    const settings = await readJson(c, skillSettingsSchema)
+    return c.json(transaction(() => setSkillSettings(settings, actorOf(c))))
   })
   .get('/skills/:skillId', (c) => c.json(getSkill(c.req.param('skillId'))))
   .patch('/skills/:skillId', async (c) => {

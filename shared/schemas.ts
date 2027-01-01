@@ -943,6 +943,7 @@ const skillScan = z.object({
   scanner: z.string().trim().min(1).max(100),
   llm: z.boolean(),
   complete: z.boolean(),
+  error: shortText.min(1).nullable().default(null),
   scannedAt: z.iso.datetime(),
   /** The first `SKILL_MAX_FINDINGS` are kept, each cut to `SKILL_FINDING_MAX` characters. */
   findings: z
@@ -1001,6 +1002,8 @@ export const changeSkillSchema = z.union(
 /** What came of fetching and scanning a skill that was waiting for it: the scan, or why there is none. */
 export const scanResultSchema = z.object(scannedSkill)
 export const scanErrorSchema = z.strictObject({ error: shortText.min(1) })
+
+export const skillSettingsSchema = z.strictObject({ deepScan: z.boolean() })
 
 export const linkSkillSchema = z.object({
   /** The skill's id. */

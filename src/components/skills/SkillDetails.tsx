@@ -5,7 +5,7 @@ import { Markdown } from '@/components/common/Markdown'
 import { useSkill } from '@/hooks/queries'
 import { errorMessage } from '@/lib/api'
 import { formatBytes, formatDateTime } from '@/lib/format'
-import { skillText } from '@/lib/skills'
+import { scanKind, skillText } from '@/lib/skills'
 import { SkillActions } from './SkillActions'
 import { SkillFindings } from './SkillFindings'
 import { SkillTickets } from './SkillTickets'
@@ -24,10 +24,15 @@ function Scan({ scan }: { scan: SkillDetail['scan'] }) {
   return (
     <>
       <p className="text-xs text-muted-foreground">
-        {scan.scanner}
-        {scan.llm ? ' with a model' : ''}, {formatDateTime(scan.scannedAt)}
-        {!scan.complete && ' (incomplete: not every check ran)'}
+        {scanKind(scan)}
+        {scan.llm && ' (Claude read it too)'}, {scan.scanner}, {formatDateTime(scan.scannedAt)}
+        {!scan.complete && !scan.error && ' (incomplete: not every check ran)'}
       </p>
+      {scan.error && (
+        <p className="text-xs break-words text-destructive">
+          The deep scan did not finish, so this is the static scan’s result: {scan.error}
+        </p>
+      )}
       <SkillFindings findings={scan.findings} />
     </>
   )

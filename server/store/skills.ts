@@ -7,6 +7,7 @@ import type {
   SkillScan,
   SkillSearch,
   SkillSearchStatus,
+  SkillSettings,
   SkillStatus,
   SkillSummary,
   TicketSkill,
@@ -75,7 +76,7 @@ const toSkill = (row: SkillRow): Skill => ({
   status: row.status,
   skillMd: row.skill_md,
   files: JSON.parse(row.files) as SkillFile[],
-  scan: row.scan === null ? null : (JSON.parse(row.scan) as SkillScan),
+  scan: row.scan === null ? null : { error: null, ...(JSON.parse(row.scan) as Omit<SkillScan, 'error'>) },
   allowedBy: row.allowed_by,
   addedBy: row.added_by,
   error: row.error,
@@ -175,6 +176,17 @@ function toSummary(row: SkillRow): Omit<SkillSummary, 'boards' | 'ticketCount'> 
   const findingCounts: Record<string, number> = {}
   for (const { severity } of findings) findingCounts[severity] = (findingCounts[severity] ?? 0) + 1
   return { ...skill, scan: { ...rest, findingCounts } }
+}
+
+export const getSkillSettings = (): SkillSettings => ({
+  deepScan: sql.get<{ deep_scan: number }>('SELECT deep_scan FROM skill_settings WHERE id = 1')!.deep_scan === 1,
+})
+
+export function setSkillSettings({ deepScan }: SkillSettings, actor: string): SkillSettings {
+  // A run could otherwise switch off the review of what it is about to read.
+  requirePerson(actor, 'change the settings of the skill library')
+  sql.run('UPDATE skill_settings SET deep_scan = ? WHERE id = 1', Number(deepScan))
+  return getSkillSettings()
 }
 
 /** The library, newest first. */
@@ -318,12 +330,13 @@ export function changeSkill(id: string, input: ChangeSkillInput, actor: string):
 /**
  * What the loop made of a skill that was waiting for a scan: a requested one, or one a person wants rescanned. Also the
  * scan of an active one that a loop fetched for a run and found not to be what the library says, so that it is decided
- * again.
+ * again. And that of a held one whose deep scan didn't finish, which a loop tries again by itself.
  */
 export function recordScan(id: string, result: ScanResult | { error: string }): SkillDetail {
   const row = getRow(id)
-  const scannedInUse = row.status === 'active' && !('error' in result)
-  if (row.status !== 'requested' && !row.rescan_requested_at && !scannedInUse) {
+  const again = row.status === 'active' || (row.status === 'held' && Boolean(toSkill(row).scan?.error))
+  const unasked = again && !('error' in result)
+  if (row.status !== 'requested' && !row.rescan_requested_at && !unasked) {
     throw conflict('no_scan_requested', `Nobody asked for a scan of this skill, which is ${row.status}`, {
       status: row.status,
     })

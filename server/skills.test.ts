@@ -7,6 +7,7 @@ import type {
   Skill,
   SkillDetail,
   SkillSearch,
+  SkillSettings,
   SkillSummary,
   Ticket,
   TicketSkill,
@@ -29,6 +30,7 @@ const scan = (overrides: Record<string, unknown> = {}) => ({
   scanner: 'skillspector 2.14.0',
   llm: false,
   complete: true,
+  error: null,
   scannedAt: '2027-01-01T10:00:00.000Z',
   findings: [],
   ...overrides,
@@ -388,6 +390,59 @@ describe('changing a skill', () => {
       after.map(({ status, rescanRequestedAt }) => [status, rescanRequestedAt]),
       [['held', null]],
     )
+  })
+})
+
+describe('the settings', () => {
+  const settings = (method: string, body?: unknown, actor = PERSON) =>
+    call<SkillSettings>(method, '/skills/settings', body, actor)
+
+  test('have the deep scan on until a person turns it off', async () => {
+    assert.deepEqual((await settings('GET')).body, { deepScan: true })
+    const off = await settings('PUT', { deepScan: false })
+    assert.deepEqual([off.status, off.body], [200, { deepScan: false }])
+    assert.deepEqual((await settings('GET', undefined, LOOP)).body, { deepScan: false })
+    assert.deepEqual((await settings('PUT', { deepScan: true })).body, { deepScan: true })
+  })
+
+  test('are a person’s alone: an agent gets 403', async () => {
+    for (const agent of AGENTS) {
+      const { status, body } = await settings('PUT', { deepScan: false }, agent)
+      assert.deepEqual([status, errorCode(body)], [403, 'person_only'])
+    }
+    assert.deepEqual((await settings('GET')).body, { deepScan: true })
+  })
+
+  test('turn down anything else', async () => {
+    for (const body of [{}, { deepScan: 'no' }, { deepScan: false, other: 1 }]) {
+      assert.equal((await settings('PUT', body)).status, 400)
+    }
+    assert.deepEqual((await settings('GET')).body, { deepScan: true })
+  })
+})
+
+describe('a deep scan that did not finish', () => {
+  const error = 'Claude didn’t finish reading it'
+  const unfinished = { scan: scan({ complete: false, error }) }
+
+  test('holds the skill, with the reason, until a later scan', async () => {
+    const skill = await add(unfinished)
+    assert.deepEqual([skill.status, skill.scan?.llm, skill.scan?.error], ['held', false, error])
+    // The loop tries it again by itself, and may fail again.
+    assert.equal((await patch(skill.id, result(unfinished), LOOP)).body.status, 'held')
+    const { status, body } = await patch(skill.id, result({ scan: scan({ llm: true }) }), LOOP)
+    assert.deepEqual([status, body.status, body.scan?.llm, body.scan?.error], [200, 'active', true, null])
+  })
+
+  test('takes a skill out of use', async () => {
+    const skill = await add()
+    assert.equal(skill.status, 'active')
+    assert.equal((await patch(skill.id, result(unfinished), LOOP)).body.status, 'held')
+  })
+
+  test('is the only reason to scan a held skill unasked', async () => {
+    const skill = await add({ scan: scan({ verdict: 'CAUTION' }) })
+    assert.equal(errorCode((await patch(skill.id, result(), LOOP)).body), 'no_scan_requested')
   })
 })
 

@@ -1187,7 +1187,8 @@ A ticket's run may use a skill (`usable`) when the ticket got it, it is `active`
 - **Reporting a scanned skill** (`POST /skills`) records it once per `source` and `skillId`. If the library has it, its
   record stays as it is, and the response shows that one. With a `ticketId`, the ticket gets the skill if it is
   `active`.
-- **A scan result** (`PATCH`) is taken for a `requested` skill, or one with a `rescanRequestedAt`; otherwise it is
+- **A scan result** (`PATCH`) is taken for a `requested` skill, one with a `rescanRequestedAt`, or an `active` one (a loop
+  that fetched it for a run found something else than the library says; not an `error`); otherwise it is
   `409 no_scan_requested`. Content with another `contentHash` drops `allowedBy`. An `error` leaves the status and the last
   scan as they are, so a `requested` skill stays `requested`, with its `error`.
 - `allow` is for a `held` skill only (`409 skill_not_held`), linking for an `active` one (`409 skill_not_active`).

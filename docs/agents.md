@@ -572,6 +572,7 @@ run costs about its number of requests times its context. Besides loading no MCP
 - gives runs only the ultrakanban skill, in their system prompt, instead of listing every skill of the account and its
   plugins in each request. A repository with skills or commands of its own under `.claude/` keeps them all, and so does
   a board with **Load all skills in agent runs** (`agentAllSkills`) on.
+  Skills picked for the ticket come on top, as a few lines each (see **Skills from the library** below).
 - leaves out tools a run has no use for, such as scheduling and worktree tools (`DISALLOWED_TOOLS`).
 - caps how much of a file one read returns (10k tokens) and how much command output a run sees (15k characters), so
   one big read doesn't ride along with every later request (`CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS` and
@@ -584,9 +585,27 @@ multi-agent workflows to plan, build and check its work: more thorough, but it u
 for large or hard tickets. Runs only to fix merge conflicts or failing CI never use it. It needs a Claude Code version
 and a model that support ultracode; the setting has no effect otherwise.
 
+**Skills from the library:** on a board with **Find skills for use cases** (`agentFindSkills`) on, a ticket can have skills
+of the installation's [skill library](API.md#skills). Each of its runs, resumed ones too, gets a section in its
+system prompt with the ticket's usable skills (at most 6): name, description and the path of its `SKILL.md`, which the
+run reads when it gets to that part of the work. Runs of other tickets, and planning runs, get nothing.
+
+- The files are in `SKILLS_DIR/<skill id>/`, read-only: one directory for every board's loops on the machine, so a skill
+  is downloaded once. It is `~/.local/share/ultrakanban-agent/skills` for the installed agents (on the home volume of
+  the agents container), and `~/.local/state/ultrakanban-agent-loop/skills` for a loop started by hand. The account's
+  own skills (`~/.claude/skills`) are left alone. Runs in Docker get the directory mounted read-only at the same path.
+- Before each run the loop compares the copies with the library's content hash. A missing or changed one is fetched
+  again at the library's commit and scanned on this machine first. It is used only if it is the library's content and
+  scans `SAFE` and complete, or a person chose **Use anyway** (never with `DO_NOT_INSTALL`). Otherwise the run goes on
+  without it, and the loop reports the scan to the library, which decides the skill's status again.
+- A skill that is turned off, blocked or deleted in the library is gone from the next run's prompt, and the loops remove
+  its copy in their next round.
+- Claude Code otherwise keeps a session's first system prompt when it is resumed, so on such a board runs are started
+  with `--system-prompt-snapshot off`, where the installed version has it.
+
 **Running agents in Docker:** with **Run the agent in Docker containers** (`agentDocker`) on in Board settings, the
 loop starts each run's `claude -p` in a throwaway container instead of directly on the machine. The container gets the
-run's checkout (at the same path), the agent's `~/.claude`, `~/.claude.json`, gh and git settings and the host's
+run's checkout (at the same path), the agent's `~/.claude`, `~/.claude.json`, gh and git settings, the skill library's copies (read-only) and the host's
 network (to reach the board), and nothing else of the machine. A ticket can choose otherwise in its **Agent runs in**
 property, either way. It needs Docker or Podman on the host (Podman, rootless or not, when Docker isn't installed, or
 with `DOCKER=podman`); the default image, `ultrakanban-agent` (Node.js, Claude Code, git, gh, jq), is built the first

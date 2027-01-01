@@ -34,7 +34,7 @@ done
 path=\${url#*/api}
 if [[ \$method == GET ]]; then
   file="$tmp/api/\$(tr '/?=&' '____' <<<"\${path#/}").json"
-  [[ -e \$file ]] && cat "\$file" || exit 22
+  if [[ -e \$file ]]; then cat "\$file"; elif [[ \$path == /skill-searches* ]]; then echo '[]'; else exit 22; fi
   exit
 fi
 [[ \$path == */heartbeat ]] || printf '%s\n' "\$data" >>"$tmp/writes\$(tr / _ <<<"\$path")"
@@ -186,7 +186,11 @@ board_is '{agentAllSkills: true}'
 run x
 check "with all skills on, the section alone" "$(paths | wc -w) $(has "HOW TO WORK A TICKET") $(prompts)" "2 no 1"
 run none
-check "and no system prompt without skills" "$(prompts)" 0
+check "without skills, only how to ask for one" "$(paths)$(prompts) $(has "Asking for a skill")" "1 yes"
+board_is '{agentAllSkills: true, agentFindSkills: false}'
+run none
+check "and no system prompt with the setting off" "$(prompts)" 0
+board_is '{agentAllSkills: true}'
 claude_args=(--append-system-prompt Mine.)
 run x
 check "CLAUDE_ARGS' own system prompt stays" "$(use_skills x; printf '%s' "${skill_args[1]}" | head -c 5) $(paths | wc -w)" "Mine. 2"

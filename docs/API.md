@@ -8,6 +8,8 @@ JSON over HTTP. Base URL: `http://127.0.0.1:4317/api` (in development the Vite d
 - Errors look like `{ "error": { "code": "...", "message": "...", "details": ... } }`.
   - `400 validation_error` / `bad_request` - fix the request.
   - `403 person_only` - only a person may do this, not an agent (see [Skills](#skills)).
+  - `403 not_assignee` / `not_in_progress` - only the agent a ticket is assigned to can ask for a skill, while the ticket
+    is in progress (see [Skills](#skills)).
   - `404 not_found` - unknown board/column/tag/ticket or route.
   - `404 no_ticket_available` - `claim-next` found nothing to claim.
   - `429 usage_reserve_reached` - `claim-next` and `POST /tickets/:id/claim` hand out no new tickets while the week's or the current session's
@@ -1166,19 +1168,21 @@ on). Nothing waits for a person: the server decides from the scan alone whether 
 A ticket's run may use a skill (`usable`) when the ticket got it, it is `active` and the ticket's board has
 `agentFindSkills` on.
 
-| Method | Path                        | Body / query                                                                    | Returns                                                           |
-| ------ | --------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| GET    | `/skills`                   | `?status=held&board=id` (`board`: only skills its tickets got)                  | `SkillSummary[]`, newest first                                    |
-| GET    | `/skills/:skillId`          |                                                                                 | `SkillDetail`                                                     |
-| POST   | `/skills`                   | `ScanResult` with `{ source, skillId, installs?, ticketId?, query? }`           | `SkillDetail` (`201`; `200` when the library had it)              |
-| POST   | `/skills`                   | `{ source, skillId }` alone (a person)                                          | `SkillDetail` (`201`, `requested`; `200` when the library had it) |
-| PATCH  | `/skills/:skillId`          | one of `{ enabled: boolean }`, `{ allow: true }`, `{ rescan: true }` (a person) | `SkillDetail`                                                     |
-| PATCH  | `/skills/:skillId`          | `ScanResult` or `{ error }` (the loop)                                          | `SkillDetail`                                                     |
-| DELETE | `/skills/:skillId`          | (a person)                                                                      | `204`; every ticket loses it too                                  |
-| GET    | `/tickets/:ticketId/skills` | `?usable=true`                                                                  | `TicketSkill[]`, in the order it got them                         |
-| POST   | `/tickets/:ticketId/skills` | `{ skill: id, query?, origin? }` (`origin`: `ticket` by default)                | `TicketSkill` (`201`; `200` when the ticket had it)               |
-| GET    | `/skill-searches`           | `?board=id&ticket=id&query=text&status=done` (`query`: all of it, in any case)  | `SkillSearch[]`, newest first                                     |
-| POST   | `/skill-searches`           | `{ ticketId, query, reason?, results?, picked?, outcome? }`                     | `SkillSearch` (`201`)                                             |
+| Method | Path                                | Body / query                                                                    | Returns                                                           |
+| ------ | ----------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| GET    | `/skills`                           | `?status=held&board=id` (`board`: only skills its tickets got)                  | `SkillSummary[]`, newest first                                    |
+| GET    | `/skills/:skillId`                  |                                                                                 | `SkillDetail`                                                     |
+| POST   | `/skills`                           | `ScanResult` with `{ source, skillId, installs?, ticketId?, query?, origin? }`  | `SkillDetail` (`201`; `200` when the library had it)              |
+| POST   | `/skills`                           | `{ source, skillId }` alone (a person)                                          | `SkillDetail` (`201`, `requested`; `200` when the library had it) |
+| PATCH  | `/skills/:skillId`                  | one of `{ enabled: boolean }`, `{ allow: true }`, `{ rescan: true }` (a person) | `SkillDetail`                                                     |
+| PATCH  | `/skills/:skillId`                  | `ScanResult` or `{ error }` (the loop)                                          | `SkillDetail`                                                     |
+| DELETE | `/skills/:skillId`                  | (a person)                                                                      | `204`; every ticket loses it too                                  |
+| GET    | `/tickets/:ticketId/skills`         | `?usable=true`                                                                  | `TicketSkill[]`, in the order it got them                         |
+| POST   | `/tickets/:ticketId/skills`         | `{ skill: id, query?, origin? }` (`origin`: `ticket` by default)                | `TicketSkill` (`201`; `200` when the ticket had it)               |
+| GET    | `/skill-searches`                   | `?board=id&ticket=id&query=text&status=done` (`query`: all of it, in any case)  | `SkillSearch[]`, newest first                                     |
+| POST   | `/skill-searches`                   | `{ ticketId, query, reason?, results?, picked?, outcome? }`                     | `SkillSearch` (`201`)                                             |
+| POST   | `/tickets/:ticketId/skill-searches` | `{ query, reason? }` (the ticket's agent, during a run)                         | `SkillSearch` (`201`), `open` or `done`                           |
+| PATCH  | `/skill-searches/:searchId`         | `{ status: 'done', results?, picked?, outcome? }` (the loop)                    | `SkillSearch`                                                     |
 
 - **Only a person** may turn a skill off or on, use a held one anyway (`allow`), ask for a rescan, add one by hand,
   delete one, or turn a board's `agentFindSkills` on: an agent gets `403 person_only`. Agents are told by their
@@ -1201,6 +1205,12 @@ A ticket's run may use a skill (`usable`) when the ticket got it, it is `active`
 - `allow` is for a `held` skill only (`409 skill_not_held`), linking for an `active` one (`409 skill_not_active`).
 - The first 50 `findings` of a scan are kept, each `finding` cut to 300 characters: send the worst first.
 - A search's `picked` is the id of the skill taken. Searches are kept when their ticket or skill is deleted.
+- **A run asks for a skill** with `POST /tickets/:ticketId/skill-searches`: `query` is at most 60 characters, `reason` at
+  most 300. That leaves an `open` search with origin `agent`, which the loop makes once the run ends and closes with the
+  `PATCH` (`409 search_done` if it is over already). Only the ticket's agent can ask (`403 not_assignee`), while the
+  ticket is in progress (`403 not_in_progress`) and its board has `agentFindSkills` on (`409 skills_off`), and twice per
+  ticket (`409 skill_search_limit`). A query that was searched in vain on any board in the last 7 days comes back `done`
+  at once, with that outcome. See [Finding skills for a ticket](agents.md#running-agents-unattended) for what the loop does.
 - Each write sends a [live update](#live-updates) for the boards whose tickets got the skill, and for the board of the
   ticket it names.
 

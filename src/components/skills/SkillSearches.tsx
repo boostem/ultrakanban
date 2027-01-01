@@ -41,6 +41,11 @@ export function SkillSearches({
             ) : (
               <span className="text-muted-foreground">A deleted ticket</span>
             )}
+            {search.origin === 'agent' && (
+              <p className="break-words text-muted-foreground">
+                asked by the agent{search.reason && `: ${search.reason}`}
+              </p>
+            )}
             <p className="break-words">
               {searchResult(search, library)}
               {search.outcome && <span className="text-muted-foreground">: {search.outcome}</span>}

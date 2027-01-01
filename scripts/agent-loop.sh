@@ -220,9 +220,10 @@
 #                       STATE_DIR/tmp, which are cleaned. Loops of another board server need another one: a loop removes the
 #                       copies its server's library doesn't use (default:
 #                       $XDG_STATE_HOME/ultrakanban-agent-loop/skills; agent-board.sh sets it to one beside boards/)
-#   SKILL_FIND_TIMEOUT  most seconds finding skills for a ticket may take before its first run, on a board with
-#                       agentFindSkills on (see "Finding skills for a ticket" in agent-loop/skills.sh); the run then starts
-#                       with what was found by then, or without a skill (default: 300)
+#   SKILL_FIND_TIMEOUT  most seconds finding skills for a ticket may take before its first run, or between a run that
+#                       asked for one and the next, on a board with agentFindSkills on (see "Finding skills for a ticket"
+#                       in agent-loop/skills.sh); the run then starts with what was found by then, or without a skill
+#                       (default: 300)
 #   SKILL_SEARCH_URL    where it searches (default: https://skills.sh/api/search)
 #   AGENT_LOOP_CLEAN    1 when running in a dedicated clone: before each run the loop fetches, discards local
 #                       changes and checks out the default branch (or the pull request's branch for feedback runs).

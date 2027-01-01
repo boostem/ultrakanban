@@ -1,3 +1,4 @@
+import { IN_PROGRESS_COLUMN, MAX_ASKED_SEARCHES, VAIN_SEARCH_DAYS } from '../../shared/domain.ts'
 import type {
   Skill,
   SkillDetail,
@@ -11,16 +12,19 @@ import type {
   TicketSkill,
 } from '../../shared/domain.ts'
 import type {
+  AskForSkillInput,
   ChangeSkillInput,
+  CloseSkillSearchInput,
   LinkSkillInput,
   RecordSkillSearch,
   ReportSkillInput,
   ScanResult,
 } from '../../shared/schemas.ts'
 import { newId, now, sql, touchBoard, updateRow } from '../db.ts'
-import { conflict, notFound } from '../errors.ts'
+import { conflict, HttpError, notFound } from '../errors.ts'
 import { getBoard, listBoards } from './boards.ts'
-import { getTicket, requirePerson } from './tickets.ts'
+import { getColumn } from './columns.ts'
+import { getTicket, isAgentOf, requirePerson } from './tickets.ts'
 
 interface SkillRow {
   id: string
@@ -279,7 +283,7 @@ export function reportSkill(input: ReportSkillInput, actor: string): { skill: Sk
   }
   if (ticket) {
     touchBoard(ticket.boardId)
-    if (getRow(id).status === 'active') insertLink(ticket.id, id, input.query, 'ticket')
+    if (getRow(id).status === 'active') insertLink(ticket.id, id, input.query, input.origin)
   }
   return { skill: getSkill(id), created: !existing }
 }
@@ -391,29 +395,114 @@ export function linkSkill(ticketId: string, input: LinkSkillInput): { skill: Tic
   return { skill: listTicketSkills(ticketId).find(({ id }) => id === input.skill)!, created }
 }
 
-/** A search the loop made for a ticket, over already. */
-export function recordSkillSearch(input: RecordSkillSearch): SkillSearch {
-  const ticket = getTicket(input.ticketId)
-  if (input.picked) getRow(input.picked)
+function insertSearch(
+  ticket: { id: string; boardId: string },
+  search: Omit<SkillSearch, 'id' | 'boardId' | 'ticketId' | 'createdAt' | 'doneAt'>,
+): SkillSearch {
   touchBoard(ticket.boardId)
   const id = newId()
   const at = now()
   sql.run(
     `INSERT INTO skill_searches (id, board_id, ticket_id, query, reason, origin, status, results, picked, outcome,
        created_at, done_at)
-     VALUES (?, ?, ?, ?, ?, 'ticket', 'done', ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     ticket.boardId,
     ticket.id,
-    input.query,
-    input.reason,
-    input.results,
-    input.picked,
-    input.outcome,
+    search.query,
+    search.reason,
+    search.origin,
+    search.status,
+    search.results,
+    search.picked,
+    search.outcome,
     at,
-    at,
+    search.status === 'done' ? at : null,
   )
-  return toSearch(sql.get<SearchRow>('SELECT * FROM skill_searches WHERE id = ?', id)!)
+  return getSearch(id)
+}
+
+function getSearch(id: string): SkillSearch {
+  const row = sql.get<SearchRow>('SELECT * FROM skill_searches WHERE id = ?', id)
+  if (!row) throw notFound('Skill search', id)
+  return toSearch(row)
+}
+
+/** A search the loop made for a ticket, over already. */
+export function recordSkillSearch(input: RecordSkillSearch): SkillSearch {
+  const { ticketId, ...search } = input
+  const ticket = getTicket(ticketId)
+  if (input.picked) getRow(input.picked)
+  return insertSearch(ticket, { ...search, origin: 'ticket', status: 'done' })
+}
+
+/**
+ * The newest search for a query, on any board, that looked for it and took nothing in the last `VAIN_SEARCH_DAYS` days.
+ * Not one that says nothing about the query: it failed, or wasn't made. The loop words those so (`search_skill`,
+ * `find_skills` and `serve_asked` in scripts/agent-loop/skills.sh, and `pick_skills`, which has the same rule).
+ */
+const vainSearch = (query: string) =>
+  sql.get<{ outcome: string }>(
+    `SELECT outcome FROM skill_searches
+     WHERE query = ? COLLATE NOCASE AND status = 'done' AND picked IS NULL AND done_at >= ?
+       AND outcome NOT LIKE 'failed%' AND outcome NOT LIKE 'not searched%' AND outcome NOT LIKE 'not looked for%'
+     ORDER BY done_at DESC, rowid DESC`,
+    query,
+    new Date(Date.now() - VAIN_SEARCH_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+  )
+
+/**
+ * A run asks for a skill while it works on its ticket: a search for the loop to make once the run ends. It is over at
+ * once when the same query was searched in vain lately.
+ */
+export function askForSkill(ticketId: string, { query, reason }: AskForSkillInput, actor: string): SkillSearch {
+  const ticket = getTicket(ticketId)
+  if (!ticket.assignee || !isAgentOf(ticket.assignee, actor)) {
+    const holder = ticket.assignee ? `it is assigned to "${ticket.assignee}", not "${actor}"` : 'nobody is assigned'
+    throw new HttpError(403, 'not_assignee', `Only the agent a ticket is assigned to can ask for a skill: ${holder}`)
+  }
+  const column = getColumn(ticket.columnId).name
+  if (column.toLowerCase() !== IN_PROGRESS_COLUMN) {
+    throw new HttpError(
+      403,
+      'not_in_progress',
+      `A skill can only be asked for while the ticket is in progress, not in "${column}"`,
+    )
+  }
+  if (!getBoard(ticket.boardId).agentFindSkills) {
+    throw conflict('skills_off', 'This board does not find skills for its tickets: carry on without one')
+  }
+  const { asked } = sql.get<{ asked: number }>(
+    `SELECT count(*) AS asked FROM skill_searches WHERE ticket_id = ? AND origin = 'agent'`,
+    ticket.id,
+  )!
+  if (asked >= MAX_ASKED_SEARCHES) {
+    throw conflict(
+      'skill_search_limit',
+      `A ticket can ask for a skill ${MAX_ASKED_SEARCHES} times, and this one has: carry on without one`,
+    )
+  }
+  const vain = vainSearch(query)
+  return insertSearch(ticket, {
+    query,
+    reason,
+    origin: 'agent',
+    status: vain ? 'done' : 'open',
+    results: 0,
+    picked: null,
+    // Worded as one that wasn't made, so that the days count from the search itself.
+    outcome: vain ? `not searched again, as nothing was found before: ${vain.outcome}`.slice(0, 1000) : '',
+  })
+}
+
+/** What the loop made of an open search. */
+export function closeSkillSearch(id: string, { results, picked, outcome }: CloseSkillSearchInput): SkillSearch {
+  const search = getSearch(id)
+  if (search.status !== 'open') throw conflict('search_done', 'This search is over already')
+  if (picked) getRow(picked)
+  updateRow('skill_searches', id, { status: 'done', results, picked, outcome, done_at: now() })
+  touchBoard(search.boardId)
+  return getSearch(id)
 }
 
 /** Searches, newest first. `query` matches the whole of it, whatever its case. */

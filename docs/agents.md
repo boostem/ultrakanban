@@ -635,6 +635,27 @@ wrong (skills.sh down, a scan that fails), the run starts without a skill. The c
 for a board that runs its agent in Docker. With another provider's models (`ANTHROPIC_BASE_URL`), the calls need one it
 serves as `haiku`. `SKILL_SEARCH_URL` is where it searches.
 
+**A run that asks for a skill:** often the need only shows during the work. So on such a board, each ticket run's system
+prompt says how to ask for one ([`POST /tickets/:ticketId/skill-searches`](API.md#skills)) and then end without
+submitting the ticket. Once the run has ended, with the ticket still in progress and the agent's:
+
+1. The loop looks for each skill asked for: in the library first (one small call, as above), where a skill another board's
+   ticket brought in needs no download, and otherwise as in steps 2 to 4 above. That takes at most `SKILL_FIND_TIMEOUT`
+   seconds too, and each search is closed with its outcome.
+2. It runs the ticket again at once, in the same session and with the checkout as the run left it. The prompt says what
+   came of each: the skill is in the library now, and where its `SKILL.md` is, or nothing that scans safe was found and to
+   carry on without one. Nobody is waited for, and no search stays unanswered.
+
+- A ticket can ask twice, so it gets at most two such extra runs. They are ordinary runs: recorded, counted and stopped
+  like any other.
+- If the run also submitted the ticket for review, or the ticket was taken away, there is no extra run. The searches are
+  closed with "not looked for: the run had finished with the ticket".
+- Searches left open (the loop was stopped, Claude usage ran out, the run failed, the plan waits for approval) are made
+  before the ticket's next run, whatever that is for, and its prompt has the answers.
+- Without SkillSpector, or while only the API key or other models have usage left, the searches are closed with that
+  reason and the next run goes on without a skill.
+- The board's **Skills** dialog lists these searches with "asked by the agent".
+
 **Running agents in Docker:** with **Run the agent in Docker containers** (`agentDocker`) on in Board settings, the
 loop starts each run's `claude -p` in a throwaway container instead of directly on the machine. The container gets the
 run's checkout (at the same path), the agent's `~/.claude`, `~/.claude.json`, gh and git settings, the skill library's copies (read-only) and the host's

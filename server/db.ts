@@ -858,7 +858,7 @@ export function wakeAgent(boardId: string) {
   wokenBoards.add(boardId)
 }
 
-type Table = 'boards' | 'columns' | 'tags' | 'epics' | 'tickets' | 'plans' | 'skills'
+type Table = 'boards' | 'columns' | 'tags' | 'epics' | 'tickets' | 'plans' | 'skills' | 'skill_searches'
 
 /** Updates the given columns of a row, ignoring `undefined` values. Booleans are stored as 0 and 1. */
 export function updateRow(table: Table, id: string, fields: Record<string, SQLInputValue | boolean | undefined>) {

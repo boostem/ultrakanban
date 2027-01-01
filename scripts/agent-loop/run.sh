@@ -390,21 +390,48 @@ stop_leftovers() {
   kill -KILL "${left[@]}" 2>/dev/null
 }
 
-# The skills the next run gets, as arguments for claude (skill_args): only the ultrakanban skill, in the system prompt
-# (the short WORKER.md next to SKILL.md when there is one, which leaves out filing and splitting tickets), unless the board's agentAllSkills is on or the repository has skills or commands of its own.
+# The skills the next run gets, as arguments for claude (skill_args): use_skills [ticket].
+# - Only the ultrakanban skill, in the system prompt (the short WORKER.md next to SKILL.md when there is one, which leaves
+#   out filing and splitting tickets), unless the board's agentAllSkills is on or the repository has skills or commands
+#   of its own.
+# - For a ticket's run, either way, a section in the system prompt on the library's skills picked for the ticket, if any
+#   (describe_skills). A planning run gives no ticket.
+# claude only takes the last --append-system-prompt, so it is all one text, after the one CLAUDE_ARGS has, if any.
 use_skills() {
-  local skill=.claude/skills/ultrakanban/SKILL.md
-  skill_args=()
-  [[ -f $skill ]] || return 0
-  if [[ -n $(find .claude/commands .claude/skills -mindepth 1 -maxdepth 1 ! -path "${skill%/*}" -print -quit \
-    2>/dev/null) ]] || board | jq -e .board.agentAllSkills >/dev/null; then
-    return 0
-  fi
-  [[ -f ${skill%/*}/WORKER.md ]] && skill=${skill%/*}/WORKER.md
-  skill_args=(--disable-slash-commands --append-system-prompt "This run has no Skill tool: the ultrakanban skill it \
-uses is already loaded, here.
+  local skill=.claude/skills/ultrakanban/SKILL.md own='' text='' i
+  skill_args=() skills_section=
+  [[ -z ${1:-} ]] || describe_skills "$1"
+  if [[ -f $skill && -z $(find .claude/commands .claude/skills -mindepth 1 -maxdepth 1 ! -path "${skill%/*}" -print \
+    -quit 2>/dev/null) ]] && ! board | jq -e .board.agentAllSkills >/dev/null; then
+    [[ -f ${skill%/*}/WORKER.md ]] && skill=${skill%/*}/WORKER.md
+    skill_args=(--disable-slash-commands)
+    text="This run has no Skill tool: the ultrakanban skill it uses is already loaded, here.
 
-$(<"$skill")")
+$(<"$skill")"
+  fi
+  [[ -z $skills_section ]] || text+=${text:+$'\n\n'}$skills_section
+  [[ -n $text ]] || return 0
+  for i in ${claude_args[@]+"${!claude_args[@]}"}; do
+    case ${claude_args[i]} in
+      --append-system-prompt) own=${claude_args[i + 1]-} ;;
+      --append-system-prompt=*) own=${claude_args[i]#*=} ;;
+    esac
+  done
+  skill_args+=(--append-system-prompt "${own:+$own$'\n\n'}$text")
+}
+
+# Has claude use the system prompt it is given (added to skill_args) when the board's tickets can get skills. Otherwise
+# a resumed session keeps the system prompt of its first request, without a skill the ticket got since and with one
+# that was turned off. Needs docker_args. An older claude has no such option, and always uses what it is given.
+use_current_prompt() {
+  local help
+  [[ -n $skills_section ]] || board | jq -e .board.agentFindSkills >/dev/null || return 0
+  if ((${#docker_args[@]})); then
+    help=$("$DOCKER" run --rm "$DOCKER_IMAGE" claude --help 2>/dev/null </dev/null)
+  else
+    help=$(claude --help 2>/dev/null </dev/null)
+  fi
+  [[ $help != *--system-prompt-snapshot* ]] || skill_args+=(--system-prompt-snapshot off)
 }
 
 # The arguments for claude of the next run on a ticket (run_args): CLAUDE_ARGS and the loop's own (claude_args), with
@@ -450,8 +477,9 @@ DOCKERFILE
 #
 # The container sees the checkout (and, for a worktree, the clone's .git) at the same path, and the agent's Claude,
 # GitHub and git settings, so claude logs in, resumes sessions, pushes and opens pull requests as it does on the
-# machine; nothing else of the home directory. It runs as the agent's user, on the host's network to reach the board,
-# and is removed when the run ends. GitHub's token goes in GH_TOKEN, as gh can't reach the machine's keyring from there.
+# machine, and, read-only, the machine's copies of the library's skills (SKILLS_DIR); nothing else of the home directory.
+# It runs as the agent's user, on the host's network to reach the board, and is removed when the run ends. GitHub's
+# token goes in GH_TOKEN, as gh can't reach the machine's keyring from there.
 # With podman, the container keeps the agent's user id (rootless podman maps it to root otherwise) and runs without
 # SELinux labels, which would deny it the mounted files.
 use_docker() {
@@ -482,6 +510,9 @@ use_docker() {
   origin=$(git remote get-url origin 2>/dev/null)
   if [[ $origin == /* && -d $origin ]]; then
     docker_args+=(--mount "type=bind,source=$origin,destination=$origin")
+  fi
+  if [[ -d ${SKILLS_DIR:-} ]]; then
+    docker_args+=(--mount "type=bind,source=$SKILLS_DIR,destination=$SKILLS_DIR,readonly")
   fi
   for path in .claude .claude.json .config/gh .gitconfig .config/git; do
     [[ -e $home/$path ]] && docker_args+=(--mount "type=bind,source=$home/$path,destination=$home/$path")
@@ -552,13 +583,14 @@ run_claude() {
     budget_args=() scope_args=()
   shift 2
   output=$(mktemp) && errors=$(mktemp) && stopped=$(mktemp) || return 1
-  use_skills
+  use_skills "$id"
   use_ultracode "$id"
   if ! use_docker "$id"; then
     claude_stopped= claude_stop_requested= claude_errors= claude_subtype= claude_result="Can't run it in Docker: $docker_error."
     rm -f "$output" "$errors" "$stopped"
     return 1
   fi
+  use_current_prompt
   if [[ -n $api_key_budget ]]; then
     budget_args=(--max-budget-usd "$api_key_budget")
     # The container gets the key from the environment, as an option before the image.
@@ -587,7 +619,8 @@ in memory and is never cleaned up. \$TMPDIR is on disk, and the loop empties it 
     if [[ -n $scratch ]]; then export TMPDIR=$scratch; fi
     # The agents' API key reaches only a run that goes on it, as claude's own.
     if [[ -n $api_key_budget ]]; then export ANTHROPIC_API_KEY=$AGENT_API_KEY; fi
-    unset AGENT_API_KEY AGENT_API_KEY_FILE
+    # Nor the directory of the skills' copies: a loop that the run tries out must not change them.
+    unset AGENT_API_KEY AGENT_API_KEY_FILE SKILLS_DIR
     exec ${scope_args[@]+"${scope_args[@]}"} timeout --foreground -k "${TICKET_KILL_AFTER:-30}" "$TICKET_TIMEOUT" ${docker_args[@]+"${docker_args[@]}"} claude -p ${run_args[@]+"${run_args[@]}"} \
       ${skill_args[@]+"${skill_args[@]}"} ${budget_args[@]+"${budget_args[@]}"} ${max_turns:+--max-turns "$max_turns"} --model "$model" --effort "$effort" \
       --output-format stream-json --verbose "$@"

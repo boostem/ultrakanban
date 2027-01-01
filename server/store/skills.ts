@@ -305,10 +305,15 @@ export function changeSkill(id: string, input: ChangeSkillInput, actor: string):
   return getSkill(id)
 }
 
-/** What the loop made of a skill that was waiting for a scan: a requested one, or one a person wants rescanned. */
+/**
+ * What the loop made of a skill that was waiting for a scan: a requested one, or one a person wants rescanned. Also the
+ * scan of an active one that a loop fetched for a run and found not to be what the library says, so that it is decided
+ * again.
+ */
 export function recordScan(id: string, result: ScanResult | { error: string }): SkillDetail {
   const row = getRow(id)
-  if (row.status !== 'requested' && !row.rescan_requested_at) {
+  const scannedInUse = row.status === 'active' && !('error' in result)
+  if (row.status !== 'requested' && !row.rescan_requested_at && !scannedInUse) {
     throw conflict('no_scan_requested', `Nobody asked for a scan of this skill, which is ${row.status}`, {
       status: row.status,
     })

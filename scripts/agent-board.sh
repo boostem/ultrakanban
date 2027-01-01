@@ -18,7 +18,8 @@
 #
 # Settings: KANBAN (default http://localhost:4317), IDLE_SECONDS (default 60, see agent-loop.sh) and
 # ULTRAKANBAN_AGENT_HOME (default $XDG_DATA_HOME/ultrakanban-agent). The board's clone, worktrees and loop state live in
-# $ULTRAKANBAN_AGENT_HOME/boards/<board>.
+# $ULTRAKANBAN_AGENT_HOME/boards/<board>, and the skill library's copies, which the boards share, in
+# $ULTRAKANBAN_AGENT_HOME/skills (SKILLS_DIR, see agent-loop.sh).
 
 set -uo pipefail
 
@@ -146,6 +147,7 @@ fixing merge conflicts"
 # The loops check the board and GitHub every minute when there is nothing to do, rather than agent-loop.sh's 5 minutes,
 # so a ticket added to an idle board is picked up soon.
 export IDLE_SECONDS=${IDLE_SECONDS:-60}
+export SKILLS_DIR=${SKILLS_DIR:-$AGENT_HOME/skills}
 export KANBAN BOARD AGENT=$agent MODEL=$model EFFORT=$effort STATE_DIR=$dir/state AGENT_LOOP_CLEAN=1 \
   CLAIM_LIMIT=$concurrency AGENT_API_KEY_FILE=$AGENT_HOME/api-key \
   WATCH_FILES="$here/agent-loop.sh:$(printf '%s:' "$here"/agent-loop/*.sh)$here/agent-board.sh:$installed_skill"

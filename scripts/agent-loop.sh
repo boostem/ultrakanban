@@ -215,6 +215,11 @@
 #                       ANTHROPIC_API_KEY, with the board's spending cap (--max-budget-usd). Never sent to the board
 #   AGENT_API_KEY_FILE  file with the API key saved in the app, which goes before AGENT_API_KEY; agent-board.sh sets it
 #   STATE_DIR           where watermarks are kept (default: $XDG_STATE_HOME/ultrakanban-agent-loop/BOARD-AGENT)
+#   SKILLS_DIR          where the machine's copies of the skill library's skills are, read-only, one for all the loops of
+#                       every board, so each skill is downloaded once (see agent-loop/skills.sh). Not in the checkout or
+#                       STATE_DIR/tmp, which are cleaned. Loops of another board server need another one: a loop removes the
+#                       copies its server's library doesn't use (default:
+#                       $XDG_STATE_HOME/ultrakanban-agent-loop/skills; agent-board.sh sets it to one beside boards/)
 #   AGENT_LOOP_CLEAN    1 when running in a dedicated clone: before each run the loop fetches, discards local
 #                       changes and checks out the default branch (or the pull request's branch for feedback runs).
 #                       agent-board.sh sets it. Leave it unset in a working copy of your own.
@@ -279,6 +284,16 @@ USAGE_LIMIT_PATTERN="hit your [a-z0-9 -]*limit|usage limit|limit reached|out of 
 # What claude prints when a run on the API key (AGENT_API_KEY) is out of API credits.
 API_CREDIT_PATTERN="credit balance is too low|insufficient credit"
 STATE_DIR=${STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/ultrakanban-agent-loop/$BOARD-${AGENT//\//_}}
+SKILLS_DIR=$(realpath -m -- "${SKILLS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/ultrakanban-agent-loop/skills}")
+# Cleaning the checkout or the runs' scratch directories would take the copies along.
+cleaned=("$(realpath -m -- "$STATE_DIR/tmp")")
+[[ ${AGENT_LOOP_CLEAN:-0} != 1 ]] || cleaned+=("$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)")
+for dir in "${cleaned[@]}"; do
+  if [[ $SKILLS_DIR/ == "$dir"/* ]]; then
+    echo "agent-loop: SKILLS_DIR ($SKILLS_DIR) must not be in $dir, which the loop cleans" >&2
+    exit 1
+  fi
+done
 read -r -a claude_args <<<"${CLAUDE_ARGS:-}"
 if [[ ${SKIP_PERMISSIONS:-1} == 1 ]]; then
   claude_args+=(--dangerously-skip-permissions)
@@ -428,5 +443,6 @@ while true; do
   lift_model_pauses
   refresh_board
   clear_requested_build_output
+  prune_skills
   handle_feedback || handle_plans || claim_next || idle "$IDLE_SECONDS"
 done

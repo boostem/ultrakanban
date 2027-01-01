@@ -260,8 +260,31 @@ describe('adding a skill by hand', () => {
     assert.deepEqual([failed.status, failed.error], ['requested', 'No such skill'])
     const scanned = (await patch(skill.id, result(), LOOP)).body
     assert.deepEqual([scanned.status, scanned.error, scanned.name], ['active', null, 'Postgres'])
+    const failedAgain = await patch(skill.id, { error: 'No such skill' }, LOOP)
+    assert.deepEqual([failedAgain.status, errorCode(failedAgain.body)], [409, 'no_scan_requested'])
+  })
+
+  test('a scan of an active skill decides it again, one of a skill that is not in use is refused', async () => {
+    const skill = await add()
+    const ticket = await addTicket({ title: 'Query' })
+    await findSkills(true)
+    await link(ticket.id, skill.id)
+    assert.equal((await ticketSkills(ticket.id, '?usable=true')).length, 1)
+    const held = (await patch(skill.id, result({ scan: scan({ verdict: 'CAUTION' }) }), LOOP)).body
+    assert.deepEqual([held.status, held.scan?.verdict], ['held', 'CAUTION'])
+    assert.equal((await ticketSkills(ticket.id, '?usable=true')).length, 0)
     const unasked = await patch(skill.id, result(), LOOP)
     assert.deepEqual([unasked.status, errorCode(unasked.body)], [409, 'no_scan_requested'])
+  })
+
+  test('another content of an active skill is no longer the one a person allowed', async () => {
+    const caution = scan({ verdict: 'CAUTION' })
+    const skill = await add({ scan: caution })
+    assert.equal((await patch(skill.id, { allow: true })).body.status, 'active')
+    const same = (await patch(skill.id, result({ scan: caution }), LOOP)).body
+    assert.deepEqual([same.status, same.allowedBy], ['active', PERSON])
+    const other = (await patch(skill.id, result({ scan: caution, contentHash: 'hash-2' }), LOOP)).body
+    assert.deepEqual([other.status, other.allowedBy], ['held', null])
   })
 
   test('one turned off before it was fetched is requested again once on', async () => {
